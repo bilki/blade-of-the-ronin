@@ -2,10 +2,22 @@ package ronin.game
 
 import cats.effect.IO
 import indigo.*
+import ronin.rules.Duel
+import ronin.rules.DuelEvent
+import ronin.rules.Frame
 import tyrian.TyrianIndigoBridge
 
-/** Game state for slice 0. The duel rules arrive in slice 1. */
-final case class Model(announcedReady: Boolean, pulseFramesLeft: Int)
+/** What is currently being animated and for how many frames. */
+final case class Effect(event: DuelEvent, age: Int)
+
+/** Presentation state. The rules live in the Tyrian shell; this model only plays back what it is sent. */
+final case class Model(
+    announcedReady: Boolean,
+    shown: Duel,
+    queue: List[Frame],
+    effect: Option[Effect],
+    playing: Boolean
+)
 
 type Bridge = TyrianIndigoBridge[IO, GameMsg, Model]
 
@@ -16,7 +28,9 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
 
   val ViewportWidth: Int  = 480
   val ViewportHeight: Int = 270
-  private val PulseFrames = 20
+
+  /** Frames each event stays on screen (60 frames per second). */
+  val EffectFrames: Int = 28
 
   val eventFilters: EventFilters = EventFilters.Permissive
 
@@ -36,7 +50,7 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
     Outcome(Startup.Success(()))
 
   def initialModel(startupData: Unit): Outcome[Model] =
-    Outcome(Model(announcedReady = false, pulseFramesLeft = 0))
+    Outcome(Model(announcedReady = false, shown = Duel.initial(0L), queue = Nil, effect = None, playing = false))
 
   def initialViewModel(startupData: Unit, model: Model): Outcome[Unit] =
     Outcome(())
@@ -45,47 +59,34 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
     case FrameTick if !model.announcedReady =>
       Outcome(model.copy(announcedReady = true)).addGlobalEvents(tyrian.send(GameMsg.Ready))
 
-    case FrameTick if model.pulseFramesLeft > 0 =>
-      Outcome(model.copy(pulseFramesLeft = model.pulseFramesLeft - 1))
+    case FrameTick =>
+      tick(model)
 
-    case tyrian.TyrianEvent.Receive(GameMsg.Pulse) =>
-      Outcome(model.copy(pulseFramesLeft = PulseFrames))
+    case tyrian.TyrianEvent.Receive(GameMsg.Show(before, frames)) =>
+      Outcome(model.copy(shown = before, queue = frames, effect = None, playing = frames.nonEmpty))
 
     case _ =>
       Outcome(model)
+
+  /** Advances playback by one frame: age the current effect, or move on to the next queued frame. */
+  private def tick(model: Model): Outcome[Model] =
+    model.effect match
+      case Some(effect) if effect.age < EffectFrames =>
+        Outcome(model.copy(effect = Some(effect.copy(age = effect.age + 1))))
+
+      case _ =>
+        model.queue match
+          case frame :: rest =>
+            Outcome(model.copy(shown = frame.duel, queue = rest, effect = Some(Effect(frame.event, 0))))
+
+          case Nil if model.playing =>
+            Outcome(model.copy(effect = None, playing = false)).addGlobalEvents(tyrian.send(GameMsg.PlaybackFinished))
+
+          case Nil =>
+            Outcome(model.copy(effect = None))
 
   def updateViewModel(context: Context[Unit], model: Model, viewModel: Unit): GlobalEvent => Outcome[Unit] =
     _ => Outcome(viewModel)
 
   def present(context: Context[Unit], model: Model, viewModel: Unit): Outcome[SceneUpdateFragment] =
-    val breathe = (Math.sin(context.frame.time.running.toDouble * 2.0)).round.toInt
-    Outcome(SceneUpdateFragment(Scene.layers(model, breathe)))
-
-object Scene:
-
-  private def box(x: Int, y: Int, w: Int, h: Int, color: RGBA): Shape.Box =
-    Shape.Box(Rectangle(x, y, w, h), Fill.Color(color))
-
-  private val groundY = 190
-
-  def layers(model: Model, breathe: Int): Batch[SceneNode] =
-    val sky =
-      if model.pulseFramesLeft > 0 then Palette.crimson
-      else Palette.skyTop
-
-    Batch(
-      box(0, 0, 480, 80, sky),
-      box(0, 80, 480, 60, Palette.skyMid),
-      box(0, 140, 480, 50, Palette.skyHorizon),
-      box(0, 170, 480, 20, Palette.mist),
-      box(0, groundY, 480, 80, Palette.grass),
-      box(0, groundY + 40, 480, 40, Palette.grassDark),
-      // Ronin (left): body, head, katana
-      box(110, groundY - 52 + breathe, 16, 40, Palette.ink),
-      box(113, groundY - 64 + breathe, 10, 12, Palette.ink),
-      box(126, groundY - 40, 30, 2, Palette.steel),
-      // Opponent (right)
-      box(354, groundY - 52 - breathe, 16, 40, Palette.crimson),
-      box(357, groundY - 64 - breathe, 10, 12, Palette.crimson),
-      box(324, groundY - 40, 30, 2, Palette.steel)
-    )
+    Outcome(SceneUpdateFragment(DuelScene.render(model)))
