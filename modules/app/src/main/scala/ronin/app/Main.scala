@@ -136,11 +136,13 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       ),
       div(`class` := "play")(
         h1(`class` := "title")(GameInfo.title),
-        div(`class` := "game-wrap")(
-          div(id := GameContainerId, `class` := "game-frame")(),
-          div(`class` := "hud")(
-            div(`class` := "hud-message")(model.message),
-            div(`class` := "hud-initiative")(initiative(model))
+        div(`class` := "stage")(
+          div(`class` := "game-wrap")(
+            div(id := GameContainerId, `class` := "game-frame")(),
+            div(`class` := "hud")(
+              div(`class` := "hud-message")(model.message),
+              div(`class` := "hud-initiative")(initiative(model))
+            )
           )
         ),
         div(`class` := "controls")(
