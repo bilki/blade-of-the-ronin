@@ -5,6 +5,7 @@ import ronin.rules.Action
 import ronin.rules.Balance
 import ronin.rules.DuelEvent
 import ronin.rules.FighterId
+import ronin.rules.HitLocation
 import ronin.rules.Stance
 import ronin.rules.StrikeResult
 
@@ -16,7 +17,7 @@ object DuelScene:
   private val BodyW     = 16
   private val BodyH     = 40
   private val BodyTop   = GroundY - BodyH - 12
-  private val Spark     = RGBA.fromHexString("f2c14e")
+  private val Spark     = Palette.spark
 
   private def box(x: Int, y: Int, w: Int, h: Int, color: RGBA): Shape.Box =
     Shape.Box(Rectangle(x, y, w, h), Fill.Color(color))
@@ -36,11 +37,18 @@ object DuelScene:
     case Stance.Mid  => BodyTop + 14
     case Stance.Low  => BodyTop + 34
 
+  /** Height at which a hit lands on the body. */
+  private def locationY(location: HitLocation): Int = location match
+    case HitLocation.Head  => BodyTop - 6
+    case HitLocation.Arms  => BodyTop + 12
+    case HitLocation.Torso => BodyTop + 20
+    case HitLocation.Legs  => BodyTop + 34
+
   def render(model: Model, seconds: Double): Batch[SceneNode] =
     Batch.fromList(
       background ++
-        fighter(model, FighterId.Player) ++
-        fighter(model, FighterId.Opponent) ++
+        fighter(model, FighterId.Player, seconds) ++
+        fighter(model, FighterId.Opponent, seconds) ++
         tell(model, seconds) ++
         effects(model)
     )
@@ -55,14 +63,30 @@ object DuelScene:
       box(0, GroundY + 40, 480, 40, Palette.grassDark)
     )
 
-  private def fighter(model: Model, id: FighterId): List[SceneNode] =
+  private def woundColor(level: Int): RGBA = level match
+    case 0 => Palette.steel.withAlpha(0.3)
+    case 1 => Spark
+    case _ => Palette.wound
+
+  /** A tiny paper doll showing the wound level of head, arms, torso and legs. */
+  private def doll(cx: Int, y: Int, wounds: ronin.rules.Wounds): List[SceneNode] =
+    List(
+      box(cx - 3, y, 6, 5, woundColor(wounds.head)),
+      box(cx - 4, y + 7, 8, 10, woundColor(wounds.torso)),
+      box(cx - 8, y + 7, 3, 10, woundColor(wounds.arms)),
+      box(cx + 5, y + 7, 3, 10, woundColor(wounds.arms)),
+      box(cx - 4, y + 19, 3, 10, woundColor(wounds.legs)),
+      box(cx + 1, y + 19, 3, 10, woundColor(wounds.legs))
+    )
+
+  private def fighter(model: Model, id: FighterId, seconds: Double): List[SceneNode] =
     val f     = model.shown.fighter(id)
     val x     = bodyX(f.position)
     val front = frontX(f.position, id)
     val dir   = facing(id)
     val flashing = model.effect.exists {
-      case Effect(DuelEvent.Struck(attacker, StrikeResult.Hit(_)), age) => attacker.other == id && age < 8
-      case _                                                           => false
+      case Effect(DuelEvent.Struck(attacker, StrikeResult.Hit(_, _, _)), age) => attacker.other == id && age < 8
+      case _                                                                 => false
     }
     val color = if flashing then Palette.steel else if id == FighterId.Player then Palette.ink else Palette.crimson
 
@@ -70,34 +94,44 @@ object DuelScene:
       box(x, BodyTop, BodyW, BodyH, color),
       box(x + 3, BodyTop - 12, 10, 12, color)
     )
-    // The blade shows the stance: raised for High, level for Mid, lowered for Low.
+    // The weapon shows the stance (raised, level or lowered) and its length shows the reach.
+    val length = f.weapon.reach * 10
     val blade = f.stance match
       case Stance.High =>
-        List(box(if dir > 0 then front + 2 else front - 4, BodyTop - 26, 2, 24, Palette.steel))
+        List(box(if dir > 0 then front + 2 else front - 4, BodyTop - 6 - length, 2, length + 4, Palette.steel))
       case other =>
         val y = lineY(other) - 1
-        List(box(if dir > 0 then front else front - 20, y, 20, 2, Palette.steel))
+        List(box(if dir > 0 then front else front - length, y, length, 2, Palette.steel))
     val guard =
       if f.guarding then
         List(box(if dir > 0 then front + 8 else front - 11, lineY(f.stance) - 8, 3, 16, Palette.steel))
       else Nil
-    val pips = (0 until Balance.MaxHealth).toList.map { i =>
+    val health = (0 until Balance.MaxHealth).toList.map { i =>
       box(x - 4 + i * 8, BodyTop - 40, 6, 6, if i < f.health then Palette.steel else Palette.ink)
     }
-    body ++ blade ++ guard ++ pips
+    val balance = (0 until Balance.MaxBalance).toList.map { i =>
+      box(x - 4 + i * 8, BodyTop - 32, 6, 3, if i < f.balance then Palette.balance else Palette.ink)
+    }
+    // Off balance: a flashing mark beside the head.
+    val offBalance =
+      if f.offBalance && !model.shown.isOver then
+        val alpha = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(seconds * 14))
+        List(box(x + BodyW / 2 - 1, BodyTop - 50, 3, 7, Spark.withAlpha(alpha)), box(x + BodyW / 2 - 1, BodyTop - 41 + 11, 3, 3, Spark.withAlpha(alpha)))
+      else Nil
+    body ++ blade ++ guard ++ health ++ balance ++ doll(x + BodyW / 2, BodyTop - 76, f.wounds) ++ offBalance
 
   /** The opponent's visible intention. Strikes show the line they will attack, so the player can answer in kind. */
   private def tell(model: Model, seconds: Double): List[SceneNode] =
     val duel = model.shown
     if duel.standoff || duel.isOver then Nil
     else
-      val opp    = duel.opponent
-      val front  = frontX(opp.position, FighterId.Opponent)
-      val pulse  = 0.5 + 0.5 * Math.sin(seconds * 12)
-      val ly     = lineY(opp.stance)
+      val opp   = duel.opponent
+      val front = frontX(opp.position, FighterId.Opponent)
+      val pulse = 0.5 + 0.5 * Math.sin(seconds * 12)
+      val ly    = lineY(opp.stance)
       duel.plan match
         case Action.Strike =>
-          val reachPx = Balance.Reach * CellWidth
+          val reachPx = opp.weapon.reach * CellWidth
           List(
             box(front - reachPx, ly - 1, reachPx, 3, Palette.crimson.withAlpha(0.25 + 0.3 * pulse)),
             box(front - 14, ly - 5, 10, 10, if pulse > 0.5 then Palette.crimson else Palette.steel)
@@ -109,7 +143,7 @@ object DuelScene:
         case Action.StepOut =>
           List(box(bodyX(opp.position) + BodyW + 4, ly, 4, 4, Spark.withAlpha(0.4 + 0.5 * pulse)), box(bodyX(opp.position) + BodyW + 10, ly, 4, 4, Spark.withAlpha(0.3 + 0.4 * pulse)))
         case Action.SetStance(_) =>
-          List(box(bodyX(opp.position) + 3, BodyTop - 52, 10, 4, Spark.withAlpha(0.4 + 0.5 * pulse)))
+          List(box(bodyX(opp.position) + 3, BodyTop - 104, 10, 4, Spark.withAlpha(0.4 + 0.5 * pulse)))
         case Action.Wait => Nil
 
   private def effects(model: Model): List[SceneNode] =
@@ -118,7 +152,7 @@ object DuelScene:
         case DuelEvent.Struck(attacker, result) =>
           val me      = model.shown.fighter(attacker)
           val target  = model.shown.fighter(attacker.other)
-          val reachPx = Balance.Reach * CellWidth
+          val reachPx = me.weapon.reach * CellWidth
           val grow    = math.min(1.0, effect.age / 6.0)
           val len     = (reachPx * grow).toInt
           val y       = lineY(me.stance)
@@ -128,20 +162,28 @@ object DuelScene:
             box(if facing(attacker) > 0 then startX else startX - len, y - 1, len, 4, color)
           val impactX = frontX(target.position, attacker.other)
           result match
-            case StrikeResult.Hit(damage) if effect.age < 16 =>
-              val size = 10 + 6 * damage
-              List(slash, box(impactX - size / 2, y - size / 2, size, size, Palette.crimson))
+            case StrikeResult.Hit(damage, location, clean) if effect.age < 18 =>
+              // Size grows with damage, and a clean hit is brighter. The mark appears at the body part that was hit.
+              val size = 8 + 5 * damage
+              val hitY = locationY(location)
+              List(
+                slash,
+                box(impactX - size / 2, hitY - size / 2, size, size, if clean then Palette.wound else Palette.crimson)
+              )
             case StrikeResult.Blocked if effect.age < 16 =>
               List(slash, box(impactX + facing(attacker.other) * 8 - 5, y - 5, 10, 10, Spark))
             case StrikeResult.Parried if effect.age < 24 =>
-              // A parry is bigger and brighter than a block, and the staggered attacker is marked.
               val pulse = if effect.age % 6 < 3 then Spark else Palette.steel
               List(
                 slash,
                 box(impactX + facing(attacker.other) * 8 - 8, y - 8, 16, 16, pulse),
-                box(bodyX(me.position) + 3, BodyTop - 52, 10, 4, Spark)
+                box(bodyX(me.position) + 3, BodyTop - 104, 10, 4, Spark)
               )
             case _ => List(slash)
+
+        case DuelEvent.BalanceBroken(who) if effect.age < 20 =>
+          val f = model.shown.fighter(who)
+          List(box(bodyX(f.position) - 6, BodyTop + BodyH - 2, BodyW + 12, 3, Spark))
 
         case _ => Nil
     }

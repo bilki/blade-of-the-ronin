@@ -29,7 +29,7 @@ Testing: the rules engine gets unit tests from slice 1, because the rules are pu
 - **Done when:** a player can win by reading tells and countering.
 
 ## Slice 3: Body, wounds and weapon physics
-**Goal:** hits matter in a physical way.
+**Goal:** hits matter in a physical way. Status: done, with weapons selectable in the standoff as a stand-in for the slice 4 loadout screen.
 - Hit locations and wounds that persist during the duel.
 - Reach, weight, leverage, posture and balance in the rules.
 - Decide single-hit lethality by playtest and set it as a tunable rule.

@@ -13,3 +13,6 @@ object Palette:
   val ink: RGBA        = RGBA.fromHexString("14110f")
   val crimson: RGBA    = RGBA.fromHexString("a4161a")
   val steel: RGBA      = RGBA.fromHexString("d8dde3")
+  val spark: RGBA      = RGBA.fromHexString("f2c14e")
+  val balance: RGBA    = RGBA.fromHexString("4aa3a2")
+  val wound: RGBA      = RGBA.fromHexString("ff4d4d")
