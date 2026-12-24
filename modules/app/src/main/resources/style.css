@@ -4,8 +4,23 @@ html, body { margin: 0; height: 100%; background: #14110f; color: #c9b79c; font-
 .shell { margin: auto; width: 100%; max-width: 1920px; padding: 8px; box-sizing: border-box; text-align: center; }
 .title { font-size: 1.1rem; letter-spacing: 0.2em; text-transform: uppercase; margin: 4px 0 8px; }
 /* Logical 480x270 canvas scaled up with crisp pixels, keeping 16:9. */
-.game-frame { width: 100%; aspect-ratio: 16 / 9; max-height: 80vh; margin: 0 auto; background: #000; }
+.game-frame { width: 100%; aspect-ratio: 16 / 9; max-height: calc(100vh - 110px); margin: 0 auto; background: #000; }
 .game-frame canvas { width: 100% !important; height: 100% !important; image-rendering: pixelated; display: block; }
 .controls { margin-top: 8px; display: flex; gap: 12px; justify-content: center; align-items: center; }
 button { font: inherit; padding: 12px 18px; min-height: 44px; background: #a4161a; color: #fff; border: 0; cursor: pointer; }
 .status { font-size: 0.9rem; }
+
+/* Portrait: the duel is not playable, show a landing instead. */
+.landing { display: none; }
+@media (orientation: portrait) {
+  .play { display: none; }
+  .landing { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 90vh; gap: 4px; padding: 0 16px; }
+}
+/* Short landscape screens (phones): reclaim vertical space. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .title { display: none; }
+  .shell { padding: 4px; }
+  .game-frame { max-height: calc(100vh - 64px); }
+  .controls { margin-top: 4px; }
+  button { min-height: 40px; padding: 8px 14px; }
+}
