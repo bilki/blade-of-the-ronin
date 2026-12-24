@@ -1,0 +1,11 @@
+:root { color-scheme: dark; }
+html, body { margin: 0; height: 100%; background: #14110f; color: #c9b79c; font-family: system-ui, sans-serif; }
+#app { min-height: 100%; display: flex; }
+.shell { margin: auto; width: 100%; max-width: 1920px; padding: 8px; box-sizing: border-box; text-align: center; }
+.title { font-size: 1.1rem; letter-spacing: 0.2em; text-transform: uppercase; margin: 4px 0 8px; }
+/* Logical 480x270 canvas scaled up with crisp pixels, keeping 16:9. */
+.game-frame { width: 100%; aspect-ratio: 16 / 9; max-height: 80vh; margin: 0 auto; background: #000; }
+.game-frame canvas { width: 100% !important; height: 100% !important; image-rendering: pixelated; display: block; }
+.controls { margin-top: 8px; display: flex; gap: 12px; justify-content: center; align-items: center; }
+button { font: inherit; padding: 12px 18px; min-height: 44px; background: #a4161a; color: #fff; border: 0; cursor: pointer; }
+.status { font-size: 0.9rem; }
