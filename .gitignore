@@ -1,0 +1,20 @@
+# Build
+target/
+project/target/
+project/project/
+.bsp/
+node_modules/
+dist/
+
+# Editors / OS
+.idea/
+.vscode/
+.metals/
+.bloop/
+.DS_Store
+
+# Secrets: never commit these
+.env
+.env.*
+*.pem
+*.key
