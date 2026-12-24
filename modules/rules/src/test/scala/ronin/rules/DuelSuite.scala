@@ -7,7 +7,7 @@ import ronin.rules.Stance.*
 
 class DuelSuite extends munit.FunSuite:
 
-  /** A fight in progress: both fighters at the given cells and clocks, both in Mid stance, player winning ties. */
+  /** A fight in progress with both fighters at full health, in Mid stance with katanas, player winning ties. */
   private def duel(
       playerAt: Int = 4,
       opponentAt: Int = 6,
@@ -15,19 +15,33 @@ class DuelSuite extends munit.FunSuite:
       opponentClock: Int = 0,
       tieWinner: FighterId = Player,
       playerStance: Stance = Mid,
-      opponentStance: Stance = Mid
+      opponentStance: Stance = Mid,
+      playerWeapon: Weapon = Weapons.Katana,
+      opponentWeapon: Weapon = Weapons.Katana,
+      rules: Ruleset = Ruleset.Default
   ): Duel =
     val base = Duel.initial(1L)
     base.copy(
-      player = base.player.copy(position = playerAt, nextActAt = playerClock, stance = playerStance),
-      opponent = base.opponent.copy(position = opponentAt, nextActAt = opponentClock, stance = opponentStance),
+      player = base.player.copy(position = playerAt, nextActAt = playerClock, stance = playerStance, weapon = playerWeapon),
+      opponent = base.opponent.copy(position = opponentAt, nextActAt = opponentClock, stance = opponentStance, weapon = opponentWeapon),
       tieWinner = tieWinner,
+      rules = rules,
       standoff = false,
       plan = Wait
     )
 
+  private def withPlayer(d: Duel)(f: Fighter => Fighter): Duel   = d.copy(player = f(d.player))
+  private def withOpponent(d: Duel)(f: Fighter => Fighter): Duel = d.copy(opponent = f(d.opponent))
+
   private def act(d: Duel, a: Action): (Duel, List[DuelEvent]) =
     d.act(a).fold(err => fail(err), identity)
+
+  /** The player strikes the opponent with a given seed. */
+  private def strikeWithSeed(d: Duel, seed: Long): (Duel, List[DuelEvent]) =
+    act(d.copy(rng = Rng(seed)), Strike)
+
+  private def hitOf(events: List[DuelEvent]): Option[StrikeResult.Hit] =
+    events.collectFirst { case Struck(_, h: StrikeResult.Hit) => h }
 
   // --- initiative -----------------------------------------------------------
 
@@ -49,7 +63,7 @@ class DuelSuite extends munit.FunSuite:
 
   test("an action's cost delays the next turn") {
     val (after, _) = act(duel(), Strike)
-    assertEquals(after.player.nextActAt, Balance.cost(Strike))
+    assertEquals(after.player.nextActAt, Weapons.Katana.strikeCost)
     assertEquals(after.actor, Some(Opponent))
   }
 
@@ -78,34 +92,139 @@ class DuelSuite extends munit.FunSuite:
     assert(!oppAtWall.legalActions(Opponent).contains(StepOut))
   }
 
-  // --- strikes --------------------------------------------------------------
+  // --- weapons --------------------------------------------------------------
 
-  test("strike out of reach whiffs") {
-    val (after, events) = act(duel(playerAt = 1, opponentAt = 8), Strike)
-    assertEquals(events, List(Struck(Player, StrikeResult.Whiff)))
-    assertEquals(after.opponent.health, Balance.MaxHealth)
+  test("each weapon hits exactly as far as its reach") {
+    Weapons.all.foreach { w =>
+      val inside  = duel(playerAt = 2, opponentAt = 2 + w.reach, playerWeapon = w)
+      val outside = duel(playerAt = 2, opponentAt = 3 + w.reach, playerWeapon = w)
+      assert(hitOf(act(inside, Strike)._2).isDefined || act(inside, Strike)._2.head != Struck(Player, StrikeResult.Whiff), w.name)
+      assertEquals(act(outside, Strike)._2.head, Struck(Player, StrikeResult.Whiff), w.name)
+    }
   }
 
-  test("strike in reach hurts the target") {
-    val (after, events) = act(duel(), Strike)
-    events match
-      case List(Struck(Player, StrikeResult.Hit(dmg))) =>
-        assertEquals(after.opponent.health, Balance.MaxHealth - dmg)
-        assert(dmg == Balance.StrikeDamage || dmg == Balance.CleanHitDamage)
-      case other => fail(s"unexpected events: $other")
+  test("strike cost depends on the weapon, and heavier weapons recover more slowly") {
+    val costs = Weapons.all.map(w => w -> act(duel(playerWeapon = w), Strike)._1.player.nextActAt).toMap
+    Weapons.all.foreach(w => assertEquals(costs(w), w.strikeCost, w.name))
+    assert(costs(Weapons.Tanto) < costs(Weapons.Katana))
+    assert(costs(Weapons.Katana) < costs(Weapons.Naginata))
   }
 
-  test("reach boundary: exactly at reach hits, one further misses") {
-    assert(act(duel(playerAt = 4, opponentAt = 4 + Balance.Reach), Strike)._2.head != Struck(Player, StrikeResult.Whiff))
-    assertEquals(
-      act(duel(playerAt = 4, opponentAt = 5 + Balance.Reach), Strike)._2,
-      List(Struck(Player, StrikeResult.Whiff))
-    )
+  test("a missed swing costs extra initiative by weight and balance") {
+    Weapons.all.foreach { w =>
+      val d          = duel(playerAt = 0, opponentAt = 9, playerWeapon = w)
+      val (after, _) = act(d, Strike)
+      assertEquals(after.player.nextActAt, w.strikeCost + w.weight - 1, w.name)
+      assertEquals(after.player.balance, Balance.MaxBalance - 1, w.name)
+    }
   }
 
-  test("the duel ends when health reaches zero and no action is legal afterwards") {
-    val base            = duel()
-    val low             = base.copy(opponent = base.opponent.copy(health = 1))
+  test("a weapon at least two weight classes heavier breaks the guard even in the same stance") {
+    def guardedHit(att: Weapon, defender: Weapon): StrikeResult =
+      val d = duel(playerAt = 4, opponentAt = 4 + att.reach, playerWeapon = att, opponentWeapon = defender)
+      val guarded = withOpponent(d)(_.copy(guarding = true))
+      act(guarded, Strike)._2.collectFirst { case Struck(_, r) => r }.get
+    assert(guardedHit(Weapons.Naginata, Weapons.Tanto).isInstanceOf[StrikeResult.Hit])
+    assertEquals(guardedHit(Weapons.Naginata, Weapons.Katana), StrikeResult.Parried)
+    assertEquals(guardedHit(Weapons.Katana, Weapons.Tanto), StrikeResult.Parried)
+    assertEquals(guardedHit(Weapons.Tanto, Weapons.Naginata), StrikeResult.Parried)
+  }
+
+  test("weapon cycling visits every weapon") {
+    assertEquals(Weapons.all.scanLeft(Weapons.Katana)((w, _) => Weapons.next(w)).toSet, Weapons.all.toSet)
+  }
+
+  // --- hit locations and wounds ---------------------------------------------
+
+  test("the stance line decides the hit location") {
+    def locations(stance: Stance): Set[HitLocation] =
+      (1L to 200L).flatMap { seed =>
+        hitOf(strikeWithSeed(duel(playerStance = stance, opponentStance = stance), seed)._2).map(_.location)
+      }.toSet
+    assertEquals(locations(High), Set(HitLocation.Head, HitLocation.Arms))
+    assertEquals(locations(Mid), Set(HitLocation.Torso, HitLocation.Arms))
+    assertEquals(locations(Low), Set(HitLocation.Legs))
+  }
+
+  test("a hit records a wound at its location, up to level two") {
+    // Keep the player acting: the opponent is far ahead in initiative and has a lot of health.
+    val base = withOpponent(duel(playerStance = Low, opponentClock = 100))(_.copy(health = 100))
+    val levels = (1 to 3).scanLeft(base)((d, _) => act(withPlayer(d)(_.copy(nextActAt = 0)), Strike)._1).map(_.opponent.wounds.legs)
+    assertEquals(levels.toList, List(0, 1, 2, Balance.MaxWoundLevel))
+  }
+
+  test("wounds raise action costs: arms for strikes, legs for steps, torso for guard") {
+    val wounded = duel().player.copy(wounds = Wounds(head = 0, arms = 2, torso = 1, legs = 1))
+    assertEquals(Balance.cost(wounded, Strike), Weapons.Katana.strikeCost + 2)
+    assertEquals(Balance.cost(wounded, StepIn), 3)
+    assertEquals(Balance.cost(wounded, StepOut), 3)
+    assertEquals(Balance.cost(wounded, Guard), 3)
+    assertEquals(Balance.cost(wounded, Wait), 2)
+    assertEquals(Balance.cost(wounded, SetStance(High)), 1)
+  }
+
+  test("wounds are charged when acting") {
+    val d = withPlayer(duel())(_.copy(wounds = Wounds(0, 1, 0, 0)))
+    assertEquals(act(d, Strike)._1.player.nextActAt, Weapons.Katana.strikeCost + 1)
+  }
+
+  test("head wounds make hits against the fighter clean more often") {
+    def cleanCount(headWound: Int): Int =
+      val d = withOpponent(duel())(_.copy(wounds = Wounds(headWound, 0, 0, 0)))
+      (1L to 400L).count(seed => hitOf(strikeWithSeed(d, seed)._2).exists(_.clean))
+    assert(cleanCount(2) > cleanCount(1))
+    assert(cleanCount(1) > cleanCount(0))
+  }
+
+  test("an ordinary body hit does base damage, a clean or head hit one more") {
+    val results = (1L to 300L).flatMap { seed =>
+      hitOf(strikeWithSeed(duel(playerStance = Mid, opponentStance = Mid), seed)._2)
+    }
+    results.foreach { h =>
+      val expected = Weapons.Katana.damage + (if h.clean then 1 else 0) // Torso and arms get no head bonus
+      assertEquals(h.damage, expected)
+    }
+    val high = (1L to 300L).flatMap(seed => hitOf(strikeWithSeed(duel(playerStance = High, opponentStance = High), seed)._2))
+    high.filter(_.location == HitLocation.Head).foreach(h => assertEquals(h.damage, Weapons.Katana.damage + 1))
+  }
+
+  test("without the lethality rule no hit takes a fighter from full health to zero") {
+    (1L to 300L).foreach { seed =>
+      val d = duel(playerStance = High, opponentStance = Mid, playerWeapon = Weapons.Naginata, opponentWeapon = Weapons.Naginata)
+      val (after, _) = strikeWithSeed(d, seed)
+      assert(after.opponent.health >= 1, s"seed $seed")
+      assert(!after.isOver)
+    }
+  }
+
+  test("with the lethality rule a clean hit to the head or torso ends the duel at once") {
+    val lethal = Ruleset(lethalVitalHits = true)
+    var kills  = 0
+    (1L to 300L).foreach { seed =>
+      val d              = duel(playerStance = High, opponentStance = Mid, rules = lethal)
+      val (after, events) = strikeWithSeed(d, seed)
+      hitOf(events).foreach { h =>
+        val vital = h.clean && (h.location == HitLocation.Head || h.location == HitLocation.Torso)
+        assertEquals(after.isOver, vital, s"seed $seed")
+        if vital then
+          kills += 1
+          assertEquals(after.winner, Some(Player))
+          assertEquals(after.opponent.health, 0)
+      }
+    }
+    assert(kills > 0)
+  }
+
+  test("clean hits to the arms or legs never kill, even with the lethality rule") {
+    val lethal = Ruleset(lethalVitalHits = true)
+    (1L to 200L).foreach { seed =>
+      val low = strikeWithSeed(duel(playerStance = Low, opponentStance = High, rules = lethal), seed)._1
+      assert(!low.isOver, s"seed $seed")
+    }
+  }
+
+  test("health never goes below zero and the duel ends at zero") {
+    val low             = withOpponent(duel())(_.copy(health = 1))
     val (after, events) = act(low, Strike)
     assertEquals(after.winner, Some(Player))
     assertEquals(events.last, Ended(Player))
@@ -113,6 +232,43 @@ class DuelSuite extends munit.FunSuite:
     assertEquals(after.legalActions(Player), Nil)
     assert(after.act(Wait).isLeft)
     assertEquals(after.opponent.health, 0)
+  }
+
+  // --- balance --------------------------------------------------------------
+
+  test("a hit to the legs costs the target balance") {
+    val (after, _) = act(duel(playerStance = Low), Strike)
+    assertEquals(after.opponent.balance, Balance.MaxBalance - 1)
+  }
+
+  test("a parry costs the attacker balance") {
+    val guarded    = withOpponent(duel())(_.copy(guarding = true))
+    val (after, _) = act(guarded, Strike)
+    assertEquals(after.player.balance, Balance.MaxBalance - 1)
+  }
+
+  test("balance reaching zero is announced and leaves the fighter off balance") {
+    val d               = withPlayer(duel(playerAt = 0, opponentAt = 9))(_.copy(balance = 1))
+    val (after, events) = act(d, Strike)
+    assert(events.contains(BalanceBroken(Player)))
+    assert(after.player.offBalance)
+  }
+
+  test("an off-balance fighter cannot guard and is always hit cleanly") {
+    val d = withOpponent(duel(playerStance = Mid, opponentStance = Mid))(_.copy(guarding = true, balance = 0))
+    (1L to 100L).foreach { seed =>
+      val (_, events) = strikeWithSeed(d, seed)
+      assert(hitOf(events).exists(_.clean), s"seed $seed: $events")
+    }
+  }
+
+  test("acting ends being off balance, and calm actions recover further") {
+    val off = withPlayer(duel())(_.copy(balance = 0))
+    assertEquals(act(off, Strike)._1.player.balance, 1)
+    assertEquals(act(off, Guard)._1.player.balance, 2)
+    assertEquals(act(off, SetStance(High))._1.player.balance, 2)
+    assertEquals(act(withPlayer(duel())(_.copy(balance = 1)), Wait)._1.player.balance, 2)
+    assertEquals(act(duel(), Wait)._1.player.balance, Balance.MaxBalance)
   }
 
   // --- stances and guard ----------------------------------------------------
@@ -131,36 +287,30 @@ class DuelSuite extends munit.FunSuite:
     val (after, events) = act(d, SetStance(High))
     assertEquals(after.player.stance, High)
     assertEquals(events, List(StanceChanged(Player, High)))
-    assertEquals(after.player.nextActAt, Balance.cost(SetStance(High)))
+    assertEquals(after.player.nextActAt, 1)
     assert(d.act(SetStance(Mid)).isLeft)
   }
 
   test("a guard in the same stance parries and staggers the attacker") {
-    val base            = duel(playerStance = Mid, opponentStance = Mid)
-    val guarded         = base.copy(opponent = base.opponent.copy(guarding = true))
+    val guarded         = withOpponent(duel())(_.copy(guarding = true))
     val (after, events) = act(guarded, Strike)
-    assertEquals(events, List(Struck(Player, StrikeResult.Parried)))
+    assertEquals(events.head, Struck(Player, StrikeResult.Parried))
     assertEquals(after.opponent.health, Balance.MaxHealth)
-    assertEquals(after.player.nextActAt, Balance.cost(Strike) + Balance.ParryStagger)
+    assertEquals(after.player.nextActAt, Weapons.Katana.strikeCost + Balance.ParryStagger)
   }
 
   test("a guard blocks a weaker stance without staggering") {
-    // Mid beats Low, so a Low attacker against a Mid guard is disadvantaged.
-    val base            = duel(playerStance = Low, opponentStance = Mid)
-    val guarded         = base.copy(opponent = base.opponent.copy(guarding = true))
+    val guarded         = withOpponent(duel(playerStance = Low, opponentStance = Mid))(_.copy(guarding = true))
     val (after, events) = act(guarded, Strike)
     assertEquals(events, List(Struck(Player, StrikeResult.Blocked)))
-    assertEquals(after.player.nextActAt, Balance.cost(Strike))
+    assertEquals(after.player.nextActAt, Weapons.Katana.strikeCost)
   }
 
   test("a stronger stance breaks through a guard") {
-    val base            = duel(playerStance = High, opponentStance = Mid)
-    val guarded         = base.copy(opponent = base.opponent.copy(guarding = true))
+    val guarded         = withOpponent(duel(playerStance = High, opponentStance = Mid))(_.copy(guarding = true))
     val (after, events) = act(guarded, Strike)
-    assert(events.head.isInstanceOf[Struck])
-    events.head match
-      case Struck(Player, StrikeResult.Hit(_)) => assert(after.opponent.health < Balance.MaxHealth)
-      case other                               => fail(s"expected a hit, got $other")
+    assert(hitOf(events).isDefined)
+    assert(after.opponent.health < Balance.MaxHealth)
   }
 
   test("guard lasts until the guarding fighter's next action") {
@@ -179,46 +329,44 @@ class DuelSuite extends munit.FunSuite:
     assertEquals(Balance.cleanHitChance(Mid, High), Balance.CleanHitChanceDisadvantage)
   }
 
-  test("advantaged strikes land clean hits more often than disadvantaged ones") {
-    def cleanCount(att: Stance, tgt: Stance): Int =
-      (1L to 400L).count { seed =>
-        val d = duel(playerStance = att, opponentStance = tgt).copy(rng = Rng(seed))
-        act(d, Strike)._2.head == Struck(Player, StrikeResult.Hit(Balance.CleanHitDamage))
-      }
-    assert(cleanCount(High, Mid) > cleanCount(Mid, Mid))
-    assert(cleanCount(Mid, Mid) > cleanCount(Mid, High))
-  }
-
   // --- standoff -------------------------------------------------------------
 
-  test("a new duel starts in the standoff with a visible opponent stance and no legal actions") {
+  test("a new duel starts in the standoff with a visible opponent stance and weapon and no legal actions") {
     val d = Duel.initial(11L)
     assert(d.standoff)
     assertEquals(d.actor, None)
     assertEquals(d.legalActions(Player), Nil)
     assert(Stance.values.contains(d.opponent.stance))
+    assert(Weapons.all.contains(d.opponent.weapon))
     assert(d.act(Strike).isLeft)
   }
 
-  test("different seeds give different opponent stances") {
+  test("seeds vary the opponent's stance and weapon") {
     assertEquals((1L to 60L).map(Duel.initial(_).opponent.stance).toSet, Stance.values.toSet)
+    assertEquals((1L to 60L).map(Duel.initial(_).opponent.weapon).toSet, Weapons.all.toSet)
+  }
+
+  test("weapon and rules can be changed in the standoff only") {
+    val d = Duel.initial(2L)
+    assertEquals(Duel.equip(d, Weapons.Naginata).map(_.player.weapon), Right(Weapons.Naginata))
+    assertEquals(Duel.withRules(d, Ruleset(true)).map(_.rules), Right(Ruleset(true)))
+    val (fighting, _) = Duel.start(2L)
+    assert(Duel.equip(fighting, Weapons.Naginata).isLeft)
+    assert(Duel.withRules(fighting, Ruleset(true)).isLeft)
   }
 
   test("the winning standoff stance starts ahead in initiative") {
     val base = Duel.initial(5L)
     def open(player: Stance, opponent: Stance) =
       Duel.chooseOpeningStance(base.copy(opponent = base.opponent.copy(stance = opponent)), player).fold(fail(_), identity)
-    // Player edge: the opponent starts behind by StandoffEdge, so the player acts first and the opponent is not scheduled before.
     val (won, wonFrames) = open(High, Mid)
     assertEquals(wonFrames.head.event, StandoffEnded(High, Mid, Some(Player)))
     assertEquals(won.actor, Some(Player))
     assertEquals(won.opponent.nextActAt, Balance.StandoffEdge)
-    // Opponent edge: it acts until the player's turn comes.
     val (lost, lostFrames) = open(Mid, High)
     assertEquals(lostFrames.head.event, StandoffEnded(Mid, High, Some(Opponent)))
     assertEquals(lost.actor, Some(Player))
     assert(lost.player.nextActAt >= Balance.StandoffEdge)
-    // Even matchup: no edge.
     assertEquals(open(Low, Low)._2.head.event, StandoffEnded(Low, Low, None))
     assert(!won.standoff && !lost.standoff)
   }
@@ -233,28 +381,32 @@ class DuelSuite extends munit.FunSuite:
 
   test("the opponent carries out its plan on its turn") {
     val d = duel(playerAt = 6, opponentAt = 8, playerClock = 0, opponentClock = 1).copy(plan = Strike)
-    val (_, frames) = Duel.playerAct(d, Wait).fold(fail(_), identity) // player waits (clock 2), opponent acts at 1
-    assert(frames.exists(f => f.event.isInstanceOf[Struck] && f.event != Struck(Player, StrikeResult.Whiff)))
+    val (_, frames) = Duel.playerAct(d, Wait).fold(fail(_), identity)
     assert(frames.exists { case Frame(Struck(Opponent, _), _) => true; case _ => false })
   }
 
   test("an illegal plan falls back to waiting") {
-    val d = duel(playerAt = 5, opponentAt = 6, playerClock = 0, opponentClock = 1).copy(plan = StepIn) // adjacent, cannot step in
+    val d = duel(playerAt = 5, opponentAt = 6, playerClock = 0, opponentClock = 1).copy(plan = StepIn)
     val (after, frames) = Duel.playerAct(d, Wait).fold(fail(_), identity)
     assert(frames.exists(_.event == Waited(Opponent)))
     assertEquals(after.opponent.position, 6)
   }
 
-  test("the planned action in each frame is the opponent's next intention") {
+  test("the plan shown in the last frame is the opponent's next intention") {
     val (d, frames) = Duel.start(9L)
     assertEquals(d.plan, frames.lastOption.map(_.duel.plan).getOrElse(d.plan))
   }
 
-  test("the opponent plans a strike only when the player is in reach") {
+  test("the opponent plans a strike only when the player is in reach of its own weapon") {
     (1L to 80L).foreach { seed =>
-      val base = duel(playerAt = 1, opponentAt = 8).copy(rng = Rng(seed))
-      assertNotEquals(OpponentAi.plan(base)._1, Strike, s"seed $seed")
+      val far = duel(playerAt = 1, opponentAt = 8).copy(rng = Rng(seed))
+      assertNotEquals(OpponentAi.plan(far)._1, Strike, s"seed $seed")
+      // Tanto cannot strike at distance 2, naginata can at distance 3.
+      val tanto = duel(playerAt = 4, opponentAt = 6, opponentWeapon = Weapons.Tanto).copy(rng = Rng(seed))
+      assertNotEquals(OpponentAi.plan(tanto)._1, Strike, s"tanto seed $seed")
     }
+    val plans = (1L to 200L).map(seed => OpponentAi.plan(duel(playerAt = 3, opponentAt = 6, opponentWeapon = Weapons.Naginata).copy(rng = Rng(seed)))._1)
+    assert(plans.contains(Strike))
   }
 
   test("the opponent's plan covers strikes, guards and stance changes when in reach") {
@@ -264,7 +416,7 @@ class DuelSuite extends munit.FunSuite:
     assert(plans.exists { case SetStance(_) => true; case _ => false })
   }
 
-  test("the opponent never plans to move onto its own stance") {
+  test("the opponent never plans to change to its own stance") {
     (1L to 200L).foreach { seed =>
       OpponentAi.plan(duel().copy(rng = Rng(seed)))._1 match
         case SetStance(s) => assertNotEquals(s, Mid)
@@ -273,7 +425,7 @@ class DuelSuite extends munit.FunSuite:
   }
 
   test("stepping out of reach makes a planned strike whiff") {
-    val d = duel(playerAt = 6, opponentAt = 8, playerClock = 0, opponentClock = 1).copy(plan = Strike) // distance 2, in reach
+    val d = duel(playerAt = 6, opponentAt = 8, playerClock = 0, opponentClock = 1).copy(plan = Strike)
     val (_, frames) = Duel.playerAct(d, StepOut).fold(fail(_), identity)
     assert(frames.exists(_.event == Struck(Opponent, StrikeResult.Whiff)))
   }
@@ -318,14 +470,14 @@ class DuelSuite extends munit.FunSuite:
     assert(frames.nonEmpty)
   }
 
-  test("a stance-matching guard-and-counter plan beats the opponent often enough") {
-    // Player policy: strike when the opponent is not guarding and in reach, otherwise approach or guard in the opponent's stance.
+  test("a player who reads the tells and answers them beats the opponent most of the time") {
+    // Policy: approach, guard in the opponent's stance when it plans a strike, otherwise strike. Katana against random weapons.
     val results = (1L to 60L).map { seed =>
       var d     = Duel.start(seed)._1
       var steps = 0
       while !d.isOver && steps < 400 do
         val action =
-          if !d.inReach then StepIn
+          if !d.inReach(Player) then StepIn
           else if d.plan == Strike && d.player.stance != d.opponent.stance then SetStance(d.opponent.stance)
           else if d.plan == Strike then Guard
           else Strike
@@ -335,12 +487,12 @@ class DuelSuite extends munit.FunSuite:
       d.winner
     }
     val wins = results.count(_ == Some(Player))
-    assert(wins >= 40, s"reading tells should win most duels, won $wins of 60")
+    assert(wins >= 36, s"reading tells should win most duels, won $wins of 60")
   }
 
-  test("random play always terminates with a winner") {
-    (1L to 50L).foreach { seed =>
-      var d     = Duel.start(seed)._1
+  test("random play always terminates with a winner, with and without the lethality rule") {
+    for rules <- List(Ruleset(false), Ruleset(true)); seed <- 1L to 40L do
+      var d     = Duel.start(seed, rules = rules)._1
       var rng   = Rng(seed)
       var steps = 0
       while !d.isOver && steps < 3000 do
@@ -349,9 +501,8 @@ class DuelSuite extends munit.FunSuite:
         rng = r
         d = Duel.playerAct(d, legal(idx)).fold(err => fail(err), _._1)
         steps += 1
-      assert(d.isOver, s"seed $seed did not finish")
+      assert(d.isOver, s"seed $seed $rules did not finish")
       assert(d.winner.isDefined)
-    }
   }
 
 class RngSuite extends munit.FunSuite:

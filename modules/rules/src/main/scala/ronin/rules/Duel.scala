@@ -12,6 +12,8 @@ import ronin.rules.FighterId.*
   *
   * @param tieWinner
   *   Who acts first when both initiative clocks are equal. It flips after every tie so that neither side keeps the edge.
+  * @param rules
+  *   Optional rules for this duel, such as single-hit lethality.
   * @param standoff
   *   True before the fight starts: the opponent's stance is visible and the player picks an opening stance.
   * @param plan
@@ -23,6 +25,7 @@ final case class Duel(
     tieWinner: FighterId,
     rng: Rng,
     winner: Option[FighterId],
+    rules: Ruleset,
     standoff: Boolean,
     plan: Action
 ):
@@ -36,7 +39,8 @@ final case class Duel(
   /** Number of cells between the fighters. */
   def distance: Int = opponent.position - player.position
 
-  def inReach: Boolean = distance <= Balance.Reach
+  /** True when the other fighter is within the weapon reach of `id`. */
+  def inReach(id: FighterId): Boolean = distance <= fighter(id).weapon.reach
 
   private def isTie: Boolean = player.nextActAt == opponent.nextActAt
 
@@ -82,9 +86,14 @@ final case class Duel(
   private def resolve(id: FighterId, action: Action): (Duel, List[DuelEvent]) =
     val nextTieWinner = if isTie then tieWinner.other else tieWinner
     // Acting drops the actor's guard, and the action's cost pushes back their next turn.
-    val me   = fighter(id)
-    val paid = me.copy(guarding = false, nextActAt = me.nextActAt + Balance.cost(action))
-    val base = copy(tieWinner = nextTieWinner).withFighter(id, paid)
+    // An off-balance fighter regains footing by acting, and calm actions recover further.
+    val me        = fighter(id)
+    val calm      = action match
+      case Guard | Wait | SetStance(_) => 1
+      case _                           => 0
+    val recovered = math.min(Balance.MaxBalance, math.max(me.balance, 1) + calm)
+    val paid      = me.copy(guarding = false, nextActAt = me.nextActAt + Balance.cost(me, action), balance = recovered)
+    val base      = copy(tieWinner = nextTieWinner).withFighter(id, paid)
 
     def moveBy(delta: Int): (Duel, List[DuelEvent]) =
       val to = paid.position + delta
@@ -98,42 +107,89 @@ final case class Duel(
       case SetStance(to)    => (base.withFighter(id, paid.copy(stance = to)), List(StanceChanged(id, to)))
       case Strike           => base.strike(id)
 
+  /** Takes balance from a fighter and reports when it reaches zero. */
+  private def loseBalance(id: FighterId, amount: Int): (Duel, List[DuelEvent]) =
+    val f       = fighter(id)
+    val updated = f.copy(balance = math.max(0, f.balance - amount))
+    val events  = if f.balance > 0 && updated.balance == 0 then List(BalanceBroken(id)) else Nil
+    (withFighter(id, updated), events)
+
+  /** True when the attacker's stance or weapon weight overpowers the defender's guard. */
+  private def breaksGuard(att: Fighter, target: Fighter): Boolean =
+    att.stance.beats(target.stance) || att.weapon.weight - target.weapon.weight >= Balance.GuardBreakWeightGap
+
+  private def locationFor(stance: Stance, roll: Int): HitLocation = stance match
+    case Stance.High => if roll < Balance.ArmsHitChance then HitLocation.Arms else HitLocation.Head
+    case Stance.Mid  => if roll < Balance.ArmsHitChance then HitLocation.Arms else HitLocation.Torso
+    case Stance.Low  => HitLocation.Legs
+
   private def strike(attacker: FighterId): (Duel, List[DuelEvent]) =
     val att    = fighter(attacker)
     val target = fighter(attacker.other)
-    if !inReach then (this, List(Struck(attacker, StrikeResult.Whiff)))
-    else if target.guarding && !att.stance.beats(target.stance) then
-      // The guard covers the target's stance line. A stronger stance breaks through it.
+    if !inReach(attacker) then
+      // A missed swing carries the attacker off line: heavier weapons recover slower, and balance suffers.
+      val overextended = att.copy(nextActAt = att.nextActAt + att.weapon.weight - 1)
+      val (next, broken) = withFighter(attacker, overextended).loseBalance(attacker, 1)
+      (next, Struck(attacker, StrikeResult.Whiff) :: broken)
+    else if !target.offBalance && target.guarding && !breaksGuard(att, target) then
       if att.stance == target.stance then
-        val staggered = att.copy(nextActAt = att.nextActAt + Balance.ParryStagger)
-        (withFighter(attacker, staggered), List(Struck(attacker, StrikeResult.Parried)))
+        val staggered      = att.copy(nextActAt = att.nextActAt + Balance.ParryStagger)
+        val (next, broken) = withFighter(attacker, staggered).loseBalance(attacker, 1)
+        (next, Struck(attacker, StrikeResult.Parried) :: broken)
       else (this, List(Struck(attacker, StrikeResult.Blocked)))
     else
-      val (rng1, roll) = rng.nextInt(100)
-      val clean        = roll < Balance.cleanHitChance(att.stance, target.stance)
-      val damage       = if clean then Balance.CleanHitDamage else Balance.StrikeDamage
-      val hurt         = target.copy(health = math.max(0, target.health - damage))
-      val next         = copy(rng = rng1).withFighter(attacker.other, hurt)
-      val hit          = Struck(attacker, StrikeResult.Hit(damage))
-      if hurt.health == 0 then (next.copy(winner = Some(attacker)), List(hit, Ended(attacker)))
-      else (next, List(hit))
+      val (rng1, locationRoll) = rng.nextInt(100)
+      val (rng2, cleanRoll)    = rng1.nextInt(100)
+      val location             = locationFor(att.stance, locationRoll)
+      val cleanChance =
+        if target.offBalance then 100
+        else Balance.cleanHitChance(att.stance, target.stance) + Balance.HeadWoundCleanBonus * target.wounds.head
+      val clean = cleanRoll < cleanChance
+      val bonus = if clean || location == HitLocation.Head then 1 else 0
+      val raw   = att.weapon.damage + bonus
+      // No single ordinary hit can take a fighter from full health to zero.
+      val capped = math.min(raw, Balance.MaxHealth - 1)
+      val vital  = clean && (location == HitLocation.Head || location == HitLocation.Torso)
+      // With the lethality rule on, a clean hit to the head or torso ends the duel.
+      val damage = if rules.lethalVitalHits && vital then target.health else math.min(capped, target.health)
+      val hurt   = target.copy(health = target.health - damage, wounds = target.wounds.add(location))
+      val hit    = Struck(attacker, StrikeResult.Hit(damage, location, clean))
+      val struck = copy(rng = rng2).withFighter(attacker.other, hurt)
+      // A hit to the legs knocks the target off their footing.
+      val (next, broken) =
+        if location == HitLocation.Legs then struck.loseBalance(attacker.other, 1) else (struck, Nil)
+      if hurt.health <= 0 then (next.copy(winner = Some(attacker)), hit :: broken ++ List(Ended(attacker)))
+      else (next, hit :: broken)
 
 object Duel:
 
-  /** A fresh duel in the standoff: the opponent's stance is chosen and visible, nobody has acted. */
-  def initial(seed: Long): Duel =
+  /** A fresh duel in the standoff: the opponent's stance and weapon are chosen and visible, nobody has acted. */
+  def initial(seed: Long, rules: Ruleset = Ruleset.Default, playerWeapon: Weapon = Weapons.Katana): Duel =
     val (rng1, coin)   = Rng(seed).nextInt(2)
     val (rng2, stance) = rng1.nextInt(Stance.values.length)
-    def fresh(position: Int, s: Stance) = Fighter(position, Balance.MaxHealth, guarding = false, nextActAt = 0, stance = s)
+    val (rng3, weapon) = rng2.nextInt(Weapons.all.size)
+    def fresh(position: Int, s: Stance, w: Weapon) =
+      Fighter(position, Balance.MaxHealth, guarding = false, nextActAt = 0, stance = s, weapon = w, wounds = Wounds.None, balance = Balance.MaxBalance)
     Duel(
-      player = fresh(Balance.PlayerStart, Stance.Mid),
-      opponent = fresh(Balance.OpponentStart, Stance.values(stance)),
+      player = fresh(Balance.PlayerStart, Stance.Mid, playerWeapon),
+      opponent = fresh(Balance.OpponentStart, Stance.values(stance), Weapons.all(weapon)),
       tieWinner = if coin == 0 then Player else Opponent,
-      rng = rng2,
+      rng = rng3,
       winner = None,
+      rules = rules,
       standoff = true,
       plan = Wait
     )
+
+  /** Swaps the player's weapon. Only possible in the standoff, where the opponent's weapon is already visible. */
+  def equip(duel: Duel, weapon: Weapon): Either[String, Duel] =
+    if duel.standoff then Right(duel.copy(player = duel.player.copy(weapon = weapon)))
+    else Left("Weapons can only be changed in the standoff")
+
+  /** Changes the optional rules. Only possible in the standoff. */
+  def withRules(duel: Duel, rules: Ruleset): Either[String, Duel] =
+    if duel.standoff then Right(duel.copy(rules = rules))
+    else Left("Rules can only be changed in the standoff")
 
   /** Ends the standoff with the player's opening stance. The stance that beats the other starts ahead in initiative.
     * Then the opponent plays until it is the player's turn.
@@ -154,8 +210,13 @@ object Duel:
       Right(advance(ready, List(Frame(StandoffEnded(stance, opponentStance, edge), ready))))
 
   /** Convenience for tests and tools: a duel with the standoff already resolved. */
-  def start(seed: Long, openingStance: Stance = Stance.Mid): (Duel, List[Frame]) =
-    chooseOpeningStance(initial(seed), openingStance).getOrElse(sys.error("unreachable: a new duel is in standoff"))
+  def start(
+      seed: Long,
+      openingStance: Stance = Stance.Mid,
+      rules: Ruleset = Ruleset.Default,
+      playerWeapon: Weapon = Weapons.Katana
+  ): (Duel, List[Frame]) =
+    chooseOpeningStance(initial(seed, rules, playerWeapon), openingStance).getOrElse(sys.error("unreachable: a new duel is in standoff"))
 
   /** Applies the player's action, then plays the opponent's turns until the player must act again or the duel ends.
     * Returns the new duel and every event on the way, each with the state right after it.

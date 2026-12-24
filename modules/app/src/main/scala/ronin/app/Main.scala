@@ -8,7 +8,10 @@ import ronin.rules.Action
 import ronin.rules.Duel
 import ronin.rules.FighterId
 import ronin.rules.GameInfo
+import ronin.rules.Ruleset
 import ronin.rules.Stance
+import ronin.rules.Weapon
+import ronin.rules.Weapons
 import tyrian.*
 import tyrian.Html.*
 import tyrian.TyrianIndigoBridge
@@ -26,12 +29,18 @@ enum Msg:
   case FullscreenToggled
   case FullscreenChanged(active: Boolean)
   case StartClicked
+  case CycleWeapon
+  case ToggleLethal
   case NoOp
 
 /** @param busy
   *   True while the game is playing back the last action. Input is ignored until it finishes.
   * @param pending
   *   Narration of the last action, shown once playback finishes.
+  * @param weapon
+  *   The player's weapon for the current and next duels. Placeholder until the loadout screen (slice 4).
+  * @param rules
+  *   Optional rules for the current and next duels.
   */
 final case class Model(
     gameReady: Boolean,
@@ -39,7 +48,9 @@ final case class Model(
     duel: Option[Duel],
     busy: Boolean,
     message: String,
-    pending: String
+    pending: String,
+    weapon: Weapon,
+    rules: Ruleset
 )
 
 object RoninApp extends TyrianIOApp[Msg, Model]:
@@ -64,7 +75,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
   def init(flags: Map[String, String]): (Model, Cmd[IO, Msg]) =
     // The container div must be in the DOM before Indigo starts, so launch after the first render.
     (
-      Model(gameReady = false, fullscreen = false, duel = None, busy = true, message = "Loading game...", pending = ""),
+      Model(gameReady = false, fullscreen = false, duel = None, busy = true, message = "Loading game...", pending = "", weapon = Weapons.Katana, rules = Ruleset.Default),
       Cmd.Run(IO.sleep(50.millis))(_ => Msg.LaunchGame)
     )
 
@@ -88,9 +99,9 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       (model, Cmd.Run(IO(scala.util.Random.nextLong()))(Msg.DuelSeeded(_)))
 
     case Msg.DuelSeeded(seed) =>
-      val duel = Duel.initial(seed)
+      val duel = Duel.initial(seed, model.rules, model.weapon)
       (
-        model.copy(duel = Some(duel), busy = false, message = Narration.StandoffPrompt, pending = ""),
+        model.copy(duel = Some(duel), busy = false, message = Narration.standoffPrompt(duel), pending = ""),
         bridge.publish(GameMsg.Show(duel, Nil))
       )
 
@@ -117,6 +128,26 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
               )
             case Left(error) =>
               (model.copy(message = error), Cmd.None)
+        case _ => (model, Cmd.None)
+
+    case Msg.CycleWeapon =>
+      model.duel match
+        case Some(duel) if duel.standoff && !model.busy =>
+          val weapon = Weapons.next(model.weapon)
+          Duel.equip(duel, weapon).fold(
+            error => (model.copy(message = error), Cmd.None),
+            next => (model.copy(duel = Some(next), weapon = weapon), bridge.publish(GameMsg.Show(next, Nil)))
+          )
+        case _ => (model, Cmd.None)
+
+    case Msg.ToggleLethal =>
+      model.duel match
+        case Some(duel) if duel.standoff && !model.busy =>
+          val rules = Ruleset(lethalVitalHits = !model.rules.lethalVitalHits)
+          Duel.withRules(duel, rules).fold(
+            error => (model.copy(message = error), Cmd.None),
+            next => (model.copy(duel = Some(next), rules = rules), Cmd.None)
+          )
         case _ => (model, Cmd.None)
 
     case Msg.FullscreenToggled =>
@@ -153,7 +184,17 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     val standoff = duel.exists(_.standoff)
     val stances  = duel.toList.flatMap(d => Stance.values.toList.map(stanceButton(model, d, _)))
     val actions  = if standoff then Nil else controls.map((a, label) => actionButton(model, a, label, if a == Action.Strike then "primary" else ""))
+    val standoffIdle = standoff && !model.busy
     List(
+      div(`class` := "overlay-left")(
+        button(`class` := "small", title := "Your weapon. Changeable during the standoff.", onClick(Msg.CycleWeapon), disabled(!standoffIdle))(model.weapon.name),
+        button(
+          `class` := "small",
+          title := "Lethality: a clean hit to the head or torso ends the duel. Changeable during the standoff.",
+          onClick(Msg.ToggleLethal),
+          disabled(!standoffIdle)
+        )(if model.rules.lethalVitalHits then "Lethal on" else "Lethal off")
+      ),
       div(`class` := "overlay overlay-top")(
         button(`class` := "small", title := "New duel", onClick(Msg.NewDuel))("New") ::
           (if Display.fullscreenSupported then

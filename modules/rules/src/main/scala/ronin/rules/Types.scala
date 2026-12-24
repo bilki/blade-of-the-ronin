@@ -19,10 +19,47 @@ enum Action derives CanEqual:
   case StepIn, StepOut, Strike, Guard, Wait
   case SetStance(stance: Stance)
 
+/** Where a hit lands. The stance line decides it: High aims at the head, Mid at the torso, Low at the legs. A High or Mid strike sometimes catches the arms instead. */
+enum HitLocation derives CanEqual:
+  case Head, Arms, Torso, Legs
+
+/** Wound levels per location, each 0 to 2. They last until the duel ends.
+  *
+  * Effects, per level: arms add 1 to strike cost, legs add 1 to step cost, torso adds 1 to guard cost, head raises the chance that hits against the fighter are clean.
+  */
+final case class Wounds(head: Int, arms: Int, torso: Int, legs: Int):
+
+  def level(location: HitLocation): Int = location match
+    case HitLocation.Head  => head
+    case HitLocation.Arms  => arms
+    case HitLocation.Torso => torso
+    case HitLocation.Legs  => legs
+
+  def add(location: HitLocation): Wounds =
+    val raised = math.min(Balance.MaxWoundLevel, level(location) + 1)
+    location match
+      case HitLocation.Head  => copy(head = raised)
+      case HitLocation.Arms  => copy(arms = raised)
+      case HitLocation.Torso => copy(torso = raised)
+      case HitLocation.Legs  => copy(legs = raised)
+
+object Wounds:
+  val None: Wounds = Wounds(0, 0, 0, 0)
+
+/** Optional rules that can be switched per duel.
+  *
+  * @param lethalVitalHits
+  *   When true, a clean hit to the head or torso ends the duel at once. When false no single hit can take a fighter from full health to zero.
+  */
+final case class Ruleset(lethalVitalHits: Boolean)
+
+object Ruleset:
+  val Default: Ruleset = Ruleset(lethalVitalHits = false)
+
 /** How a strike ended. */
 enum StrikeResult derives CanEqual:
   /** Landed. */
-  case Hit(damage: Int)
+  case Hit(damage: Int, location: HitLocation, clean: Boolean)
 
   /** Stopped by a guard, no further effect. */
   case Blocked
@@ -37,6 +74,9 @@ enum DuelEvent derives CanEqual:
   case Moved(who: FighterId, to: Int)
   case Guarded(who: FighterId)
   case Waited(who: FighterId)
+
+  /** The fighter's balance reached zero. They are open until their next action. */
+  case BalanceBroken(who: FighterId)
   case StanceChanged(who: FighterId, stance: Stance)
   case Struck(who: FighterId, result: StrikeResult)
   case Ended(winner: FighterId)
@@ -50,8 +90,21 @@ enum DuelEvent derives CanEqual:
   *   Initiative clock: the fighter with the lowest value acts next.
   * @param guarding
   *   True from a Guard action until the fighter's next action. A guard only covers the fighter's current stance line.
+  * @param balance
+  *   0 to `Balance.MaxBalance`. At zero the fighter is off balance: cannot guard, and every hit against them is clean. Acting ends it. Guarding, waiting and changing stance recover balance.
   */
-final case class Fighter(position: Int, health: Int, guarding: Boolean, nextActAt: Int, stance: Stance)
+final case class Fighter(
+    position: Int,
+    health: Int,
+    guarding: Boolean,
+    nextActAt: Int,
+    stance: Stance,
+    weapon: Weapon,
+    wounds: Wounds,
+    balance: Int
+):
+
+  def offBalance: Boolean = balance <= 0
 
 /** One resolved event together with the duel as it stands right after it. Used by the UI to play a duel back. */
 final case class Frame(event: DuelEvent, duel: Duel)

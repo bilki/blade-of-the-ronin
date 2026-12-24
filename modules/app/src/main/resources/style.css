@@ -24,16 +24,20 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110f; col
 
 /* Controls drawn over the canvas. The containers ignore the pointer so only the buttons catch taps. */
 .overlay { position: absolute; left: 0; right: 0; display: flex; gap: 1.5cqw; padding: 0 1.5cqw; box-sizing: border-box; pointer-events: none; }
+.overlay-left { position: absolute; top: 1.5cqh; left: 1.5cqw; display: flex; flex-direction: column; gap: 1cqh; align-items: flex-start; pointer-events: none; }
 .overlay-top { top: 1.5cqh; justify-content: flex-end; }
 .overlay-bottom { bottom: 2cqh; justify-content: space-between; align-items: flex-end; }
 .overlay-bottom.standoff { justify-content: center; }
 .cluster { display: flex; gap: 1.2cqw; }
-.overlay button { pointer-events: auto; font: inherit; font-size: clamp(11px, 2.4cqw, 20px); min-height: 40px; padding: 0 1.8cqw;
+.overlay button,
+.overlay-left button { pointer-events: auto; font: inherit; font-size: clamp(11px, 2.4cqw, 20px); min-height: 40px; padding: 0 1.8cqw;
   color: #f1e6d2; background: rgba(20, 17, 15, 0.72); border: 1px solid rgba(201, 183, 156, 0.4); cursor: pointer; }
 .overlay button.primary { background: rgba(164, 22, 26, 0.85); border-color: rgba(255, 255, 255, 0.4); }
 .overlay button.stance.active { background: rgba(242, 193, 78, 0.85); color: #14110f; border-color: #f2c14e; }
-.overlay button.small { min-height: 32px; font-size: clamp(10px, 1.9cqw, 16px); }
-.overlay button:disabled { opacity: 0.4; cursor: default; }
+.overlay button.small,
+.overlay-left button.small { min-height: 32px; font-size: clamp(10px, 1.9cqw, 16px); }
+.overlay button:disabled,
+.overlay-left button:disabled { opacity: 0.4; cursor: default; }
 
 button { font: inherit; padding: 12px 18px; min-height: 44px; background: #a4161a; color: #fff; border: 0; cursor: pointer; }
 

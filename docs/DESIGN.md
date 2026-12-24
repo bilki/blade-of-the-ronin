@@ -16,6 +16,15 @@ Decisions captured from planning. "Open" items are not decided yet.
 - The standoff lets the player pick an opening stance against a visible opponent stance. The winning matchup starts ahead in initiative.
 - The opponent plans its next action as soon as it finishes the previous one, and that plan is drawn as a tell. Tell clarity will depend on player skill from slice 5, and feints can come later.
 
+## Wounds, weapons and balance (slice 3)
+- Hit location comes from the stance line (High: head, Mid: torso, Low: legs), with a 30% chance that a High or Mid strike catches the arms. Wounds have two levels per location and last for the duel.
+- Wound effects: arms add strike cost, legs add step cost, torso adds guard cost, head makes hits against you clean more often.
+- Weapons: katana (reach 2, cost 3), tanto (reach 1, cost 2), naginata (reach 3, cost 5). Weight 2 or more above the guarding weapon breaks the guard. A whiff costs `weight - 1` extra initiative.
+- Balance (0 to 3): lost on a whiff, a parry against you, and leg hits. Calm actions recover it. At zero the fighter is off balance and exposed until they act.
+- **Single-hit lethality is a rule switch, off by default.** With it off, no ordinary hit takes a fighter from full to zero. With it on, a clean hit to the head or torso ends the duel. Simulated results, 1000 duels per row, player reading the tells (katana against random weapons): lethality off, 92.9% player wins, 10.2 player actions per duel, 20% of duels end within 6 actions. Lethality on: 86.4% wins, 9.3 actions, 35% within 6 actions. For a player who just attacks: 74% and 6.5 actions off, 70% and 6.0 on. The switch shortens duels a little and adds volatility, so the decision is left to playtesting.
+- Weapon matchups against the placeholder AI (player reading tells, win %): katana 91/94/93 against katana/tanto/naginata, tanto 89/95/37, naginata 86/95/89. The tanto is hard-countered by the naginata on purpose.
+- The AI does not yet adapt to being outranged. Smarter spacing arrives with the opponent archetypes in slice 6.
+
 ## Physics-flavoured rules
 Pixel art limits what is worth simulating, so the goal is consistent rules, not a numeric physics engine:
 - Distance axis (side-on), reach per weapon, footwork to close or open spacing.
