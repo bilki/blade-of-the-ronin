@@ -1,17 +1,27 @@
 :root { color-scheme: dark; }
-html, body { margin: 0; height: 100%; background: #14110f; color: #c9b79c; font-family: system-ui, sans-serif; }
-#app { min-height: 100%; display: flex; }
-.shell { margin: auto; width: 100%; max-width: 1920px; padding: 8px; box-sizing: border-box; text-align: center; }
-.title { font-size: 1.1rem; letter-spacing: 0.2em; text-transform: uppercase; margin: 4px 0 8px; }
-/* Logical 480x270 canvas scaled up with crisp pixels, always 16:9, never taller than the screen. */
-.game-wrap { position: relative; aspect-ratio: 16 / 9; margin: 0 auto;
-  width: min(100%, calc((100vh - 120px) * 16 / 9)); width: min(100%, calc((100dvh - 120px) * 16 / 9)); }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #14110f; color: #c9b79c; font-family: system-ui, sans-serif; }
+
+/* Pin the app to the visible area. 100vh on mobile browsers includes the hidden address bar, fixed insets do not. */
+#app { position: fixed; inset: 0; }
+.shell {
+  height: 100%; box-sizing: border-box; text-align: center; display: flex; flex-direction: column;
+  /* Keep clear of camera cutouts and rounded corners (the page uses viewport-fit=cover). */
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+           max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+.play { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.title { flex: none; font-size: 1.1rem; letter-spacing: 0.2em; text-transform: uppercase; margin: 4px 0 8px; }
+
+/* The stage takes all space left over by the title and controls. The game is the largest 16:9 box that fits it. */
+.stage { flex: 1; min-height: 0; container-type: size; display: flex; align-items: center; justify-content: center; }
+.game-wrap { position: relative; aspect-ratio: 16 / 9; width: min(100cqw, calc(100cqh * 16 / 9)); }
 .game-frame { width: 100%; height: 100%; background: #000; }
 .game-frame canvas { width: 100% !important; height: 100% !important; image-rendering: pixelated; display: block; }
 .hud { position: absolute; top: 2%; left: 0; right: 0; pointer-events: none; color: #fff;
   font-size: clamp(11px, 2.4vw, 20px); text-shadow: 0 1px 3px #000, 0 0 6px #000; }
 .hud-initiative { opacity: 0.8; font-size: 0.8em; }
-.controls { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; }
+
+.controls { flex: none; margin-top: 8px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; }
 button:disabled { opacity: 0.4; cursor: default; }
 button.secondary { background: #3a342c; }
 button { font: inherit; padding: 12px 18px; min-height: 44px; background: #a4161a; color: #fff; border: 0; cursor: pointer; }
@@ -20,13 +30,11 @@ button { font: inherit; padding: 12px 18px; min-height: 44px; background: #a4161
 .landing { display: none; }
 @media (orientation: portrait) {
   .play { display: none; }
-  .landing { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 90vh; gap: 4px; padding: 0 16px; }
+  .landing { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 16px; }
 }
 /* Short landscape screens (phones): reclaim vertical space. */
 @media (orientation: landscape) and (max-height: 520px) {
   .title { display: none; }
-  .shell { padding: 4px; }
-  .game-wrap { width: min(100%, calc((100vh - 64px) * 16 / 9)); width: min(100%, calc((100dvh - 64px) * 16 / 9)); }
-  .controls { margin-top: 4px; }
+  .controls { margin-top: 4px; gap: 8px; }
   button { min-height: 40px; padding: 8px 14px; }
 }
