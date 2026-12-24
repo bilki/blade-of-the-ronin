@@ -37,8 +37,8 @@ object Stats:
   val Pool: Int      = 12
 
   /** Every stat within range and no more points spent than the pool allows. */
-  def isValid(stats: Stats): Boolean =
-    StatKind.values.forall(k => stats.of(k) >= Min && stats.of(k) <= Max) && stats.total <= Pool
+  def isValid(stats: Stats, pool: Int = Pool): Boolean =
+    StatKind.values.forall(k => stats.of(k) >= Min && stats.of(k) <= Max) && stats.total <= pool
 
 /** What the stats do in a duel. They are applied to the stats after equipment modifiers. */
 object Derived:

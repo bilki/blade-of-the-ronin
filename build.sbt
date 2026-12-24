@@ -41,6 +41,7 @@ lazy val rules = (project in file("modules/rules"))
            |  val weapons: String    = ${literal("weapons.json")}
            |  val armour: String     = ${literal("armour.json")}
            |  val techniques: String = ${literal("techniques.json")}
+           |  val skills: String     = ${literal("skills.json")}
            |""".stripMargin
       )
       Seq(out)

@@ -80,12 +80,14 @@ object LoadoutView:
   private def techniqueCard(loadout: Loadout, t: TechniqueDef): Html[Msg] =
     val taken      = loadout.techniques.exists(_.id == t.id)
     val unmet      = t.unmetStatic(loadout.effectiveStats, loadout.weapon)
-    val full       = !taken && loadout.techniques.size >= Loadout.MaxTechniques
-    val locked     = unmet.nonEmpty
+    val earned     = loadout.perks.techniques.contains(t.id)
+    val full       = !taken && loadout.techniques.size >= loadout.techniqueSlots
+    val locked     = unmet.nonEmpty || !earned
     val classes    = List(Some("choice"), Option.when(taken)("selected"), Option.when(locked)("locked")).flatten.mkString(" ")
     val requires   = t.requirements.map(_.describe).mkString(", ")
     val note =
-      if locked then s"Needs ${unmet.map(_.describe).mkString(", ")}"
+      if !earned then "Not learned yet. See the skill web."
+      else if unmet.nonEmpty then s"Needs ${unmet.map(_.describe).mkString(", ")}"
       else if full then "Loadout is full"
       else if requires.nonEmpty then s"Usable with $requires" else ""
     button(`class` := classes, onClick(Msg.ToggleTechnique(t)), disabled(locked || full))(
@@ -97,7 +99,7 @@ object LoadoutView:
   private def techniquesPanel(model: Model): Html[Msg] =
     val loadout = model.loadout
     div(`class` := "panel")(
-      h2(s"Techniques ${loadout.techniques.size}/${Loadout.MaxTechniques}"),
+      h2(s"Techniques ${loadout.techniques.size}/${loadout.techniqueSlots}"),
       p(`class` := "hint")("Taken into the duel. Some also need a stance."),
       div(Catalog.default.techniques.map(techniqueCard(loadout, _)))
     )
@@ -106,6 +108,7 @@ object LoadoutView:
     div(`class` := "loadout")(
       div(`class` := "panels")(statsPanel(model), equipmentPanel(model), techniquesPanel(model)),
       div(`class` := "footer")(
+        button(`class` := "secondary", title := "What you have learned and what is still to learn", onClick(Msg.OpenSkills))("Skill web"),
         button(`class` := "secondary", title := "A clean hit to the head or torso ends the duel at once.", onClick(Msg.ToggleLethal))(
           if model.rules.lethalVitalHits then "Lethal: on" else "Lethal: off"
         ),

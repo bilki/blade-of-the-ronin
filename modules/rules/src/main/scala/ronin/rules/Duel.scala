@@ -44,6 +44,15 @@ final case class Duel(
 
   private def isTie: Boolean = player.nextActAt == opponent.nextActAt
 
+  /** The opponent's plan, as far as the player has learned to read it. */
+  def visiblePlan: Option[Action] =
+    if standoff || isOver then None
+    else TellKind.of(plan).filter(player.readableTells.contains).map(_ => plan)
+
+  /** True when the opponent is preparing something the player cannot yet read. */
+  def planHidden: Boolean =
+    !standoff && !isOver && TellKind.of(plan).exists(kind => !player.readableTells.contains(kind))
+
   /** The fighter who acts next, or none during the standoff and once the duel is over. */
   def actor: Option[FighterId] =
     if isOver || standoff then None
@@ -91,11 +100,11 @@ final case class Duel(
     // An off-balance fighter regains footing by acting, and calm actions recover further.
     val calm = action match
       case Guard | Wait | SetStance(_) => 1
-      case UseTechnique(Techniques.Riposte) => 1
+      case UseTechnique(id) if !Techniques.isStrike(id) => 1
       case _                           => 0
     val recovered = math.min(Balance.MaxBalance, math.max(me.balance, 1) + calm)
     // Acting drops the actor's guard, and the action's cost pushes back their next turn.
-    val paid = me.copy(guarding = false, riposting = false, nextActAt = now + Balance.cost(me, action), balance = recovered)
+    val paid = me.copy(guarding = false, riposting = false, unbreakable = false, nextActAt = now + Balance.cost(me, action), balance = recovered)
     val base = copy(tieWinner = nextTieWinner).withFighter(id, paid)
 
     def moveBy(delta: Int): (Duel, List[DuelEvent]) =
@@ -124,8 +133,13 @@ final case class Duel(
             else
               val (next, events) = base.strike(id, now, StrikeOptions.Plain)
               (next, used :: events)
+          case Techniques.Sweep =>
+            val (next, events) = base.strike(id, now, StrikeOptions(extraBalanceLoss = 1))
+            (next, used :: events)
           case Techniques.Riposte =>
             (base.withFighter(id, paid.copy(guarding = true, riposting = true)), List(used, Guarded(id)))
+          case Techniques.IronGuard =>
+            (base.withFighter(id, paid.copy(guarding = true, unbreakable = true)), List(used, Guarded(id)))
           case other => throw IllegalStateException(s"Technique '$other' has no implementation")
 
   /** Takes balance from a fighter and reports when it reaches zero. */
@@ -161,7 +175,9 @@ final case class Duel(
       val (next, broken) = withFighter(attacker, overextended).loseBalance(attacker, 1)
       (next, Struck(attacker, StrikeResult.Whiff) :: broken)
     else
-      val breaksGuard = att.stance.beats(target.stance) || att.leverage + options.bonusLeverage - target.leverage >= Balance.GuardBreakWeightGap
+      val breaksGuard =
+        !target.unbreakable &&
+          (att.stance.beats(target.stance) || att.leverage + options.bonusLeverage - target.leverage >= Balance.GuardBreakWeightGap)
       if !target.offBalance && target.guarding && !breaksGuard then
         if att.stance == target.stance then
           val staggered = att.copy(nextActAt = att.nextActAt + Balance.ParryStagger)
@@ -189,17 +205,18 @@ final case class Duel(
     val hurt   = target.copy(health = target.health - damage, wounds = target.wounds.add(location))
     val hit    = Struck(attacker, StrikeResult.Hit(damage, location, clean))
     val struck = copy(rng = rng2).withFighter(attacker.other, hurt)
-    // A hit to the legs knocks the target off their footing.
+    // A hit to the legs knocks the target off their footing, and a sweep does so on any hit.
+    val unsettled = (if location == HitLocation.Legs then 1 else 0) + options.extraBalanceLoss
     val (next, broken) =
-      if location == HitLocation.Legs then struck.loseBalance(attacker.other, 1) else (struck, Nil)
+      if unsettled > 0 then struck.loseBalance(attacker.other, unsettled) else (struck, Nil)
     if hurt.health <= 0 then (next.copy(winner = Some(attacker)), hit :: broken ++ List(Ended(attacker)))
     else (next, hit :: broken)
 
 /** Extra effects a technique adds to a strike. */
-private final case class StrikeOptions(bonusDamage: Int, bonusLeverage: Int)
+private final case class StrikeOptions(bonusDamage: Int = 0, bonusLeverage: Int = 0, extraBalanceLoss: Int = 0)
 
 private object StrikeOptions:
-  val Plain: StrikeOptions = StrikeOptions(0, 0)
+  val Plain: StrikeOptions = StrikeOptions()
 
 object Duel:
 

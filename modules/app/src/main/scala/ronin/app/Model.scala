@@ -5,6 +5,7 @@ import ronin.rules.Action
 import ronin.rules.Armour
 import ronin.rules.Duel
 import ronin.rules.Loadout
+import ronin.rules.Mastery
 import ronin.rules.Ruleset
 import ronin.rules.StatKind
 import ronin.rules.Stance
@@ -12,7 +13,7 @@ import ronin.rules.TechniqueDef
 import ronin.rules.Weapon
 
 enum Screen derives CanEqual:
-  case Loadout, Duel
+  case Loadout, Duel, Skills
 
 enum Msg:
   case LaunchGame
@@ -27,6 +28,8 @@ enum Msg:
   case ToggleLethal
   case BeginDuel
   case OpenLoadout
+  case OpenSkills
+  case SelectSkill(id: String)
 
   // Duel screen
   case NewDuel
@@ -47,6 +50,10 @@ enum Msg:
   *   The player's build for the current and next duels. Not saved between sessions yet.
   * @param rules
   *   Optional rules for the next duel.
+  * @param mastery
+  *   What the player has practised so far. Not saved between sessions yet.
+  * @param selectedSkill
+  *   The skill node shown in the detail bar of the skill web.
   */
 final case class Model(
     gameReady: Boolean,
@@ -57,5 +64,7 @@ final case class Model(
     message: String,
     pending: String,
     loadout: Loadout,
-    rules: Ruleset
+    rules: Ruleset,
+    mastery: Mastery,
+    selectedSkill: Option[String]
 )

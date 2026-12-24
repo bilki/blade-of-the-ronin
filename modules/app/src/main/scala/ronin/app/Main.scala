@@ -5,11 +5,15 @@ import ronin.game.DuelGame
 import ronin.game.GameMsg
 import ronin.game.Model as GameModel
 import ronin.rules.Action
+import ronin.rules.Catalog
 import ronin.rules.Duel
 import ronin.rules.FighterId
 import ronin.rules.GameInfo
+import ronin.rules.Frame
 import ronin.rules.Loadout
+import ronin.rules.Mastery
 import ronin.rules.Ruleset
+import ronin.rules.Skills
 import ronin.rules.Stance
 import tyrian.*
 import tyrian.Html.*
@@ -48,7 +52,9 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         message = "Loading game...",
         pending = "",
         loadout = Loadout.Default,
-        rules = Ruleset.Default
+        rules = Ruleset.Default,
+        mastery = Mastery.Empty,
+        selectedSkill = None
       ),
       Cmd.Run(IO.sleep(50.millis))(_ => Msg.LaunchGame)
     )
@@ -93,6 +99,12 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     case Msg.OpenLoadout =>
       (model.copy(screen = Screen.Loadout), Cmd.None)
 
+    case Msg.OpenSkills =>
+      (model.copy(screen = Screen.Skills), Cmd.None)
+
+    case Msg.SelectSkill(id) =>
+      (model.copy(selectedSkill = Some(id)), Cmd.None)
+
     // --- duel screen ----------------------------------------------------------
 
     case Msg.NewDuel =>
@@ -110,8 +122,9 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         case Some(duel) if duel.standoff && !model.busy =>
           Duel.chooseOpeningStance(duel, stance) match
             case Right((next, frames)) =>
+              val (progressed, unlocked) = recordProgress(model, frames)
               (
-                model.copy(duel = Some(next), busy = true, message = "", pending = Narration.describeAll(frames.map(_.event))),
+                progressed.copy(duel = Some(next), busy = true, message = "", pending = Narration.describeAll(frames.map(_.event)) + unlocked),
                 bridge.publish(GameMsg.Show(duel, frames))
               )
             case Left(error) => (model.copy(message = error), Cmd.None)
@@ -122,8 +135,9 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         case Some(duel) if !model.busy && !duel.standoff =>
           Duel.playerAct(duel, action) match
             case Right((next, frames)) =>
+              val (progressed, unlocked) = recordProgress(model, frames)
               (
-                model.copy(duel = Some(next), busy = true, pending = Narration.describeAll(frames.map(_.event))),
+                progressed.copy(duel = Some(next), busy = true, pending = Narration.describeAll(frames.map(_.event)) + unlocked),
                 bridge.publish(GameMsg.Show(duel, frames))
               )
             case Left(error) =>
@@ -138,6 +152,24 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
     case Msg.FullscreenChanged(active) =>
       (model.copy(fullscreen = active), Cmd.None)
+
+  /** Adds what the player practised in `frames` to their mastery, and passes new perks on to the loadout.
+    * Returns the updated model and a sentence naming any skills that were just learned.
+    */
+  private def recordProgress(model: Model, frames: List[Frame]): (Model, String) =
+    val gains = Mastery.gainsFrom(frames)
+    if gains.isEmpty then (model, "")
+    else
+      val catalog = Catalog.default
+      val before  = Skills.unlockedIds(catalog, model.mastery)
+      val mastery = model.mastery + gains
+      val after   = Skills.unlockedIds(catalog, mastery)
+      val learned = catalog.skills.filter(n => after.contains(n.id) && !before.contains(n.id))
+      val loadout = LoadoutEditing.withPerks(model.loadout, Skills.perks(catalog, mastery))
+      val note =
+        if learned.isEmpty then ""
+        else s" Learned: ${learned.map(_.name).mkString(", ")}. It takes effect in your next duel."
+      (model.copy(mastery = mastery, loadout = loadout), note)
 
   private def actionButton(model: Model, action: Action, label: String, extraClass: String = ""): Html[Msg] =
     val legal = model.duel.exists(_.legalActions(FighterId.Player).contains(action))
@@ -216,7 +248,11 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     )
 
   def view(model: Model): Html[Msg] =
-    div(`class` := (if model.screen == Screen.Loadout then "shell on-loadout" else "shell on-duel"))(
+    div(`class` := (model.screen match
+      case Screen.Loadout => "shell on-loadout"
+      case Screen.Duel    => "shell on-duel"
+      case Screen.Skills  => "shell on-skills"
+    ))(
       // Portrait landing: shown by CSS only in portrait. The game is not playable there.
       div(`class` := "landing")(
         h1(`class` := "title")(GameInfo.title),
@@ -226,7 +262,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       ),
       // The duel view stays mounted while the loadout screen is shown so the game does not restart.
       duelView(model),
-      LoadoutView.view(model)
+      LoadoutView.view(model),
+      SkillsView.view(model)
     )
 
   def subscriptions(model: Model): Sub[IO, Msg] =

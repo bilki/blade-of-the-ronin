@@ -4,8 +4,12 @@
     "name": "Power strike",
     "description": "A committed cut: +1 damage and it counts as one weight class heavier against guards. Costs 2 more initiative.",
     "costModifier": 2,
+    "startsUnlocked": true,
     "requirements": [
-      { "type": "weaponWeightMin", "value": 2 }
+      {
+        "type": "weaponWeightMin",
+        "value": 2
+      }
     ]
   },
   {
@@ -13,8 +17,13 @@
     "name": "Lunge",
     "description": "Step in and strike in one motion. Costs 1 more initiative than a strike.",
     "costModifier": 1,
+    "startsUnlocked": true,
     "requirements": [
-      { "type": "statMin", "stat": "agility", "value": 4 }
+      {
+        "type": "statMin",
+        "stat": "agility",
+        "value": 4
+      }
     ]
   },
   {
@@ -22,8 +31,38 @@
     "name": "Riposte",
     "description": "A guard that answers: if it parries, you act 2 initiative sooner.",
     "costModifier": 0,
+    "startsUnlocked": true,
     "requirements": [
-      { "type": "stance", "values": ["Mid", "Low"] }
+      {
+        "type": "stance",
+        "values": [
+          "Mid",
+          "Low"
+        ]
+      }
     ]
+  },
+  {
+    "id": "sweep",
+    "name": "Sweep",
+    "description": "A low cut at the legs that also knocks the target off balance: 1 extra balance lost. Costs 1 more initiative than a strike.",
+    "costModifier": 1,
+    "startsUnlocked": false,
+    "requirements": [
+      {
+        "type": "stance",
+        "values": [
+          "Low"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "iron-guard",
+    "name": "Iron guard",
+    "description": "A guard that no stance or heavier weapon can break. Costs 1 more initiative than a guard.",
+    "costModifier": 1,
+    "startsUnlocked": false,
+    "requirements": []
   }
 ]
