@@ -1,0 +1,72 @@
+# Roadmap to alpha
+
+Each slice ends in something playable (or, for slice 0, visibly deployed) on GitHub Pages. A slice is done when it is merged to `main` and the deployed site shows it.
+
+Testing: the rules engine gets unit tests from slice 1, because the rules are pure and cheap to test. UI tests are not planned for the alpha.
+
+## Slice 0: Skeleton and deploy
+**Goal:** a page on GitHub Pages showing a Tyrian shell with an embedded Indigo canvas.
+- sbt multi-module build (`rules`, `game`, `app`), Scala.js, pinned versions.
+- Tyrian app embeds an Indigo scene with a placeholder figure.
+- GitHub Actions: build on pull request, deploy to Pages on merge to `main`.
+- Placeholder palette and 480x270 logical resolution scaled to the screen, responsive for mobile.
+- **Done when:** the Pages URL loads on desktop and phone.
+
+## Slice 1: Minimal duel
+**Goal:** play one duel against a passive dummy. Win or lose.
+- Rules engine: state, actions, initiative ordering, resolution. Seeded randomness.
+- Two figures on a side-on distance axis. Actions: step in, step out, strike, guard.
+- Unit tests for initiative and resolution.
+- **Done when:** a duel can be won and lost using on-screen buttons or touch.
+
+## Slice 2: Standoff, stances and tells
+**Goal:** the duel feels like a duel.
+- Standoff phase, stance choice (for example high, mid, low, sheathed).
+- Strikes and counters per stance, with a stance matchup.
+- Enemy tells shown visually. A simple AI picks actions with readable patterns.
+- **Done when:** a player can win by reading tells and countering.
+
+## Slice 3: Body, wounds and weapon physics
+**Goal:** hits matter in a physical way.
+- Hit locations and wounds that persist during the duel.
+- Reach, weight, leverage, posture and balance in the rules.
+- Decide single-hit lethality by playtest and set it as a tunable rule.
+- **Done when:** different weapons and hit locations visibly change outcomes.
+
+## Slice 4: Character and loadout screen
+**Goal:** the first customisation loop, built in Tyrian.
+- Distribute base points over core stats.
+- Weapon and armour slots, items from data files, stat modifiers.
+- Techniques available depend on stance, weapon and mastery. Loadout limit enforced.
+- Start duel from the loadout screen and return to it afterwards.
+- **Done when:** changing equipment or stats visibly changes the available actions and duel results.
+
+## Slice 5: Use-based mastery and skill web
+**Goal:** progression through play.
+- Mastery counters for techniques, stances and weapons, raised by use.
+- Single skill web UI in Tyrian. Nodes unlock techniques and tell-reading ability.
+- Progress lasts for the browser session only (no saves in the alpha).
+- **Done when:** playing several duels unlocks new nodes and techniques that you can use.
+
+## Slice 6: Opponents
+**Goal:** variety.
+- Up to three enemy archetypes with distinct stats, equipment, techniques and tell patterns, defined in data files.
+- Opponent selection screen.
+- **Done when:** the three opponents play clearly differently.
+
+## Slice 7: Alpha polish
+**Goal:** releasable alpha.
+- Generated sound effects for strikes, clashes, steps and UI.
+- Palette and layout pass. Touch and desktop usability pass. Basic tutorial text.
+- Balance pass using the data files.
+- Tag `v0.1.0-alpha` and publish the release notes.
+- **Done when:** a new player can pick the site up on a phone and complete a duel without help.
+
+## After the alpha (not scheduled)
+Saves, player versus player, keyboard and gamepad support, mentors and campaign, more slots and weapons, projectile weapons, automated UI tests, licence decision.
+
+## Open questions
+- Single-hit lethality: decide in slice 3.
+- Phone portrait layout: decide in slice 0.
+- Final repository licence.
+- Test coverage target beyond the rules engine.
