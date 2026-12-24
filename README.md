@@ -3,7 +3,7 @@
 A turn-based, 2D pixel-art samurai duel game for the browser, inspired by the duels of *Ghost of Tsushima*.
 Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) and **[Tyrian](https://tyrian.indigoengine.io)** (app shell and UI). Deployed to GitHub Pages from this repository.
 
-> Status: slice 3 (wounds and weapons). Play it at https://bilki.github.io/blade-of-the-ronin/. See the [roadmap](docs/ROADMAP.md) and the [design decisions](docs/DESIGN.md).
+> Status: slice 4 (character and loadout). Play it at https://bilki.github.io/blade-of-the-ronin/. See the [roadmap](docs/ROADMAP.md) and the [design decisions](docs/DESIGN.md).
 
 ## The game in short
 
@@ -16,13 +16,36 @@ Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) a
 - Progression is use-based: what you practise improves, and unlocks nodes in a single skill web.
 - Alpha scope: single player against AI, one duel at a time, no story, no saves.
 
-## How to play (slice 3)
+## How to play (slice 4)
+
+**Loadout screen.** The game opens on your character. Spend 12 points on four attributes (1 to 5 each), choose a weapon and armour, and take up to 2 techniques. "Begin duel" starts a duel with that build, and "Kit" in the duel returns to the loadout screen. Techniques that your weapon or stats do not allow are greyed out with the reason. The "Lethal" switch is explained below.
+
+| Attribute | Effect (after armour modifiers) |
+| --- | --- |
+| Strength | 5: your weapon counts as one weight class heavier against guards. 1: one lighter. |
+| Agility | 5: steps cost 1 initiative. 1: steps cost 3. Otherwise 2. The more agile fighter wins ties at the start. |
+| Focus | Your hits are 5% more likely to be clean per point above 3 (less below 3). |
+| Endurance | 5: 4 health. 2 to 4: 3 health. 1: 2 health. |
+
+| Armour | Protection | Modifiers |
+| --- | --- | --- |
+| Unarmoured | 0 | none |
+| Leather cuirass | 1 | Agility -1 |
+| Lamellar armour | 2 | Strength +1, Agility -2 |
+
+Each point of protection makes hits against you 10% less likely to be clean. It does not help when you are off balance.
+
+| Technique | Needs | Effect |
+| --- | --- | --- |
+| Power strike | weapon weight 2 or more | A strike for +1 damage that counts as one weight class heavier against guards. Costs 2 more initiative. |
+| Lunge | Agility 4 or more | Step in one cell and strike in one motion. Costs 1 more initiative than a strike. |
+| Riposte | Mid or Low stance | A guard. If it parries, you act 2 initiative sooner. |
 
 **Standoff.** The opponent's stance is visible. Pick your opening stance. Stances form a cycle: **High beats Mid, Mid beats Low, Low beats High**. If your stance beats theirs, you start ahead in initiative.
 
 **The fight.** Fighters stand on a line of 10 cells. Each fighter has 3 health. Reduce the opponent to 0 to win.
 
-**Weapons.** You can cycle your weapon during the standoff, where the opponent's weapon is already visible.
+**Weapons.**
 
 | Weapon | Reach | Strike cost | Weight | Notes |
 | --- | --- | --- | --- | --- |
@@ -54,7 +77,7 @@ A weapon two weight classes heavier than the guarding weapon breaks the guard. A
 
 **Balance.** The teal pips under the health pips show balance (3 at most). You lose 1 when your strike whiffs, when it is parried, and when you are hit in the legs. Guarding, waiting and changing stance recover 1. At zero you are off balance: you cannot guard and every hit against you is clean, until you act.
 
-**Lethality (optional).** The "Lethal" button, available during the standoff, makes a clean hit to the head or torso end the duel at once.
+**Lethality (optional).** The "Lethal" switch on the loadout screen makes a clean hit to the head or torso end the duel at once.
 
 **Initiative.** Every action has a cost. The fighter with the lowest "next action" number acts next, and the cost is added after each action. The HUD shows both numbers.
 
@@ -71,11 +94,11 @@ A weapon two weight classes heavier than the guarding weapon breaks the guard. A
 | Build | sbt with Scala.js |
 | Game rendering | Indigo |
 | App shell and UI (menus, loadout, skill web) | Tyrian, embedding Indigo through `tyrian-indigo-bridge` |
-| Rules engine | Pure Scala module with no Indigo or Tyrian dependency, shared by the game and tests |
-| Content | Data files (techniques, items, enemies), no recompiling to tweak |
+| Rules engine | Pure Scala module with no Indigo or Tyrian dependency, shared by the game and tests (uses ujson to read the data files) |
+| Content | JSON data files in `assets/data/` (weapons, armour, techniques), embedded at build time |
 | Hosting | GitHub Pages, deployed by GitHub Actions |
 
-Pinned versions: Indigo 0.22.0, Tyrian 0.14.0, Scala 3.10.1, Scala.js sbt plugin 1.23.0, sbt 1.13.2. Slice 0 verified this combination builds and runs. sbt 2.x is not used because `sbt-scalajs` 1.23.0 targets sbt 1.x.
+Pinned versions: Indigo 0.22.0, Tyrian 0.14.0, ujson 4.4.3, Scala 3.10.1, Scala.js sbt plugin 1.23.0, sbt 1.13.2. Slice 0 verified this combination builds and runs. sbt 2.x is not used because `sbt-scalajs` 1.23.0 targets sbt 1.x.
 
 ## Planned layout
 
@@ -90,6 +113,10 @@ assets/       placeholder art, generated sounds, data files
 docs/         DESIGN.md, ROADMAP.md
 .github/workflows/   CI and Pages deploy
 ```
+
+## Editing game data
+
+Weapons, armour and techniques live in `assets/data/*.json`. The build embeds them, so after editing a file run `sbt test` (it checks that the files parse and are consistent) and rebuild. New weapons and armour need no code. A new technique also needs its effect in `Duel.scala` and an id in `Techniques`.
 
 ## Running locally
 

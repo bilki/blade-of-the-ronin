@@ -36,7 +36,7 @@ Testing: the rules engine gets unit tests from slice 1, because the rules are pu
 - **Done when:** different weapons and hit locations visibly change outcomes.
 
 ## Slice 4: Character and loadout screen
-**Goal:** the first customisation loop, built in Tyrian.
+**Goal:** the first customisation loop, built in Tyrian. Status: done. Techniques with a stance requirement are only usable in that stance. Mastery gating arrives with slice 5.
 - Distribute base points over core stats.
 - Weapon and armour slots, items from data files, stat modifiers.
 - Techniques available depend on stance, weapon and mastery. Loadout limit enforced.

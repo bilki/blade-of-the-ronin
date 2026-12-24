@@ -106,7 +106,7 @@ object DuelScene:
       if f.guarding then
         List(box(if dir > 0 then front + 8 else front - 11, lineY(f.stance) - 8, 3, 16, Palette.steel))
       else Nil
-    val health = (0 until Balance.MaxHealth).toList.map { i =>
+    val health = (0 until f.maxHealth).toList.map { i =>
       box(x - 4 + i * 8, BodyTop - 40, 6, 6, if i < f.health then Palette.steel else Palette.ink)
     }
     val balance = (0 until Balance.MaxBalance).toList.map { i =>
@@ -144,7 +144,8 @@ object DuelScene:
           List(box(bodyX(opp.position) + BodyW + 4, ly, 4, 4, Spark.withAlpha(0.4 + 0.5 * pulse)), box(bodyX(opp.position) + BodyW + 10, ly, 4, 4, Spark.withAlpha(0.3 + 0.4 * pulse)))
         case Action.SetStance(_) =>
           List(box(bodyX(opp.position) + 3, BodyTop - 104, 10, 4, Spark.withAlpha(0.4 + 0.5 * pulse)))
-        case Action.Wait => Nil
+        case Action.Wait               => Nil
+        case Action.UseTechnique(_)    => Nil
 
   private def effects(model: Model): List[SceneNode] =
     model.effect.toList.flatMap { effect =>
