@@ -7,7 +7,11 @@ import ronin.rules.Stance.*
 
 class DuelSuite extends munit.FunSuite:
 
-  /** A fight in progress with both fighters at full health, in Mid stance with katanas, player winning ties. */
+  private val FullHealth = 3
+
+  private def loadout(weapon: Weapon): Loadout = Loadout(Stats.Default, weapon, Armours.None, Nil)
+
+  /** A fight in progress with both fighters at full health, in Mid stance with katanas and no armour, player winning ties. */
   private def duel(
       playerAt: Int = 4,
       opponentAt: Int = 6,
@@ -22,8 +26,8 @@ class DuelSuite extends munit.FunSuite:
   ): Duel =
     val base = Duel.initial(1L)
     base.copy(
-      player = base.player.copy(position = playerAt, nextActAt = playerClock, stance = playerStance, weapon = playerWeapon),
-      opponent = base.opponent.copy(position = opponentAt, nextActAt = opponentClock, stance = opponentStance, weapon = opponentWeapon),
+      player = Fighter.from(loadout(playerWeapon), playerAt, playerStance).copy(nextActAt = playerClock),
+      opponent = Fighter.from(loadout(opponentWeapon), opponentAt, opponentStance).copy(nextActAt = opponentClock),
       tieWinner = tieWinner,
       rules = rules,
       standoff = false,
@@ -128,10 +132,6 @@ class DuelSuite extends munit.FunSuite:
     assertEquals(guardedHit(Weapons.Naginata, Weapons.Katana), StrikeResult.Parried)
     assertEquals(guardedHit(Weapons.Katana, Weapons.Tanto), StrikeResult.Parried)
     assertEquals(guardedHit(Weapons.Tanto, Weapons.Naginata), StrikeResult.Parried)
-  }
-
-  test("weapon cycling visits every weapon") {
-    assertEquals(Weapons.all.scanLeft(Weapons.Katana)((w, _) => Weapons.next(w)).toSet, Weapons.all.toSet)
   }
 
   // --- hit locations and wounds ---------------------------------------------
@@ -295,7 +295,7 @@ class DuelSuite extends munit.FunSuite:
     val guarded         = withOpponent(duel())(_.copy(guarding = true))
     val (after, events) = act(guarded, Strike)
     assertEquals(events.head, Struck(Player, StrikeResult.Parried))
-    assertEquals(after.opponent.health, Balance.MaxHealth)
+    assertEquals(after.opponent.health, FullHealth)
     assertEquals(after.player.nextActAt, Weapons.Katana.strikeCost + Balance.ParryStagger)
   }
 
@@ -310,7 +310,7 @@ class DuelSuite extends munit.FunSuite:
     val guarded         = withOpponent(duel(playerStance = High, opponentStance = Mid))(_.copy(guarding = true))
     val (after, events) = act(guarded, Strike)
     assert(hitOf(events).isDefined)
-    assert(after.opponent.health < Balance.MaxHealth)
+    assert(after.opponent.health < FullHealth)
   }
 
   test("guard lasts until the guarding fighter's next action") {
@@ -338,21 +338,14 @@ class DuelSuite extends munit.FunSuite:
     assertEquals(d.legalActions(Player), Nil)
     assert(Stance.values.contains(d.opponent.stance))
     assert(Weapons.all.contains(d.opponent.weapon))
+    assert(Armours.all.contains(d.opponent.armour))
     assert(d.act(Strike).isLeft)
   }
 
-  test("seeds vary the opponent's stance and weapon") {
+  test("seeds vary the opponent's stance, weapon and armour") {
+    assertEquals((1L to 60L).map(Duel.initial(_).opponent.armour).toSet, Armours.all.toSet)
     assertEquals((1L to 60L).map(Duel.initial(_).opponent.stance).toSet, Stance.values.toSet)
     assertEquals((1L to 60L).map(Duel.initial(_).opponent.weapon).toSet, Weapons.all.toSet)
-  }
-
-  test("weapon and rules can be changed in the standoff only") {
-    val d = Duel.initial(2L)
-    assertEquals(Duel.equip(d, Weapons.Naginata).map(_.player.weapon), Right(Weapons.Naginata))
-    assertEquals(Duel.withRules(d, Ruleset(true)).map(_.rules), Right(Ruleset(true)))
-    val (fighting, _) = Duel.start(2L)
-    assert(Duel.equip(fighting, Weapons.Naginata).isLeft)
-    assert(Duel.withRules(fighting, Ruleset(true)).isLeft)
   }
 
   test("the winning standoff stance starts ahead in initiative") {
@@ -434,7 +427,7 @@ class DuelSuite extends munit.FunSuite:
     val d = duel(playerAt = 6, opponentAt = 8, playerClock = 0, opponentClock = 1).copy(plan = Strike)
     val (after, frames) = Duel.playerAct(d, Guard).fold(fail(_), identity)
     assert(frames.exists(_.event == Struck(Opponent, StrikeResult.Parried)))
-    assertEquals(after.player.health, Balance.MaxHealth)
+    assertEquals(after.player.health, FullHealth)
   }
 
   // --- whole duels ----------------------------------------------------------

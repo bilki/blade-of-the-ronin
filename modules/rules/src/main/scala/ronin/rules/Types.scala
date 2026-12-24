@@ -19,6 +19,9 @@ enum Action derives CanEqual:
   case StepIn, StepOut, Strike, Guard, Wait
   case SetStance(stance: Stance)
 
+  /** A technique from the fighter's loadout, by id. See `Techniques`. */
+  case UseTechnique(id: String)
+
 /** Where a hit lands. The stance line decides it: High aims at the head, Mid at the torso, Low at the legs. A High or Mid strike sometimes catches the arms instead. */
 enum HitLocation derives CanEqual:
   case Head, Arms, Torso, Legs
@@ -74,6 +77,10 @@ enum DuelEvent derives CanEqual:
   case Moved(who: FighterId, to: Int)
   case Guarded(who: FighterId)
   case Waited(who: FighterId)
+  case TechniqueUsed(who: FighterId, id: String)
+
+  /** A riposte guard parried: the fighter acts sooner. */
+  case Riposted(who: FighterId)
 
   /** The fighter's balance reached zero. They are open until their next action. */
   case BalanceBroken(who: FighterId)
@@ -92,19 +99,54 @@ enum DuelEvent derives CanEqual:
   *   True from a Guard action until the fighter's next action. A guard only covers the fighter's current stance line.
   * @param balance
   *   0 to `Balance.MaxBalance`. At zero the fighter is off balance: cannot guard, and every hit against them is clean. Acting ends it. Guarding, waiting and changing stance recover balance.
+  * @param stats
+  *   Effective stats: the distributed points plus armour modifiers.
+  * @param techniques
+  *   The techniques taken into this duel.
+  * @param riposting
+  *   True when the current guard is a riposte.
   */
 final case class Fighter(
     position: Int,
     health: Int,
+    maxHealth: Int,
     guarding: Boolean,
     nextActAt: Int,
     stance: Stance,
     weapon: Weapon,
+    armour: Armour,
+    stats: Stats,
+    techniques: List[TechniqueDef],
     wounds: Wounds,
-    balance: Int
+    balance: Int,
+    riposting: Boolean
 ):
 
   def offBalance: Boolean = balance <= 0
+
+  /** Weapon weight plus the leverage that strength lends. Compared against the other fighter's when a strike meets a guard. */
+  def leverage: Int = weapon.weight + Derived.weightBonus(stats)
+
+object Fighter:
+
+  def from(loadout: Loadout, position: Int, stance: Stance): Fighter =
+    val stats  = loadout.effectiveStats
+    val health = Derived.maxHealth(stats)
+    Fighter(
+      position = position,
+      health = health,
+      maxHealth = health,
+      guarding = false,
+      nextActAt = 0,
+      stance = stance,
+      weapon = loadout.weapon,
+      armour = loadout.armour,
+      stats = stats,
+      techniques = loadout.techniques,
+      wounds = Wounds.None,
+      balance = Balance.MaxBalance,
+      riposting = false
+    )
 
 /** One resolved event together with the duel as it stands right after it. Used by the UI to play a duel back. */
 final case class Frame(event: DuelEvent, duel: Duel)

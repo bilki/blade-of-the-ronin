@@ -1,0 +1,29 @@
+[
+  {
+    "id": "katana",
+    "name": "Katana",
+    "description": "Balanced blade. Reach 2.",
+    "reach": 2,
+    "strikeCost": 3,
+    "damage": 1,
+    "weight": 2
+  },
+  {
+    "id": "tanto",
+    "name": "Tanto",
+    "description": "Short and fast, but outranged. A much heavier weapon breaks its guard.",
+    "reach": 1,
+    "strikeCost": 2,
+    "damage": 1,
+    "weight": 1
+  },
+  {
+    "id": "naginata",
+    "name": "Naginata",
+    "description": "Outranges everything and breaks the guard of light weapons, but is slow to recover.",
+    "reach": 3,
+    "strikeCost": 5,
+    "damage": 1,
+    "weight": 3
+  }
+]

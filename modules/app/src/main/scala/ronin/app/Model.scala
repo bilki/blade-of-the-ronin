@@ -1,0 +1,61 @@
+package ronin.app
+
+import ronin.game.GameMsg
+import ronin.rules.Action
+import ronin.rules.Armour
+import ronin.rules.Duel
+import ronin.rules.Loadout
+import ronin.rules.Ruleset
+import ronin.rules.StatKind
+import ronin.rules.Stance
+import ronin.rules.TechniqueDef
+import ronin.rules.Weapon
+
+enum Screen derives CanEqual:
+  case Loadout, Duel
+
+enum Msg:
+  case LaunchGame
+  case GameLaunched
+  case FromGame(msg: GameMsg)
+
+  // Loadout screen
+  case AdjustStat(stat: StatKind, delta: Int)
+  case SelectWeapon(weapon: Weapon)
+  case SelectArmour(armour: Armour)
+  case ToggleTechnique(technique: TechniqueDef)
+  case ToggleLethal
+  case BeginDuel
+  case OpenLoadout
+
+  // Duel screen
+  case NewDuel
+  case DuelSeeded(seed: Long)
+  case OpeningStance(stance: Stance)
+  case PlayerChose(action: Action)
+
+  case FullscreenToggled
+  case FullscreenChanged(active: Boolean)
+  case StartClicked
+  case NoOp
+
+/** @param busy
+  *   True while the game is playing back the last action. Input is ignored until it finishes.
+  * @param pending
+  *   Narration of the last action, shown once playback finishes.
+  * @param loadout
+  *   The player's build for the current and next duels. Not saved between sessions yet.
+  * @param rules
+  *   Optional rules for the next duel.
+  */
+final case class Model(
+    gameReady: Boolean,
+    fullscreen: Boolean,
+    screen: Screen,
+    duel: Option[Duel],
+    busy: Boolean,
+    message: String,
+    pending: String,
+    loadout: Loadout,
+    rules: Ruleset
+)

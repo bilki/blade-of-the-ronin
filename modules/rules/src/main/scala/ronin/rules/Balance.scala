@@ -4,8 +4,6 @@ package ronin.rules
 object Balance:
   val ArenaWidth: Int = 10
 
-  val MaxHealth: Int = 3
-
   /** Extra damage of a clean hit, and of a hit to the head. They do not stack. */
   val CleanHitBonus: Int = 1
   val HeadHitBonus: Int  = 1
@@ -14,6 +12,12 @@ object Balance:
   val CleanHitChanceAdvantage: Int    = 50
   val CleanHitChanceEven: Int         = 25
   val CleanHitChanceDisadvantage: Int = 10
+
+  /** Percentage points each point of armour protection takes off the chance that a hit against the wearer is clean. */
+  val ProtectionCleanReduction: Int = 10
+
+  /** Initiative a riposte parry gives back to the defender. */
+  val RiposteBonus: Int = 2
 
   /** Added to the chance that a hit against a head-wounded fighter is clean, per wound level. */
   val HeadWoundCleanBonus: Int = 15
@@ -37,22 +41,17 @@ object Balance:
   val PlayerStart: Int   = 1
   val OpponentStart: Int = 8
 
-  /** Base initiative cost of an action, before weapon and wounds. Strikes use the weapon's cost. */
-  def baseCost(action: Action, weapon: Weapon): Int = action match
-    case Action.StepIn | Action.StepOut => 2
-    case Action.Strike                  => weapon.strikeCost
-    case Action.Guard                   => 2
+  /** Initiative cost of an action for a given fighter, with weapon, stats, technique and wound adjustments. */
+  def cost(fighter: Fighter, action: Action): Int = action match
+    case Action.StepIn | Action.StepOut => Derived.stepCost(fighter.stats) + fighter.wounds.legs
+    case Action.Strike                  => fighter.weapon.strikeCost + fighter.wounds.arms
+    case Action.Guard                   => 2 + fighter.wounds.torso
     case Action.Wait                    => 2
     case Action.SetStance(_)            => 1
-
-  /** Initiative cost of an action for a given fighter, with wound penalties. */
-  def cost(fighter: Fighter, action: Action): Int =
-    val penalty = action match
-      case Action.Strike                  => fighter.wounds.arms
-      case Action.StepIn | Action.StepOut => fighter.wounds.legs
-      case Action.Guard                   => fighter.wounds.torso
-      case _                              => 0
-    baseCost(action, fighter.weapon) + penalty
+    case Action.UseTechnique(id) =>
+      val modifier = fighter.techniques.find(_.id == id).map(_.costModifier).getOrElse(0)
+      if Techniques.isStrike(id) then fighter.weapon.strikeCost + fighter.wounds.arms + modifier
+      else 2 + fighter.wounds.torso + modifier
 
   def cleanHitChance(attacker: Stance, defender: Stance): Int =
     if attacker.beats(defender) then CleanHitChanceAdvantage

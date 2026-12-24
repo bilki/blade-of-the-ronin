@@ -1,0 +1,29 @@
+[
+  {
+    "id": "power-strike",
+    "name": "Power strike",
+    "description": "A committed cut: +1 damage and it counts as one weight class heavier against guards. Costs 2 more initiative.",
+    "costModifier": 2,
+    "requirements": [
+      { "type": "weaponWeightMin", "value": 2 }
+    ]
+  },
+  {
+    "id": "lunge",
+    "name": "Lunge",
+    "description": "Step in and strike in one motion. Costs 1 more initiative than a strike.",
+    "costModifier": 1,
+    "requirements": [
+      { "type": "statMin", "stat": "agility", "value": 4 }
+    ]
+  },
+  {
+    "id": "riposte",
+    "name": "Riposte",
+    "description": "A guard that answers: if it parries, you act 2 initiative sooner.",
+    "costModifier": 0,
+    "requirements": [
+      { "type": "stance", "values": ["Mid", "Low"] }
+    ]
+  }
+]

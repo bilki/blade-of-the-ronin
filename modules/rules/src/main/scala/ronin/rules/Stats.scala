@@ -1,0 +1,58 @@
+package ronin.rules
+
+enum StatKind derives CanEqual:
+  case Strength, Agility, Focus, Endurance
+
+  def label: String = toString
+
+/** The four core stats. A character distributes `Stats.Pool` points over them, each between `Stats.Min` and `Stats.Max`. Equipment then adds modifiers. */
+final case class Stats(strength: Int, agility: Int, focus: Int, endurance: Int):
+
+  def of(kind: StatKind): Int = kind match
+    case StatKind.Strength  => strength
+    case StatKind.Agility   => agility
+    case StatKind.Focus     => focus
+    case StatKind.Endurance => endurance
+
+  def updated(kind: StatKind, value: Int): Stats = kind match
+    case StatKind.Strength  => copy(strength = value)
+    case StatKind.Agility   => copy(agility = value)
+    case StatKind.Focus     => copy(focus = value)
+    case StatKind.Endurance => copy(endurance = value)
+
+  def +(other: Stats): Stats =
+    Stats(strength + other.strength, agility + other.agility, focus + other.focus, endurance + other.endurance)
+
+  def total: Int = strength + agility + focus + endurance
+
+  /** Raises every stat below `floor` up to it. */
+  def atLeast(floor: Int): Stats =
+    Stats(math.max(floor, strength), math.max(floor, agility), math.max(floor, focus), math.max(floor, endurance))
+
+object Stats:
+  val Zero: Stats    = Stats(0, 0, 0, 0)
+  val Default: Stats = Stats(3, 3, 3, 3)
+  val Min: Int       = 1
+  val Max: Int       = 5
+  val Pool: Int      = 12
+
+  /** Every stat within range and no more points spent than the pool allows. */
+  def isValid(stats: Stats): Boolean =
+    StatKind.values.forall(k => stats.of(k) >= Min && stats.of(k) <= Max) && stats.total <= Pool
+
+/** What the stats do in a duel. They are applied to the stats after equipment modifiers. */
+object Derived:
+
+  def maxHealth(stats: Stats): Int =
+    if stats.endurance >= 5 then 4 else if stats.endurance >= 2 then 3 else 2
+
+  /** Initiative cost of a step. */
+  def stepCost(stats: Stats): Int =
+    if stats.agility >= 5 then 1 else if stats.agility >= 2 then 2 else 3
+
+  /** Percentage points added to the chance that your hits are clean. */
+  def cleanHitBonus(stats: Stats): Int = (stats.focus - 3) * 5
+
+  /** Added to your weapon's weight when comparing it with a guard. */
+  def weightBonus(stats: Stats): Int =
+    if stats.strength >= 5 then 1 else if stats.strength <= 1 then -1 else 0

@@ -25,6 +25,14 @@ Decisions captured from planning. "Open" items are not decided yet.
 - Weapon matchups against the placeholder AI (player reading tells, win %): katana 91/94/93 against katana/tanto/naginata, tanto 89/95/37, naginata 86/95/89. The tanto is hard-countered by the naginata on purpose.
 - The AI does not yet adapt to being outranged. Smarter spacing arrives with the opponent archetypes in slice 6.
 
+## Character and loadout (slice 4)
+- Four attributes (strength, agility, focus, endurance), each 1 to 5, 12 points to spend, 3 each by default. Equipment adds modifiers (never below 1 after modifiers). Each attribute has one clear effect, shown on the loadout screen: leverage against guards, step cost and tie priority, clean hit chance, health. Thresholds are stepped so that a point never has a hidden effect.
+- Two equipment slots: weapon and armour. Armour trades protection (fewer clean hits against you) for attribute penalties. Heavy armour can lock out agility-based techniques.
+- Techniques: up to 2 per duel, built on strike or guard. Each lists requirements from the data file: weapon weight, minimum attribute, or stance. Loadout requirements decide whether a technique can be taken, stance requirements decide whether it can be used right now.
+- Items and techniques are data (`assets/data`). Technique effects are code keyed by id. Both are embedded at build time, so the same files drive the game and the tests.
+- The opponent still has default attributes, a random weapon and armour and no techniques. Archetypes come in slice 6.
+- Not yet saved between sessions.
+
 ## Physics-flavoured rules
 Pixel art limits what is worth simulating, so the goal is consistent rules, not a numeric physics engine:
 - Distance axis (side-on), reach per weapon, footwork to close or open spacing.

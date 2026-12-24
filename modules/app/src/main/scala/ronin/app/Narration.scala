@@ -1,6 +1,7 @@
 package ronin.app
 
 import ronin.rules.DuelEvent
+import ronin.rules.Catalog
 import ronin.rules.Duel
 import ronin.rules.FighterId
 import ronin.rules.HitLocation
@@ -11,7 +12,8 @@ import ronin.rules.StrikeResult
 object Narration:
 
   def standoffPrompt(duel: Duel): String =
-    s"Standoff against a ${duel.opponent.weapon.name}. Choose your stance. High beats Mid, Mid beats Low, Low beats High."
+    val armour = if duel.opponent.armour.protection > 0 then s" in ${duel.opponent.armour.name}" else ""
+    s"Standoff against a ${duel.opponent.weapon.name}$armour. Choose your stance. High beats Mid, Mid beats Low, Low beats High."
 
   private def locationName(location: HitLocation): String = location.toString.toLowerCase
 
@@ -30,6 +32,8 @@ object Narration:
     case DuelEvent.Struck(who, StrikeResult.Hit(_, location, clean)) =>
       s"${name(who)} landed a ${if clean then "clean " else ""}hit to the ${locationName(location)}."
     case DuelEvent.BalanceBroken(who)                => s"${name(who)} lost balance."
+    case DuelEvent.TechniqueUsed(who, id)            => s"${name(who)} used ${Catalog.default.technique(id).name}."
+    case DuelEvent.Riposted(who)                     => s"${name(who)} answered with a riposte."
     case DuelEvent.Ended(FighterId.Player)           => "Victory."
     case DuelEvent.Ended(FighterId.Opponent)         => "Defeat."
     case DuelEvent.StandoffEnded(p, o, edge) =>
