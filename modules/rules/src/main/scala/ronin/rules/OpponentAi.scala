@@ -1,10 +1,21 @@
 package ronin.rules
 
-/** Placeholder opponent: never moves and, when the player is in reach, strikes about half of the time. Real AI with tells arrives in slice 2. */
+/** Placeholder opponent with a readable pattern. It plans its next action as soon as it finishes the previous one, and
+  * the plan is visible to the player as a tell (see `Duel.plan`).
+  *
+  * In reach it mostly strikes, sometimes guards and sometimes changes stance. Out of reach it mostly waits and
+  * sometimes steps in. Real AI with feints and skill-dependent tells arrives later.
+  */
 object OpponentAi:
 
-  def choose(duel: Duel): (Action, Rng) =
+  def plan(duel: Duel): (Action, Rng) =
+    val (rng1, roll) = duel.rng.nextInt(100)
     if duel.inReach then
-      val (rng, roll) = duel.rng.nextInt(100)
-      (if roll < Balance.OpponentStrikeChancePct then Action.Strike else Action.Wait, rng)
-    else (Action.Wait, duel.rng)
+      if roll < 55 then (Action.Strike, rng1)
+      else if roll < 75 then (Action.Guard, rng1)
+      else
+        val others       = Stance.values.toList.filter(_ != duel.opponent.stance)
+        val (rng2, pick) = rng1.nextInt(others.size)
+        (Action.SetStance(others(pick)), rng2)
+    else if roll < 70 then (Action.Wait, rng1)
+    else (Action.StepIn, rng1)

@@ -8,6 +8,7 @@ import ronin.rules.Action
 import ronin.rules.Duel
 import ronin.rules.FighterId
 import ronin.rules.GameInfo
+import ronin.rules.Stance
 import tyrian.*
 import tyrian.Html.*
 import tyrian.TyrianIndigoBridge
@@ -20,6 +21,7 @@ enum Msg:
   case FromGame(msg: GameMsg)
   case NewDuel
   case DuelSeeded(seed: Long)
+  case OpeningStance(stance: Stance)
   case PlayerChose(action: Action)
   case FullscreenToggled
   case FullscreenChanged(active: Boolean)
@@ -44,12 +46,12 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
   private val GameContainerId = "game-container"
 
-  /** The actions offered on screen, in order. */
+  /** The non-stance actions offered on screen, in order. Stances have their own buttons. */
   private val controls: List[(Action, String)] = List(
     Action.StepIn  -> "Step in",
     Action.StepOut -> "Step out",
-    Action.Strike  -> "Strike",
-    Action.Guard   -> "Guard"
+    Action.Guard   -> "Guard",
+    Action.Strike  -> "Strike"
   )
 
   private val bridge: TyrianIndigoBridge[IO, GameMsg, GameModel] =
@@ -86,17 +88,27 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       (model, Cmd.Run(IO(scala.util.Random.nextLong()))(Msg.DuelSeeded(_)))
 
     case Msg.DuelSeeded(seed) =>
-      val before         = Duel.initial(seed)
-      val (duel, frames) = Duel.start(seed)
-      val text           = Narration.describeAll(frames.map(_.event))
+      val duel = Duel.initial(seed)
       (
-        model.copy(duel = Some(duel), busy = frames.nonEmpty, message = if frames.isEmpty then "Your move." else "", pending = text),
-        bridge.publish(GameMsg.Show(before, frames))
+        model.copy(duel = Some(duel), busy = false, message = Narration.StandoffPrompt, pending = ""),
+        bridge.publish(GameMsg.Show(duel, Nil))
       )
+
+    case Msg.OpeningStance(stance) =>
+      model.duel match
+        case Some(duel) if duel.standoff && !model.busy =>
+          Duel.chooseOpeningStance(duel, stance) match
+            case Right((next, frames)) =>
+              (
+                model.copy(duel = Some(next), busy = true, message = "", pending = Narration.describeAll(frames.map(_.event))),
+                bridge.publish(GameMsg.Show(duel, frames))
+              )
+            case Left(error) => (model.copy(message = error), Cmd.None)
+        case _ => (model, Cmd.None)
 
     case Msg.PlayerChose(action) =>
       model.duel match
-        case Some(duel) if !model.busy =>
+        case Some(duel) if !model.busy && !duel.standoff =>
           Duel.playerAct(duel, action) match
             case Right((next, frames)) =>
               (
@@ -116,14 +128,43 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     case Msg.FullscreenChanged(active) =>
       (model.copy(fullscreen = active), Cmd.None)
 
-  private def actionButton(model: Model, action: Action, label: String): Html[Msg] =
+  private def actionButton(model: Model, action: Action, label: String, extraClass: String = ""): Html[Msg] =
     val legal = model.duel.exists(_.legalActions(FighterId.Player).contains(action))
-    button(onClick(Msg.PlayerChose(action)), disabled(model.busy || !legal))(label)
+    button(`class` := extraClass, onClick(Msg.PlayerChose(action)), disabled(model.busy || !legal))(label)
+
+  private def stanceButton(model: Model, duel: Duel, stance: Stance): Html[Msg] =
+    val label = Narration.stanceName(stance)
+    if duel.standoff then
+      button(`class` := "stance", onClick(Msg.OpeningStance(stance)), disabled(model.busy))(label)
+    else if duel.player.stance == stance then
+      // The current stance: shown highlighted, nothing to do.
+      button(`class` := "stance active", onClick(Msg.NoOp))(label)
+    else
+      button(`class` := "stance", onClick(Msg.PlayerChose(Action.SetStance(stance))), disabled(model.busy || duel.isOver))(label)
 
   private def initiative(model: Model): String =
     model.duel match
-      case Some(d) if !d.isOver => s"Initiative: you ${d.player.nextActAt}, opponent ${d.opponent.nextActAt}"
-      case _                    => ""
+      case Some(d) if !d.isOver && !d.standoff => s"Initiative: you ${d.player.nextActAt}, opponent ${d.opponent.nextActAt}"
+      case _                                   => ""
+
+  /** Controls drawn over the canvas: stances bottom left, actions bottom right, session buttons top right. */
+  private def overlay(model: Model): List[Html[Msg]] =
+    val duel     = model.duel
+    val standoff = duel.exists(_.standoff)
+    val stances  = duel.toList.flatMap(d => Stance.values.toList.map(stanceButton(model, d, _)))
+    val actions  = if standoff then Nil else controls.map((a, label) => actionButton(model, a, label, if a == Action.Strike then "primary" else ""))
+    List(
+      div(`class` := "overlay overlay-top")(
+        button(`class` := "small", title := "New duel", onClick(Msg.NewDuel))("New") ::
+          (if Display.fullscreenSupported then
+             List(button(`class` := "small", title := (if model.fullscreen then "Exit fullscreen" else "Fullscreen"), onClick(Msg.FullscreenToggled))(if model.fullscreen then "Exit" else "Full"))
+           else Nil)
+      ),
+      div(`class` := (if standoff then "overlay overlay-bottom standoff" else "overlay overlay-bottom"))(
+        div(`class` := "cluster")(stances),
+        div(`class` := "cluster")(actions)
+      )
+    )
 
   def view(model: Model): Html[Msg] =
     div(`class` := "shell")(
@@ -135,28 +176,16 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         button(onClick(Msg.StartClicked))("Start")
       ),
       div(`class` := "play")(
-        h1(`class` := "title")(GameInfo.title),
         div(`class` := "stage")(
           div(`class` := "game-wrap")(
-            div(id := GameContainerId, `class` := "game-frame")(),
-            div(`class` := "hud")(
-              div(`class` := "hud-message")(model.message),
-              div(`class` := "hud-initiative")(initiative(model))
-            )
+            List[Html[Msg]](
+              div(id := GameContainerId, `class` := "game-frame")(),
+              div(`class` := "hud")(
+                div(`class` := "hud-message")(model.message),
+                div(`class` := "hud-initiative")(initiative(model))
+              )
+            ) ++ overlay(model)
           )
-        ),
-        div(`class` := "controls")(
-          controls.map((action, label) => actionButton(model, action, label)) ++
-            List(
-              button(`class` := "secondary", onClick(Msg.NewDuel))("New duel")
-            ) ++
-            (if Display.fullscreenSupported then
-               List(
-                 button(`class` := "secondary", onClick(Msg.FullscreenToggled))(
-                   if model.fullscreen then "Exit fullscreen" else "Fullscreen"
-                 )
-               )
-             else Nil)
         )
       )
     )

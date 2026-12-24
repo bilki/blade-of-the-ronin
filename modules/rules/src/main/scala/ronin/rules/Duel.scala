@@ -12,13 +12,19 @@ import ronin.rules.FighterId.*
   *
   * @param tieWinner
   *   Who acts first when both initiative clocks are equal. It flips after every tie so that neither side keeps the edge.
+  * @param standoff
+  *   True before the fight starts: the opponent's stance is visible and the player picks an opening stance.
+  * @param plan
+  *   The opponent's next action, visible to the player as a tell.
   */
 final case class Duel(
     player: Fighter,
     opponent: Fighter,
     tieWinner: FighterId,
     rng: Rng,
-    winner: Option[FighterId]
+    winner: Option[FighterId],
+    standoff: Boolean,
+    plan: Action
 ):
 
   def fighter(id: FighterId): Fighter = id match
@@ -34,16 +40,17 @@ final case class Duel(
 
   private def isTie: Boolean = player.nextActAt == opponent.nextActAt
 
-  /** The fighter who acts next, or none once the duel is over. */
+  /** The fighter who acts next, or none during the standoff and once the duel is over. */
   def actor: Option[FighterId] =
-    if isOver then None
+    if isOver || standoff then None
     else if player.nextActAt < opponent.nextActAt then Some(Player)
     else if opponent.nextActAt < player.nextActAt then Some(Opponent)
     else Some(tieWinner)
 
   def legalActions(id: FighterId): List[Action] =
-    if isOver then Nil
+    if isOver || standoff then Nil
     else
+      val me         = fighter(id)
       val canStepIn  = distance > 1
       val canStepOut = id match
         case Player   => player.position > 0
@@ -54,14 +61,14 @@ final case class Duel(
         Some(Strike),
         Some(Guard),
         Some(Wait)
-      ).flatten
+      ).flatten ++ Stance.values.toList.filter(_ != me.stance).map(SetStance(_))
 
   /** Applies an action for whoever acts next. */
   def act(action: Action): Either[String, (Duel, List[DuelEvent])] =
     actor match
-      case None                                                => Left("The duel is over")
-      case Some(id) if !legalActions(id).contains(action)      => Left(s"$action is not legal for $id")
-      case Some(id)                                            => Right(resolve(id, action))
+      case None                                           => Left("Nobody can act now")
+      case Some(id) if !legalActions(id).contains(action) => Left(s"$action is not legal for $id")
+      case Some(id)                                       => Right(resolve(id, action))
 
   private def withFighter(id: FighterId, f: Fighter): Duel = id match
     case Player   => copy(player = f)
@@ -84,19 +91,27 @@ final case class Duel(
       (base.withFighter(id, paid.copy(position = to)), List(Moved(id, to)))
 
     action match
-      case StepIn  => moveBy(toward(id))
-      case StepOut => moveBy(-toward(id))
-      case Guard   => (base.withFighter(id, paid.copy(guarding = true)), List(Guarded(id)))
-      case Wait    => (base, List(Waited(id)))
-      case Strike  => base.strike(id)
+      case StepIn           => moveBy(toward(id))
+      case StepOut          => moveBy(-toward(id))
+      case Guard            => (base.withFighter(id, paid.copy(guarding = true)), List(Guarded(id)))
+      case Wait             => (base, List(Waited(id)))
+      case SetStance(to)    => (base.withFighter(id, paid.copy(stance = to)), List(StanceChanged(id, to)))
+      case Strike           => base.strike(id)
 
   private def strike(attacker: FighterId): (Duel, List[DuelEvent]) =
+    val att    = fighter(attacker)
     val target = fighter(attacker.other)
     if !inReach then (this, List(Struck(attacker, StrikeResult.Whiff)))
-    else if target.guarding then (this, List(Struck(attacker, StrikeResult.Blocked)))
+    else if target.guarding && !att.stance.beats(target.stance) then
+      // The guard covers the target's stance line. A stronger stance breaks through it.
+      if att.stance == target.stance then
+        val staggered = att.copy(nextActAt = att.nextActAt + Balance.ParryStagger)
+        (withFighter(attacker, staggered), List(Struck(attacker, StrikeResult.Parried)))
+      else (this, List(Struck(attacker, StrikeResult.Blocked)))
     else
       val (rng1, roll) = rng.nextInt(100)
-      val damage       = if roll < Balance.CleanHitChancePct then Balance.CleanHitDamage else Balance.StrikeDamage
+      val clean        = roll < Balance.cleanHitChance(att.stance, target.stance)
+      val damage       = if clean then Balance.CleanHitDamage else Balance.StrikeDamage
       val hurt         = target.copy(health = math.max(0, target.health - damage))
       val next         = copy(rng = rng1).withFighter(attacker.other, hurt)
       val hit          = Struck(attacker, StrikeResult.Hit(damage))
@@ -105,22 +120,42 @@ final case class Duel(
 
 object Duel:
 
-  /** A fresh duel before anyone has acted. */
+  /** A fresh duel in the standoff: the opponent's stance is chosen and visible, nobody has acted. */
   def initial(seed: Long): Duel =
-    val (rng, coin) = Rng(seed).nextInt(2)
-    def fresh(position: Int) = Fighter(position, Balance.MaxHealth, guarding = false, nextActAt = 0)
+    val (rng1, coin)   = Rng(seed).nextInt(2)
+    val (rng2, stance) = rng1.nextInt(Stance.values.length)
+    def fresh(position: Int, s: Stance) = Fighter(position, Balance.MaxHealth, guarding = false, nextActAt = 0, stance = s)
     Duel(
-      player = fresh(Balance.PlayerStart),
-      opponent = fresh(Balance.OpponentStart),
+      player = fresh(Balance.PlayerStart, Stance.Mid),
+      opponent = fresh(Balance.OpponentStart, Stance.values(stance)),
       tieWinner = if coin == 0 then Player else Opponent,
-      rng = rng,
-      winner = None
+      rng = rng2,
+      winner = None,
+      standoff = true,
+      plan = Wait
     )
 
-  /** Starts a duel and plays the opponent's turns until it is the player's turn. */
-  def start(seed: Long): (Duel, List[Frame]) =
-    val first = initial(seed)
-    advance(first, Nil)
+  /** Ends the standoff with the player's opening stance. The stance that beats the other starts ahead in initiative.
+    * Then the opponent plays until it is the player's turn.
+    */
+  def chooseOpeningStance(duel: Duel, stance: Stance): Either[String, (Duel, List[Frame])] =
+    if !duel.standoff then Left("The standoff is over")
+    else
+      val opponentStance = duel.opponent.stance
+      val edge =
+        if stance.beats(opponentStance) then Some(Player)
+        else if opponentStance.beats(stance) then Some(Opponent)
+        else None
+      val player   = duel.player.copy(stance = stance, nextActAt = if edge == Some(Opponent) then Balance.StandoffEdge else 0)
+      val opponent = duel.opponent.copy(nextActAt = if edge == Some(Player) then Balance.StandoffEdge else 0)
+      val fighting = duel.copy(player = player, opponent = opponent, standoff = false)
+      val (plan, rng) = OpponentAi.plan(fighting)
+      val ready    = fighting.copy(plan = plan, rng = rng)
+      Right(advance(ready, List(Frame(StandoffEnded(stance, opponentStance, edge), ready))))
+
+  /** Convenience for tests and tools: a duel with the standoff already resolved. */
+  def start(seed: Long, openingStance: Stance = Stance.Mid): (Duel, List[Frame]) =
+    chooseOpeningStance(initial(seed), openingStance).getOrElse(sys.error("unreachable: a new duel is in standoff"))
 
   /** Applies the player's action, then plays the opponent's turns until the player must act again or the duel ends.
     * Returns the new duel and every event on the way, each with the state right after it.
@@ -136,8 +171,12 @@ object Duel:
   private def advance(duel: Duel, frames: List[Frame]): (Duel, List[Frame]) =
     duel.actor match
       case Some(Opponent) =>
-        val (action, rng) = OpponentAi.choose(duel)
-        duel.copy(rng = rng).act(action) match
-          case Right((next, events)) => advance(next, frames ++ events.map(Frame(_, next)))
-          case Left(_)               => (duel, frames) // The opponent only picks legal actions.
+        // Carry out the planned action (it may have become illegal, for example a step into an occupied cell), then plan the next one.
+        val planned = if duel.legalActions(Opponent).contains(duel.plan) then duel.plan else Wait
+        duel.act(planned) match
+          case Right((next, events)) =>
+            val (nextPlan, rng) = OpponentAi.plan(next)
+            val planned2        = if next.isOver then next else next.copy(plan = nextPlan, rng = rng)
+            advance(planned2, frames ++ events.map(Frame(_, planned2)))
+          case Left(_) => (duel, frames) // Waiting is always legal, so this does not happen.
       case _ => (duel, frames)

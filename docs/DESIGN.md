@@ -10,6 +10,12 @@ Decisions captured from planning. "Open" items are not decided yet.
 - Single-hit lethality: open. Start with a "clean hit to a vital location can end the duel" option behind a tunable rule, and playtest it.
 - Randomness: small. Rules are deterministic, with a small seeded random factor (for example hit quality) so tests can replay duels.
 
+## Stances and tells (slice 2)
+- Stances High, Mid, Low form a cycle (High beats Mid, Mid beats Low, Low beats High). A strike goes along the line of the attacker's stance, and a guard covers the line of the defender's stance.
+- Same stance guard: parry (attacker staggered). Stronger attacker stance breaks the guard. Matchup also changes the clean hit chance.
+- The standoff lets the player pick an opening stance against a visible opponent stance. The winning matchup starts ahead in initiative.
+- The opponent plans its next action as soon as it finishes the previous one, and that plan is drawn as a tell. Tell clarity will depend on player skill from slice 5, and feints can come later.
+
 ## Physics-flavoured rules
 Pixel art limits what is worth simulating, so the goal is consistent rules, not a numeric physics engine:
 - Distance axis (side-on), reach per weapon, footwork to close or open spacing.
