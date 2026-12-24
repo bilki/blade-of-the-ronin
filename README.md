@@ -3,7 +3,7 @@
 A turn-based, 2D pixel-art samurai duel game for the browser, inspired by the duels of *Ghost of Tsushima*.
 Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) and **[Tyrian](https://tyrian.indigoengine.io)** (app shell and UI). Deployed to GitHub Pages from this repository.
 
-> Status: planning. See the [roadmap](docs/ROADMAP.md) and the [design decisions](docs/DESIGN.md).
+> Status: slice 0 (skeleton). Play it at https://bilki.github.io/blade-of-the-ronin/. See the [roadmap](docs/ROADMAP.md) and the [design decisions](docs/DESIGN.md).
 
 ## The game in short
 
@@ -28,7 +28,7 @@ Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) a
 | Content | Data files (techniques, items, enemies), no recompiling to tweak |
 | Hosting | GitHub Pages, deployed by GitHub Actions |
 
-Exact versions are pinned in the build once slice 0 lands. Versions found when this was planned: Indigo 0.22.0, Tyrian 0.14.0, Scala 3.10.1, Scala.js sbt plugin 1.23.0, sbt 2.1.4 (verify compatibility in CI, since Indigo 0.22.0 was built against an older Scala 3).
+Pinned versions: Indigo 0.22.0, Tyrian 0.14.0, Scala 3.10.1, Scala.js sbt plugin 1.23.0, sbt 1.13.2. Slice 0 verified this combination builds and runs. sbt 2.x is not used because `sbt-scalajs` 1.23.0 targets sbt 1.x.
 
 ## Planned layout
 
@@ -44,14 +44,21 @@ docs/         DESIGN.md, ROADMAP.md
 .github/workflows/   CI and Pages deploy
 ```
 
-## Running locally (after slice 0)
+## Running locally
+
+Requirements: JDK 21 or newer and [sbt](https://www.scala-sbt.org/).
 
 ```
-sbt app/fastLinkJS     # build
-# then serve the output directory with any static server
+sbt test                 # run tests
+scripts/build-site.sh    # optimised build into ./dist
+cd dist && python3 -m http.server 8080   # then open http://localhost:8080
 ```
 
-Exact commands will be documented in slice 0.
+For quick iteration use `sbt ~app/fastLinkJS` and point a copy of `modules/app/src/main/resources/index.html` at the `main.js` in `modules/app/target/scala-3.10.1/ronin-app-fastopt/`.
+
+## Deployment
+
+Every merge to `main` builds the site and deploys it to GitHub Pages (`.github/workflows/ci.yml`). Pull requests build and test but do not deploy. The repository's Pages source must be set to **GitHub Actions**.
 
 ## Security
 

@@ -18,3 +18,6 @@ dist/
 .env.*
 *.pem
 *.key
+
+# Local sbt tooling
+.tools/
