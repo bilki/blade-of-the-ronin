@@ -20,10 +20,12 @@ Testing: the rules engine gets unit tests from slice 1, because the rules are pu
 - **Done when:** a duel can be won and lost using on-screen buttons or touch.
 
 ## Slice 2: Standoff, stances and tells
-**Goal:** the duel feels like a duel.
+**Goal:** the duel feels like a duel. Status: done.
 - Standoff phase, stance choice (for example high, mid, low, sheathed).
 - Strikes and counters per stance, with a stance matchup.
 - Enemy tells shown visually. A simple AI picks actions with readable patterns.
+- Controls are overlaid on the Indigo canvas (stances bottom left, actions bottom right, session buttons top right).
+- Sheathed stance is deferred to slice 4, where it depends on the weapon.
 - **Done when:** a player can win by reading tells and countering.
 
 ## Slice 3: Body, wounds and weapon physics

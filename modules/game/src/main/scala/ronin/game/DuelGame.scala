@@ -89,4 +89,4 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
     _ => Outcome(viewModel)
 
   def present(context: Context[Unit], model: Model, viewModel: Unit): Outcome[SceneUpdateFragment] =
-    Outcome(SceneUpdateFragment(DuelScene.render(model)))
+    Outcome(SceneUpdateFragment(DuelScene.render(model, context.frame.time.running.toDouble)))

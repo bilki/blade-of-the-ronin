@@ -3,7 +3,7 @@
 A turn-based, 2D pixel-art samurai duel game for the browser, inspired by the duels of *Ghost of Tsushima*.
 Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) and **[Tyrian](https://tyrian.indigoengine.io)** (app shell and UI). Deployed to GitHub Pages from this repository.
 
-> Status: slice 1 (minimal duel). Play it at https://bilki.github.io/blade-of-the-ronin/. See the [roadmap](docs/ROADMAP.md) and the [design decisions](docs/DESIGN.md).
+> Status: slice 2 (standoff, stances and tells). Play it at https://bilki.github.io/blade-of-the-ronin/. See the [roadmap](docs/ROADMAP.md) and the [design decisions](docs/DESIGN.md).
 
 ## The game in short
 
@@ -16,16 +16,29 @@ Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) a
 - Progression is use-based: what you practise improves, and unlocks nodes in a single skill web.
 - Alpha scope: single player against AI, one duel at a time, no story, no saves.
 
-## How to play (slice 1)
+## How to play (slice 2)
 
-You fight a placeholder opponent on a line of 10 cells. The opponent never moves and, when you are within reach (2 cells), strikes about half the time.
+**Standoff.** The opponent's stance is visible. Pick your opening stance. Stances form a cycle: **High beats Mid, Mid beats Low, Low beats High**. If your stance beats theirs, you start ahead in initiative.
+
+**The fight.** Fighters stand on a line of 10 cells with reach 2. Each fighter has 3 health. Reduce the opponent to 0 to win.
 
 - **Step in / Step out:** move one cell. Cost 2.
-- **Strike:** hits if the opponent is within reach. Cost 3. A clean hit (25%) does double damage.
+- **High / Mid / Low:** change stance. Cost 1. Your strike and guard use the line of your stance.
 - **Guard:** blocks strikes until your next action. Cost 2.
-- Each fighter has 3 health. Reduce the opponent to 0 to win.
+- **Strike:** hits if the opponent is within reach. Cost 3.
 
-**Initiative:** every action has a cost. The fighter with the lowest "next action" number acts next, and the cost is added after each action. The HUD shows both numbers. A strike that whiffs leaves you exposed for 3 units.
+**Strike resolution** (attacker vs a guarding defender):
+- Same stance: **parry**. The strike is stopped and the attacker loses 2 initiative, which opens a counter.
+- Attacker's stance is weaker: **blocked**.
+- Attacker's stance is stronger: the guard is broken and the strike hits.
+- Without a guard it hits. A hit is "clean" (double damage) 50% of the time with a stance advantage, 25% when even and 10% at a disadvantage.
+
+**Initiative.** Every action has a cost. The fighter with the lowest "next action" number acts next, and the cost is added after each action. The HUD shows both numbers.
+
+**Reading the opponent.** The opponent plans its next action as soon as it finishes the previous one and shows it:
+- A crimson line and marker at head, chest or knee height: a strike on that line. Match its stance and guard to parry, or step out of reach so it whiffs.
+- A pale bar: it is about to guard.
+- Small yellow marks: it is about to step, or change stance.
 
 ## Tech stack
 
