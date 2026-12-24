@@ -2,6 +2,7 @@ package ronin.app
 
 import ronin.rules.Armour
 import ronin.rules.Loadout
+import ronin.rules.Perks
 import ronin.rules.StatKind
 import ronin.rules.Stats
 import ronin.rules.TechniqueDef
@@ -12,18 +13,24 @@ object LoadoutEditing:
 
   /** Removes techniques the weapon and stats no longer allow, and any beyond the limit. */
   private def normalise(loadout: Loadout): Loadout =
-    val allowed = loadout.techniques.filter(_.availableTo(loadout.effectiveStats, loadout.weapon)).take(Loadout.MaxTechniques)
+    val allowed = loadout.techniques
+      .filter(t => loadout.perks.techniques.contains(t.id) && t.availableTo(loadout.effectiveStats, loadout.weapon))
+      .take(loadout.techniqueSlots)
     loadout.copy(techniques = allowed)
 
-  def pointsLeft(loadout: Loadout): Int = Stats.Pool - loadout.stats.total
+  def pointsLeft(loadout: Loadout): Int = loadout.pool - loadout.stats.total
 
   def adjustStat(loadout: Loadout, stat: StatKind, delta: Int): Loadout =
     val value   = loadout.stats.of(stat) + delta
     val updated = loadout.stats.updated(stat, value)
-    if Stats.isValid(updated) then normalise(loadout.copy(stats = updated)) else loadout
+    if Stats.isValid(updated, loadout.pool) then normalise(loadout.copy(stats = updated)) else loadout
 
   def selectWeapon(loadout: Loadout, weapon: Weapon): Loadout =
     normalise(loadout.copy(weapon = weapon))
+
+  /** Applies newly earned perks. Points already spent stay spent, and techniques that are no longer allowed are dropped. */
+  def withPerks(loadout: Loadout, perks: Perks): Loadout =
+    normalise(loadout.copy(perks = perks))
 
   def selectArmour(loadout: Loadout, armour: Armour): Loadout =
     normalise(loadout.copy(armour = armour))
@@ -32,6 +39,8 @@ object LoadoutEditing:
   def toggleTechnique(loadout: Loadout, technique: TechniqueDef): Loadout =
     if loadout.techniques.exists(_.id == technique.id) then
       loadout.copy(techniques = loadout.techniques.filterNot(_.id == technique.id))
-    else if loadout.techniques.size < Loadout.MaxTechniques && technique.availableTo(loadout.effectiveStats, loadout.weapon) then
+    else if loadout.techniques.size < loadout.techniqueSlots && loadout.perks.techniques.contains(technique.id) &&
+      technique.availableTo(loadout.effectiveStats, loadout.weapon)
+    then
       loadout.copy(techniques = loadout.techniques :+ technique)
     else loadout

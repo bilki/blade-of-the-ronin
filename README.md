@@ -3,7 +3,7 @@
 A turn-based, 2D pixel-art samurai duel game for the browser, inspired by the duels of *Ghost of Tsushima*.
 Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) and **[Tyrian](https://tyrian.indigoengine.io)** (app shell and UI). Deployed to GitHub Pages from this repository.
 
-> Status: slice 4 (character and loadout). Play it at https://bilki.github.io/blade-of-the-ronin/. See the [roadmap](docs/ROADMAP.md) and the [design decisions](docs/DESIGN.md).
+> Status: slice 5 (mastery and the skill web). Play it at https://bilki.github.io/blade-of-the-ronin/. See the [roadmap](docs/ROADMAP.md) and the [design decisions](docs/DESIGN.md).
 
 ## The game in short
 
@@ -16,7 +16,7 @@ Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) a
 - Progression is use-based: what you practise improves, and unlocks nodes in a single skill web.
 - Alpha scope: single player against AI, one duel at a time, no story, no saves.
 
-## How to play (slice 4)
+## How to play (slice 5)
 
 **Loadout screen.** The game opens on your character. Spend 12 points on four attributes (1 to 5 each), choose a weapon and armour, and take up to 2 techniques. "Begin duel" starts a duel with that build, and "Kit" in the duel returns to the loadout screen. Techniques that your weapon or stats do not allow are greyed out with the reason. The "Lethal" switch is explained below.
 
@@ -81,10 +81,34 @@ A weapon two weight classes heavier than the guarding weapon breaks the guard. A
 
 **Initiative.** Every action has a cost. The fighter with the lowest "next action" number acts next, and the cost is added after each action. The HUD shows both numbers.
 
-**Reading the opponent.** The opponent plans its next action as soon as it finishes the previous one and shows it:
-- A crimson line and marker at head, chest or knee height: a strike on that line. Match its stance and guard to parry, or step out of reach so it whiffs.
-- A pale bar: it is about to guard.
-- Small yellow marks: it is about to step, or change stance.
+**Reading the opponent.** The opponent plans its next action as soon as it finishes the previous one. What you can see of that plan depends on what you have learned:
+- A crimson line and marker at head, chest or knee height: a strike on that line. Match its stance and guard to parry, or step out of reach so it whiffs. You can always read strikes.
+- A pale bar: it is about to guard. Learned with *Read the guard*.
+- Small yellow marks: it is about to step (*Read the footwork*) or change stance (*Read the stance*).
+- Three dim dots: it is preparing something you have not learned to read yet.
+
+**Mastery and the skill web.** Nothing is bought. What you use gets better, and the skill web shows what that has unlocked. Open it from the loadout screen with "Skill web". Mastery is counted from what happens in duels:
+- **Weapon and stance:** each strike that reaches the opponent trains that weapon and stance. A guard that stops an enemy strike trains its stance.
+- **Reading:** every enemy strike that fails against you (parried, blocked or evaded) trains reading.
+- **Technique:** an effective use trains the technique. Riposte counts when it parries, Iron guard when it holds.
+
+A node is learned when its parents are learned and its mastery target is reached. New skills apply from your next duel. Progress lasts for the browser session only.
+
+| Skill | Needs | Gives |
+| --- | --- | --- |
+| Read the guard | Reading 3 | You see guards being raised |
+| Read the footwork | Read the guard, reading 6 | You see steps coming |
+| Read the stance | Read the footwork, reading 10 | You see stance changes |
+| Iron will | Read the guard, Riposte 3 | Iron guard technique |
+| Low line | Low stance 6 | Sweep technique |
+| High line | High stance 6 | One more technique slot |
+| The way of the ronin | Read the stance, Iron will, Low line | One more attribute point |
+| Katana / Tanto / Naginata drill | That weapon 8 | One more attribute point each |
+
+| New technique | Needs | Effect |
+| --- | --- | --- |
+| Sweep | Low stance | A strike that also costs the target 1 extra balance. Costs 1 more initiative. |
+| Iron guard | none | A guard that no stance or heavier weapon can break. Costs 1 more initiative. |
 
 ## Tech stack
 
@@ -95,7 +119,7 @@ A weapon two weight classes heavier than the guarding weapon breaks the guard. A
 | Game rendering | Indigo |
 | App shell and UI (menus, loadout, skill web) | Tyrian, embedding Indigo through `tyrian-indigo-bridge` |
 | Rules engine | Pure Scala module with no Indigo or Tyrian dependency, shared by the game and tests (uses ujson to read the data files) |
-| Content | JSON data files in `assets/data/` (weapons, armour, techniques), embedded at build time |
+| Content | JSON data files in `assets/data/` (weapons, armour, techniques, skill web), embedded at build time |
 | Hosting | GitHub Pages, deployed by GitHub Actions |
 
 Pinned versions: Indigo 0.22.0, Tyrian 0.14.0, ujson 4.4.3, Scala 3.10.1, Scala.js sbt plugin 1.23.0, sbt 1.13.2. Slice 0 verified this combination builds and runs. sbt 2.x is not used because `sbt-scalajs` 1.23.0 targets sbt 1.x.
@@ -116,7 +140,7 @@ docs/         DESIGN.md, ROADMAP.md
 
 ## Editing game data
 
-Weapons, armour and techniques live in `assets/data/*.json`. The build embeds them, so after editing a file run `sbt test` (it checks that the files parse and are consistent) and rebuild. New weapons and armour need no code. A new technique also needs its effect in `Duel.scala` and an id in `Techniques`.
+Weapons, armour, techniques and the skill web live in `assets/data/*.json`. The build embeds them, so after editing a file run `sbt test` (it checks that the files parse and are consistent) and rebuild. New weapons and armour need no code. A new technique also needs its effect in `Duel.scala` and an id in `Techniques`. Skill nodes need no code: each has a grid position, parents, a mastery trigger (`tells`, `weapon:<id>`, `stance:<High|Mid|Low>` or `technique:<id>`) and one effect (`unlockTechnique`, `revealTell`, `bonusPoints` or `bonusSlots`). Parents must come before their children in the file.
 
 ## Running locally
 

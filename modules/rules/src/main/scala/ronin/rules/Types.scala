@@ -15,6 +15,22 @@ enum Stance derives CanEqual:
     case (High, Mid) | (Mid, Low) | (Low, High) => true
     case _                                      => false
 
+/** The kinds of enemy intention a fighter can learn to read. Strikes are always readable; the rest are earned in the skill web. */
+enum TellKind derives CanEqual:
+  case Strike, Guard, Movement, Stance
+
+object TellKind:
+
+  /** What kind of tell an action gives off. A wait gives none. */
+  def of(action: Action): Option[TellKind] = action match
+    case Action.Strike                           => Some(Strike)
+    case Action.Guard                            => Some(Guard)
+    case Action.StepIn | Action.StepOut          => Some(Movement)
+    case Action.SetStance(_)                     => Some(Stance)
+    case Action.UseTechnique(id) if Techniques.isStrike(id) => Some(Strike)
+    case Action.UseTechnique(_)                  => Some(Guard)
+    case Action.Wait                             => None
+
 enum Action derives CanEqual:
   case StepIn, StepOut, Strike, Guard, Wait
   case SetStance(stance: Stance)
@@ -105,6 +121,10 @@ enum DuelEvent derives CanEqual:
   *   The techniques taken into this duel.
   * @param riposting
   *   True when the current guard is a riposte.
+  * @param unbreakable
+  *   True when the current guard is an iron guard, which no stance or weapon weight can break.
+  * @param readableTells
+  *   The kinds of enemy intention this fighter can see coming.
   */
 final case class Fighter(
     position: Int,
@@ -119,7 +139,9 @@ final case class Fighter(
     techniques: List[TechniqueDef],
     wounds: Wounds,
     balance: Int,
-    riposting: Boolean
+    riposting: Boolean,
+    unbreakable: Boolean,
+    readableTells: Set[TellKind]
 ):
 
   def offBalance: Boolean = balance <= 0
@@ -145,7 +167,9 @@ object Fighter:
       techniques = loadout.techniques,
       wounds = Wounds.None,
       balance = Balance.MaxBalance,
-      riposting = false
+      riposting = false,
+      unbreakable = false,
+      readableTells = loadout.perks.tells
     )
 
 /** One resolved event together with the duel as it stands right after it. Used by the UI to play a duel back. */

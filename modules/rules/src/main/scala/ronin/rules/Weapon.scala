@@ -48,8 +48,17 @@ enum Requirement derives CanEqual:
   *
   * @param costModifier
   *   Added to the initiative cost of the action it is built on.
+  * @param startsUnlocked
+  *   False for techniques that must be unlocked in the skill web first.
   */
-final case class TechniqueDef(id: String, name: String, description: String, costModifier: Int, requirements: List[Requirement]):
+final case class TechniqueDef(
+    id: String,
+    name: String,
+    description: String,
+    costModifier: Int,
+    startsUnlocked: Boolean,
+    requirements: List[Requirement]
+):
 
   /** True when the loadout allows taking the technique, ignoring stance. */
   def availableTo(stats: Stats, weapon: Weapon): Boolean =
@@ -68,8 +77,10 @@ object Techniques:
   val PowerStrike: String = "power-strike"
   val Lunge: String       = "lunge"
   val Riposte: String     = "riposte"
+  val Sweep: String       = "sweep"
+  val IronGuard: String   = "iron-guard"
 
-  val known: List[String] = List(PowerStrike, Lunge, Riposte)
+  val known: List[String] = List(PowerStrike, Lunge, Riposte, Sweep, IronGuard)
 
   /** Strike techniques are built on the strike cost, the others on the guard cost. */
-  def isStrike(id: String): Boolean = id == PowerStrike || id == Lunge
+  def isStrike(id: String): Boolean = id == PowerStrike || id == Lunge || id == Sweep

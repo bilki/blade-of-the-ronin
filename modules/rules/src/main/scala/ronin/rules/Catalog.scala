@@ -1,7 +1,12 @@
 package ronin.rules
 
 /** All items and techniques, parsed from the JSON files in `assets/data` (embedded at build time). */
-final class Catalog(val weapons: List[Weapon], val armours: List[Armour], val techniques: List[TechniqueDef]):
+final class Catalog(
+    val weapons: List[Weapon],
+    val armours: List[Armour],
+    val techniques: List[TechniqueDef],
+    val skills: List[SkillNode]
+):
 
   def weapon(id: String): Weapon =
     weapons.find(_.id == id).getOrElse(throw IllegalArgumentException(s"Unknown weapon '$id'"))
@@ -12,21 +17,32 @@ final class Catalog(val weapons: List[Weapon], val armours: List[Armour], val te
   def technique(id: String): TechniqueDef =
     techniques.find(_.id == id).getOrElse(throw IllegalArgumentException(s"Unknown technique '$id'"))
 
+  def skill(id: String): SkillNode =
+    skills.find(_.id == id).getOrElse(throw IllegalArgumentException(s"Unknown skill '$id'"))
+
 object Catalog:
 
   /** The catalog shipped with the game. Parsing errors surface immediately and are covered by tests. */
-  lazy val default: Catalog = parse(EmbeddedData.weapons, EmbeddedData.armour, EmbeddedData.techniques)
+  lazy val default: Catalog = parse(EmbeddedData.weapons, EmbeddedData.armour, EmbeddedData.techniques, EmbeddedData.skills)
 
-  def parse(weaponsJson: String, armourJson: String, techniquesJson: String): Catalog =
+  def parse(weaponsJson: String, armourJson: String, techniquesJson: String, skillsJson: String): Catalog =
     val weapons    = entries("weapons", weaponsJson)(weapon)
     val armours    = entries("armour", armourJson)(armour)
     val techniques = entries("techniques", techniquesJson)(technique)
-    List("weapons" -> weapons.map(_.id), "armour" -> armours.map(_.id), "techniques" -> techniques.map(_.id)).foreach { (file, ids) =>
+    val skills     = entries("skills", skillsJson)(skill)
+    List(
+      "weapons"    -> weapons.map(_.id),
+      "armour"     -> armours.map(_.id),
+      "techniques" -> techniques.map(_.id),
+      "skills"     -> skills.map(_.id)
+    ).foreach { (file, ids) =>
       val duplicate = ids.diff(ids.distinct).headOption
       require(duplicate.isEmpty, s"$file: duplicate id '${duplicate.getOrElse("")}'")
       require(ids.nonEmpty, s"$file: no entries")
     }
-    Catalog(weapons, armours, techniques)
+    val catalog = Catalog(weapons, armours, techniques, skills)
+    validateSkills(catalog)
+    catalog
 
   private def entries[A](file: String, json: String)(read: ujson.Value => A): List[A] =
     try ujson.read(json).arr.toList.map(read)
@@ -71,7 +87,59 @@ object Catalog:
   private def technique(v: ujson.Value): TechniqueDef =
     val id = v("id").str
     require(Techniques.known.contains(id), s"technique '$id' has no implementation in the rules")
-    TechniqueDef(id, v("name").str, v("description").str, v("costModifier").num.toInt, v("requirements").arr.toList.map(requirement))
+    TechniqueDef(
+      id,
+      v("name").str,
+      v("description").str,
+      v("costModifier").num.toInt,
+      v("startsUnlocked").bool,
+      v("requirements").arr.toList.map(requirement)
+    )
+
+  private def tell(name: String): TellKind =
+    TellKind.values.find(_.toString.equalsIgnoreCase(name)).getOrElse(throw IllegalArgumentException(s"unknown tell '$name'"))
+
+  private def effect(v: ujson.Value): SkillEffect =
+    v("type").str match
+      case "unlockTechnique" => SkillEffect.UnlockTechnique(v("technique").str)
+      case "revealTell"      => SkillEffect.RevealTell(tell(v("tell").str))
+      case "bonusPoints"     => SkillEffect.BonusPoints(v("value").num.toInt)
+      case "bonusSlots"      => SkillEffect.BonusSlots(v("value").num.toInt)
+      case other             => throw IllegalArgumentException(s"unknown skill effect '$other'")
+
+  private def skill(v: ujson.Value): SkillNode =
+    SkillNode(
+      id = v("id").str,
+      name = v("name").str,
+      description = v("description").str,
+      col = v("col").num.toInt,
+      row = v("row").num.toInt,
+      parents = v("parents").arr.toList.map(_.str),
+      trigger = v.obj.get("trigger").map(t => Trigger(t("track").str, t("uses").num.toInt)),
+      effect = effect(v("effect"))
+    )
+
+  /** Cross-references that the individual parsers cannot check. */
+  private def validateSkills(catalog: Catalog): Unit =
+    val seen = scala.collection.mutable.Set.empty[String]
+    catalog.skills.foreach { node =>
+      val where = s"skills: '${node.id}'"
+      node.parents.foreach { p =>
+        require(seen.contains(p), s"$where: parent '$p' must be defined earlier in the file")
+      }
+      node.trigger.foreach { t =>
+        require(Mastery.isValidTrack(t.track, catalog), s"$where: unknown track '${t.track}'")
+        require(t.uses > 0, s"$where: trigger needs at least one use")
+      }
+      node.effect match
+        case SkillEffect.UnlockTechnique(id) =>
+          require(catalog.techniques.exists(_.id == id), s"$where: unknown technique '$id'")
+        case _ => ()
+      require(node.trigger.nonEmpty || node.parents.nonEmpty, s"$where: needs a trigger or a parent")
+      seen += node.id
+    }
+    val positions = catalog.skills.map(n => (n.col, n.row))
+    require(positions.distinct.size == positions.size, "skills: two nodes share a position")
 
 /** The shipped weapons. */
 object Weapons:

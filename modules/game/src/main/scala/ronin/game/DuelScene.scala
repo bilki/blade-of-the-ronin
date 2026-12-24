@@ -120,32 +120,35 @@ object DuelScene:
       else Nil
     body ++ blade ++ guard ++ health ++ balance ++ doll(x + BodyW / 2, BodyTop - 76, f.wounds) ++ offBalance
 
-  /** The opponent's visible intention. Strikes show the line they will attack, so the player can answer in kind. */
+  /** The opponent's intention, as far as the player can read it. Strikes show the line they will attack, so the player can answer in kind. */
   private def tell(model: Model, seconds: Double): List[SceneNode] =
-    val duel = model.shown
-    if duel.standoff || duel.isOver then Nil
-    else
-      val opp   = duel.opponent
-      val front = frontX(opp.position, FighterId.Opponent)
-      val pulse = 0.5 + 0.5 * Math.sin(seconds * 12)
-      val ly    = lineY(opp.stance)
-      duel.plan match
-        case Action.Strike =>
-          val reachPx = opp.weapon.reach * CellWidth
-          List(
-            box(front - reachPx, ly - 1, reachPx, 3, Palette.crimson.withAlpha(0.25 + 0.3 * pulse)),
-            box(front - 14, ly - 5, 10, 10, if pulse > 0.5 then Palette.crimson else Palette.steel)
-          )
-        case Action.Guard =>
-          List(box(front - 12, ly - 9, 4, 18, Palette.steel.withAlpha(0.4 + 0.5 * pulse)))
-        case Action.StepIn =>
-          List(box(front - 14, ly, 4, 4, Spark.withAlpha(0.4 + 0.5 * pulse)), box(front - 20, ly, 4, 4, Spark.withAlpha(0.3 + 0.4 * pulse)))
-        case Action.StepOut =>
-          List(box(bodyX(opp.position) + BodyW + 4, ly, 4, 4, Spark.withAlpha(0.4 + 0.5 * pulse)), box(bodyX(opp.position) + BodyW + 10, ly, 4, 4, Spark.withAlpha(0.3 + 0.4 * pulse)))
-        case Action.SetStance(_) =>
-          List(box(bodyX(opp.position) + 3, BodyTop - 104, 10, 4, Spark.withAlpha(0.4 + 0.5 * pulse)))
-        case Action.Wait               => Nil
-        case Action.UseTechnique(_)    => Nil
+    val duel  = model.shown
+    val opp   = duel.opponent
+    val front = frontX(opp.position, FighterId.Opponent)
+    val pulse = 0.5 + 0.5 * Math.sin(seconds * 12)
+    val ly    = lineY(opp.stance)
+    // Something is coming that the player has not learned to read: a dim, formless mark.
+    val unreadable =
+      if duel.planHidden then
+        List(box(front - 22, ly - 2, 3, 3, Palette.mist.withAlpha(0.25 + 0.25 * pulse)), box(front - 17, ly - 2, 3, 3, Palette.mist.withAlpha(0.25 + 0.25 * pulse)), box(front - 12, ly - 2, 3, 3, Palette.mist.withAlpha(0.25 + 0.25 * pulse)))
+      else Nil
+    unreadable ++ duel.visiblePlan.toList.flatMap {
+      case Action.Strike | Action.UseTechnique(_) =>
+        val reachPx = opp.weapon.reach * CellWidth
+        List(
+          box(front - reachPx, ly - 1, reachPx, 3, Palette.crimson.withAlpha(0.25 + 0.3 * pulse)),
+          box(front - 14, ly - 5, 10, 10, if pulse > 0.5 then Palette.crimson else Palette.steel)
+        )
+      case Action.Guard =>
+        List(box(front - 12, ly - 9, 4, 18, Palette.steel.withAlpha(0.4 + 0.5 * pulse)))
+      case Action.StepIn =>
+        List(box(front - 14, ly, 4, 4, Spark.withAlpha(0.4 + 0.5 * pulse)), box(front - 20, ly, 4, 4, Spark.withAlpha(0.3 + 0.4 * pulse)))
+      case Action.StepOut =>
+        List(box(bodyX(opp.position) + BodyW + 4, ly, 4, 4, Spark.withAlpha(0.4 + 0.5 * pulse)), box(bodyX(opp.position) + BodyW + 10, ly, 4, 4, Spark.withAlpha(0.3 + 0.4 * pulse)))
+      case Action.SetStance(_) =>
+        List(box(bodyX(opp.position) + 3, BodyTop - 104, 10, 4, Spark.withAlpha(0.4 + 0.5 * pulse)))
+      case Action.Wait => Nil
+    }
 
   private def effects(model: Model): List[SceneNode] =
     model.effect.toList.flatMap { effect =>

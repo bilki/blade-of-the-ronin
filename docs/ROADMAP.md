@@ -44,7 +44,7 @@ Testing: the rules engine gets unit tests from slice 1, because the rules are pu
 - **Done when:** changing equipment or stats visibly changes the available actions and duel results.
 
 ## Slice 5: Use-based mastery and skill web
-**Goal:** progression through play.
+**Goal:** progression through play. Status: done. Two new techniques (Sweep, Iron guard) come from the web. Tell reading is now limited to strikes until the reading nodes are learned.
 - Mastery counters for techniques, stances and weapons, raised by use.
 - Single skill web UI in Tyrian. Nodes unlock techniques and tell-reading ability.
 - Progress lasts for the browser session only (no saves in the alpha).

@@ -33,6 +33,13 @@ Decisions captured from planning. "Open" items are not decided yet.
 - The opponent still has default attributes, a random weapon and armour and no techniques. Archetypes come in slice 6.
 - Not yet saved between sessions.
 
+## Mastery and the skill web (slice 5)
+- Progression is use-based only: no XP, no points to spend. Mastery tracks count effective use: strikes that reach the opponent (per weapon and per stance), enemy strikes that fail against the player (reading), and technique uses that connect or hold. Whiffing and waiting teach nothing, so there is nothing to grind.
+- One skill web, defined in `assets/data/skills.json`. A node is learned when all its parents are learned and its trigger is met. Effects: unlock a technique, reveal a kind of tell, add attribute points, add technique slots. Early nodes come within the first few duels (a bot that reads tells earns its first node after about 2 duels and about 6 after 12 duels). The deeper ones need deliberate variety, such as using a riposte or other weapons.
+- Tells depend on skill. A new character reads strikes only. Guards, steps and stance changes are earned. An unreadable plan shows as three dim dots, so the player knows something is coming.
+- New skills apply from the next duel.
+- Not saved between sessions yet.
+
 ## Physics-flavoured rules
 Pixel art limits what is worth simulating, so the goal is consistent rules, not a numeric physics engine:
 - Distance axis (side-on), reach per weapon, footwork to close or open spacing.

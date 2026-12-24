@@ -1,0 +1,168 @@
+[
+  {
+    "id": "read-guard",
+    "name": "Read the guard",
+    "description": "Learn to see when an opponent is about to raise a guard. Earned by reading enemy strikes: parrying, blocking or evading them.",
+    "col": 0,
+    "row": 0,
+    "parents": [],
+    "trigger": {
+      "track": "tells",
+      "uses": 3
+    },
+    "effect": {
+      "type": "revealTell",
+      "tell": "Guard"
+    }
+  },
+  {
+    "id": "read-steps",
+    "name": "Read the footwork",
+    "description": "Learn to see when an opponent is about to step in or out.",
+    "col": 1,
+    "row": 0,
+    "parents": [
+      "read-guard"
+    ],
+    "trigger": {
+      "track": "tells",
+      "uses": 6
+    },
+    "effect": {
+      "type": "revealTell",
+      "tell": "Movement"
+    }
+  },
+  {
+    "id": "read-stance",
+    "name": "Read the stance",
+    "description": "Learn to see when an opponent is about to change stance.",
+    "col": 2,
+    "row": 0,
+    "parents": [
+      "read-steps"
+    ],
+    "trigger": {
+      "track": "tells",
+      "uses": 10
+    },
+    "effect": {
+      "type": "revealTell",
+      "tell": "Stance"
+    }
+  },
+  {
+    "id": "iron-will",
+    "name": "Iron will",
+    "description": "Parrying with a riposte teaches an unyielding guard. Unlocks the Iron guard technique.",
+    "col": 1,
+    "row": 1,
+    "parents": [
+      "read-guard"
+    ],
+    "trigger": {
+      "track": "technique:riposte",
+      "uses": 3
+    },
+    "effect": {
+      "type": "unlockTechnique",
+      "technique": "iron-guard"
+    }
+  },
+  {
+    "id": "low-line",
+    "name": "Low line",
+    "description": "Strikes and guards from the Low stance teach you to cut the legs out from under an opponent. Unlocks the Sweep technique.",
+    "col": 0,
+    "row": 2,
+    "parents": [],
+    "trigger": {
+      "track": "stance:Low",
+      "uses": 6
+    },
+    "effect": {
+      "type": "unlockTechnique",
+      "technique": "sweep"
+    }
+  },
+  {
+    "id": "high-line",
+    "name": "High line",
+    "description": "Practice in the High stance widens your repertoire: one more technique can be taken into a duel.",
+    "col": 0,
+    "row": 3,
+    "parents": [],
+    "trigger": {
+      "track": "stance:High",
+      "uses": 6
+    },
+    "effect": {
+      "type": "bonusSlots",
+      "value": 1
+    }
+  },
+  {
+    "id": "the-way",
+    "name": "The way of the ronin",
+    "description": "Mastering the tells, the guard and the low line brings a deeper understanding: 1 more attribute point.",
+    "col": 4,
+    "row": 1,
+    "parents": [
+      "read-stance",
+      "iron-will",
+      "low-line"
+    ],
+    "effect": {
+      "type": "bonusPoints",
+      "value": 1
+    }
+  },
+  {
+    "id": "katana-drill",
+    "name": "Katana drill",
+    "description": "Hours with the katana: 1 more attribute point.",
+    "col": 6,
+    "row": 0,
+    "parents": [],
+    "trigger": {
+      "track": "weapon:katana",
+      "uses": 8
+    },
+    "effect": {
+      "type": "bonusPoints",
+      "value": 1
+    }
+  },
+  {
+    "id": "tanto-drill",
+    "name": "Tanto drill",
+    "description": "Hours with the tanto: 1 more attribute point.",
+    "col": 6,
+    "row": 1,
+    "parents": [],
+    "trigger": {
+      "track": "weapon:tanto",
+      "uses": 8
+    },
+    "effect": {
+      "type": "bonusPoints",
+      "value": 1
+    }
+  },
+  {
+    "id": "naginata-drill",
+    "name": "Naginata drill",
+    "description": "Hours with the naginata: 1 more attribute point.",
+    "col": 6,
+    "row": 2,
+    "parents": [],
+    "trigger": {
+      "track": "weapon:naginata",
+      "uses": 8
+    },
+    "effect": {
+      "type": "bonusPoints",
+      "value": 1
+    }
+  }
+]
