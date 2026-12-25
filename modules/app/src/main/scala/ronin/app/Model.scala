@@ -39,6 +39,8 @@ enum Msg:
 
   // Duel screen
   case NewDuel
+  case LabelExpired(id: Int)
+  case ToggleLog
   case DuelSeeded(seed: Long)
   case OpeningStance(stance: Stance)
   case PlayerChose(action: Action)
@@ -51,10 +53,21 @@ enum Msg:
   case StartClicked
   case NoOp
 
+/** A label floating above a fighter, placed in scene pixels (480x270) when its event started playing. */
+final case class ShownLabel(id: Int, label: Narration.Label, x: Double, y: Double)
+
 /** @param busy
   *   True while the game is playing back the last action. Input is ignored until it finishes.
+  * @param message
+  *   The headline at the top of the duel screen: what mattered most in the last exchange, or an error.
   * @param pending
-  *   Narration of the last action, shown once playback finishes.
+  *   The headline for the exchange being played back, shown once playback finishes.
+  * @param labels
+  *   Labels floating above the fighters while their events play. Each one removes itself after a moment.
+  * @param log
+  *   Every event of the current duel as a sentence, oldest first.
+  * @param logOpen
+  *   Whether the log panel is showing.
   * @param loadout
   *   The player's build for the current and next duels. Not saved between sessions yet.
   * @param rules
@@ -80,6 +93,10 @@ final case class Model(
     busy: Boolean,
     message: String,
     pending: String,
+    labels: List[ShownLabel],
+    nextLabel: Int,
+    log: Vector[String],
+    logOpen: Boolean,
     loadout: Loadout,
     rules: Ruleset,
     mastery: Mastery,

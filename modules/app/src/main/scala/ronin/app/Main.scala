@@ -10,6 +10,7 @@ import ronin.rules.Action
 import ronin.rules.Archetypes
 import ronin.rules.Catalog
 import ronin.rules.Duel
+import ronin.rules.DuelEvent
 import ronin.rules.FighterId
 import ronin.rules.GameInfo
 import ronin.rules.Frame
@@ -53,6 +54,10 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         busy = true,
         message = "Loading game...",
         pending = "",
+        labels = Nil,
+        nextLabel = 0,
+        log = Vector.empty,
+        logOpen = false,
         loadout = LoadoutEditing.withPerks(Loadout.Default, Progression.perks(features, Mastery.Empty)),
         rules = Ruleset.Default,
         mastery = Mastery.Empty,
@@ -77,6 +82,21 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
     case Msg.FromGame(GameMsg.PlaybackFinished) =>
       (model.copy(busy = false, message = model.pending), Cmd.None)
+
+    case Msg.FromGame(GameMsg.EventShown(event, duel)) =>
+      val added = Narration.labels(event, duel).zipWithIndex.map { (label, i) =>
+        val f       = duel.fighter(label.over)
+        val stacked = model.labels.count(_.label.over == label.over) + i
+        ShownLabel(model.nextLabel + i, label, Layout.bodyX(f.position) + Layout.BodyW / 2.0, LabelTop - stacked * LabelStep)
+      }
+      val expiries = added.map(l => Cmd.Run(IO.sleep(LabelLife))(_ => Msg.LabelExpired(l.id)))
+      (model.copy(labels = model.labels ++ added, nextLabel = model.nextLabel + added.size), Cmd.Batch(expiries))
+
+    case Msg.LabelExpired(id) =>
+      (model.copy(labels = model.labels.filterNot(_.id == id)), Cmd.None)
+
+    case Msg.ToggleLog =>
+      (model.copy(logOpen = !model.logOpen), Cmd.None)
 
     case Msg.FromGame(_) =>
       (model, Cmd.None)
@@ -135,7 +155,15 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     case Msg.DuelSeeded(seed) =>
       val duel = Duel.initial(seed, model.rules, Progression.forDuel(model.features, model.loadout), Progression.foe(model.features, model.opponent))
       (
-        model.copy(duel = Some(duel), busy = false, message = Narration.standoffPrompt(duel), pending = ""),
+        model.copy(
+          duel = Some(duel),
+          busy = false,
+          message = Narration.StandoffHeadline,
+          pending = "",
+          labels = Nil,
+          log = Vector(Narration.opening(duel)),
+          logOpen = false
+        ),
         bridge.publish(GameMsg.Show(duel, Nil))
       )
 
@@ -145,8 +173,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
           Duel.chooseOpeningStance(duel, stance) match
             case Right((next, frames)) =>
               val (progressed, unlocked) = recordProgress(model, frames)
-              val prog2 = progressed.copy(
-                duel = Some(next), busy = true, message = "", pending = Narration.describeAll(frames.map(_.event)) + unlocked,
+              val prog2 = narrate(progressed, next, frames, unlocked).copy(
+                duel = Some(next), busy = true,
                 tutorialStep = progressed.tutorialStep.map(_ + 1).filter(_ < Tutorial.steps.length)
               )
               (prog2, bridge.publish(GameMsg.Show(duel, frames)))
@@ -159,8 +187,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
           Duel.playerAct(duel, action) match
             case Right((next, frames)) =>
               val (progressed, unlocked) = recordProgress(model, frames)
-              val advanced = progressed.copy(
-                duel = Some(next), busy = true, pending = Narration.describeAll(frames.map(_.event)) + unlocked,
+              val advanced = narrate(progressed, next, frames, unlocked).copy(
+                duel = Some(next), busy = true,
                 tutorialStep = progressed.tutorialStep.map(_ + 1).filter(_ < Tutorial.steps.length)
               )
               (advanced, bridge.publish(GameMsg.Show(duel, frames)))
@@ -181,6 +209,21 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
     case Msg.FullscreenChanged(active) =>
       (model.copy(fullscreen = active), Cmd.None)
+
+  /** Where a fighter's first label starts, in scene pixels: just above the wound figure. Later ones stack upward. */
+  private val LabelTop  = Layout.BodyTop - 82.0
+  private val LabelStep = 22.0 // a label rises about 11 scene pixels while it fades, so stacked ones need twice that
+  private val LabelLife = 1600.millis
+
+  /** The headline for an exchange (shown when its playback ends) and its sentences added to the log. A skill learned
+    * during the exchange takes the headline, unless the duel ended.
+    */
+  private def narrate(model: Model, next: Duel, frames: List[Frame], learned: String): Model =
+    val events   = frames.map(_.event)
+    val ended    = events.exists { case DuelEvent.Ended(_) => true; case _ => false }
+    val headline = if learned.nonEmpty && !ended then learned.trim.takeWhile(_ != '.') else Narration.headline(events, next)
+    val lines    = frames.map(f => Narration.describe(f.event, f.duel)) ++ Option.when(learned.nonEmpty)(learned.trim)
+    model.copy(message = "", pending = headline, log = model.log ++ lines)
 
   /** Adds what the player practised in `frames` to their mastery, and passes new perks on to the loadout.
     * Returns the updated model and a sentence naming any skills that were just learned.
@@ -227,10 +270,6 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       )(t.name)
     }
 
-  private def initiative(model: Model): String =
-    model.duel match
-      case Some(d) if !d.isOver && !d.standoff => s"Initiative: you ${d.player.nextActAt}, opponent ${d.opponent.nextActAt}"
-      case _                                   => ""
 
   /** Controls drawn over the canvas: stances bottom left, techniques and actions bottom right, session buttons top right. */
   private def overlay(model: Model): List[Html[Msg]] =
@@ -243,7 +282,12 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     val techniques = if standoff || !model.features.techniques then Nil else duel.toList.flatMap(techniqueButtons(model, _))
     List(
       div(`class` := "overlay overlay-top")(
-        List(
+        div(`class` := "hud")(
+          div(`class` := "hud-message")(model.message),
+          div(`class` := "hud-initiative")(if model.busy then "" else model.duel.fold("")(Narration.subline))
+        ),
+        div(`class` := "top-buttons")(List(
+          button(`class` := (if model.logOpen then "small active" else "small"), title := "Everything that happened in this duel", onClick(Msg.ToggleLog))("Log"),
           button(`class` := "small", title := "New duel with the same loadout", onClick(Msg.NewDuel))("New"),
           button(`class` := "small", title := "Change your loadout", onClick(Msg.OpenLoadout))("Kit"),
           button(`class` := "small", attribute(MenuClicks.Silent, "true"), title := (if model.muted then "Unmute" else "Mute"), onClick(Msg.ToggleMute))(if model.muted then "🔇" else "🔊")
@@ -251,7 +295,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
           if Display.fullscreenSupported then
             List(button(`class` := "small", title := (if model.fullscreen then "Exit fullscreen" else "Fullscreen"), onClick(Msg.FullscreenToggled))(if model.fullscreen then "Exit" else "Full"))
           else Nil
-        )
+        ))
       ),
       div(`class` := (if standoff then "overlay overlay-bottom standoff" else "overlay overlay-bottom"))(
         List[Html[Msg]](div(`class` := "cluster")(stances)) ++
@@ -266,6 +310,27 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
           )
       )
     )
+
+  private def labelView(l: ShownLabel): Html[Msg] =
+    val tone = l.label.tone match
+      case Narration.Tone.Bad     => "bad"
+      case Narration.Tone.Good    => "good"
+      case Narration.Tone.Neutral => "neutral"
+    div(
+      `class` := s"label $tone",
+      attribute("style", f"left:${l.x / Layout.Width * 100}%.2f%%;top:${l.y / Layout.Height * 100}%.2f%%")
+    )(l.label.text).setKey(s"label-${l.id}")
+
+  /** Every event of the duel, newest first. Tapping the panel closes it. */
+  private def logView(model: Model): List[Html[Msg]] =
+    if !model.logOpen then Nil
+    else
+      List(
+        div(`class` := "log-panel", onClick(Msg.ToggleLog))(
+          List[Html[Msg]](div(`class` := "log-title")("Duel log · tap to close")) ++
+            model.log.reverse.toList.map(line => p(`class` := "log-line")(line))
+        )
+      )
 
   /** A tap on the canvas, converted from page pixels to scene pixels while the event is still current. */
   private val canvasTap: org.scalajs.dom.PointerEvent => Msg = e =>
@@ -292,11 +357,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         div(List[Attr[Msg]](`class` := "game-wrap") ++ stepZones(model))(
           List[Html[Msg]](
             div(id := GameContainerId, `class` := "game-frame", onEvent("pointerup", canvasTap))(),
-            div(`class` := "hud")(
-              div(`class` := "hud-message")(model.message),
-              div(`class` := "hud-initiative")(initiative(model))
-            )
-          ) ++ overlay(model) ++ Tutorial.hudView(model).toList
+            div(`class` := "labels")(model.labels.map(labelView)),
+          ) ++ overlay(model) ++ logView(model) ++ Tutorial.hudView(model).toList
         )
       )
     )

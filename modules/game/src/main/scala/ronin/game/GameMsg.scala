@@ -1,6 +1,7 @@
 package ronin.game
 
 import ronin.rules.Duel
+import ronin.rules.DuelEvent
 import ronin.rules.Frame
 
 /** Messages exchanged between the Tyrian shell and the Indigo game through the bridge. */
@@ -10,6 +11,9 @@ enum GameMsg derives CanEqual:
 
   /** Tyrian to Indigo: show the duel as `before`, then play back `frames` one after another. */
   case Show(before: Duel, frames: List[Frame])
+
+  /** Indigo to Tyrian: this event's effect starts playing now, with the duel as it stands after it. */
+  case EventShown(event: DuelEvent, duel: Duel)
 
   /** Indigo to Tyrian: every frame of the last `Show` has been played. */
   case PlaybackFinished
