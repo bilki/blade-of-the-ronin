@@ -187,6 +187,20 @@ cd dist && python3 -m http.server 8080   # then open http://localhost:8080
 
 For quick iteration use `sbt ~app/fastLinkJS` and point a copy of `modules/app/src/main/resources/index.html` at the `main.js` in `modules/app/target/scala-3.10.1/ronin-app-fastopt/`.
 
+## Browser tests
+
+`e2e/` holds Playwright smoke tests that run the built site in Chromium, as a desktop browser and as a Galaxy S24 in landscape, both with Chrome's strict autoplay rule. They cover the flows that broke during the alpha: playing a duel to the end, the portrait landing screen, one shared audio context that only starts on the first tap, battle sounds, menu clicks, mute, and starting in a browser that defines `webkitAudioContext`. They take about four minutes, so they do not run on every push. The `Browser tests` workflow runs them when a release or pre-release is published, against the release's tag, and on demand from the Actions tab with "Run workflow" (on any branch, for example before publishing). Pushes and pull requests still run the rules tests and the sound and notices checks.
+
+```
+scripts/build-site.sh
+cd e2e
+npm ci
+npx playwright install chromium
+npx playwright test
+```
+
+`SITE_DIR=/path/to/other/dist npx playwright test` runs them against another build, for example an old one, to check that a test catches the bug it was written for. The audio tests explain in comments why they avoid touching the page before the game has loaded its sounds: Playwright's page queries count as a user gesture for Chrome.
+
 ## Deployment
 
 Every merge to `main` builds the site and deploys it to GitHub Pages (`.github/workflows/ci.yml`). Pull requests build and test but do not deploy. The repository's Pages source must be set to **GitHub Actions**.

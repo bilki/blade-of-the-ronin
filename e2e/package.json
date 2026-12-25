@@ -1,0 +1,11 @@
+{
+  "name": "blade-of-the-ronin-e2e",
+  "private": true,
+  "description": "Browser smoke tests for the built site in ../dist. See README.md.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

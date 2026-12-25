@@ -1,0 +1,60 @@
+import { expect, test } from '@playwright/test';
+import {
+  act, button, clickLength, counts, dismissHint, openGame, press, recordAudio, settle, startDuel,
+} from './helpers';
+
+test.beforeEach(async ({ page }) => {
+  await recordAudio(page);
+});
+
+test('menu buttons click, combat controls and tutorial hints do not', async ({ page }, testInfo) => {
+  await openGame(page);
+  const clickMs = await clickLength(page);
+  let expected = 0;
+  const check = async (label: string, clicks: boolean, action: () => Promise<void>) => {
+    await action();
+    if (clicks) expected++;
+    if (clicks) await expect.poll(async () => (await counts(page, clickMs)).clicks, label).toBe(expected);
+    else {
+      await settle(page);
+      expect((await counts(page, clickMs)).clicks, label).toBe(expected);
+    }
+  };
+  await check('tutorial hint', false, () => dismissHint(page, testInfo));
+  await check('attribute minus', true, () => press(page.locator('.stat-row').nth(3).getByRole('button', { name: '-' }), testInfo));
+  await check('attribute plus that spends the last point', true, () => press(page.locator('.stat-row').nth(1).getByRole('button', { name: '+' }), testInfo));
+  await check('weapon card', true, () => press(page.locator('.choice', { hasText: 'Tanto' }), testInfo));
+  await check('Choose opponent', true, () => press(button(page, 'Choose opponent'), testInfo));
+  await check('tutorial hint', false, () => dismissHint(page, testInfo));
+  await check('Duel', true, () => press(page.locator('.opponent', { hasText: 'Kenji' }).getByRole('button', { name: 'Duel' }), testInfo));
+  await check('stance', false, async () => {
+    await press(button(page, 'Mid'), testInfo);
+    await expect(button(page, 'Strike')).toBeEnabled();
+  });
+  await check('Strike', false, () => act(page, testInfo, 'Strike'));
+  await check('step arrow', false, () => act(page, testInfo, 'Step in'));
+  await check('New, in the duel header', true, () => press(button(page, 'New'), testInfo));
+});
+
+test('mute silences every sound, and unmuting confirms with a click', async ({ page }, testInfo) => {
+  await openGame(page);
+  const clickMs = await clickLength(page);
+  await startDuel(page, testInfo, 'Kenji');
+  await press(page.locator('button[title="Mute"]'), testInfo);
+  await settle(page);
+  const muted = await counts(page, clickMs);
+
+  await press(button(page, 'Kit'), testInfo);
+  await press(button(page, 'Choose opponent'), testInfo);
+  await press(page.locator('.opponent', { hasText: 'Akane' }).getByRole('button', { name: 'Duel' }), testInfo);
+  await press(button(page, 'Mid'), testInfo);
+  await expect(button(page, 'Strike')).toBeEnabled();
+  await act(page, testInfo, 'Strike');
+  await settle(page);
+  expect(await counts(page, clickMs), 'nothing plays while muted').toEqual(muted);
+
+  await press(page.locator('button[title="Unmute"]'), testInfo);
+  await expect.poll(async () => (await counts(page, clickMs)).clicks).toBe(muted.clicks + 1);
+  await act(page, testInfo, 'Strike');
+  await expect.poll(async () => (await counts(page, clickMs)).battle).toBeGreaterThan(muted.battle);
+});

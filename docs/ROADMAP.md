@@ -75,6 +75,6 @@ Saves, player versus player, keyboard and gamepad support, mentors and campaign,
 
 ## Open questions
 - Backend for persistent characters and player against player. The skill web and techniques stay behind `?features=` until this is decided.
-- Test coverage target. Proposal, not decided: no percentage target. Keep every rule in `modules/rules` covered by behaviour tests (today 180), unit-test the app's pure logic (today 17), and add a few browser smoke tests in CI for the flows that broke before: starting a duel, battle sounds, menu sounds, mute.
+- Test coverage target. Done: behaviour tests for every rule in `modules/rules` (180), unit tests for the app's pure logic (17), and browser smoke tests (`e2e/`, 8 tests on 2 device profiles) for the flows that broke during the alpha, run for every release and pre-release and on demand. Open: whether to set a percentage target.
 - Hanzo is about as easy as Kenji for a player who reads every tell, because he has no answer to a parry. Making him harder needs new behaviour (feints, stepping back from a raised guard), not just numbers.
 - Distribution: Steam needs a desktop wrapper around the web build (for example Electron or Tauri), with its own licence notices. GitHub Pages stops publishing when the repository goes private on the free plan. Private-repository Pages needs a paid plan, and the published site is still public.
