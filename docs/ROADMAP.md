@@ -58,7 +58,7 @@ Testing: the rules engine gets unit tests from slice 1, because the rules are pu
 - **Done when:** the three opponents play clearly differently. Status: done.
 
 ## Slice 7: Alpha polish
-**Goal:** releasable alpha.
+**Goal:** releasable alpha. Status: done.
 - Generated sound effects for strikes, clashes, steps and UI.
 - Palette and layout pass. Touch and desktop usability pass. Basic tutorial text.
 - Balance pass using the data files.

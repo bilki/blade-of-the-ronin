@@ -10,5 +10,6 @@ rm -rf dist
 mkdir -p dist
 cp modules/app/src/main/resources/index.html modules/app/src/main/resources/style.css dist/
 cp "$out/main.js" dist/
+cp assets/audio/*.wav dist/
 touch dist/.nojekyll
 echo "Site written to dist/"

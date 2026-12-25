@@ -3,7 +3,7 @@
 A turn-based, 2D pixel-art samurai duel game for the browser, inspired by the duels of *Ghost of Tsushima*.
 Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) and **[Tyrian](https://tyrian.indigoengine.io)** (app shell and UI). Deployed to GitHub Pages from this repository.
 
-> Status: slice 6 (opponents). The skill web and techniques are built but switched off for now, see [Hidden features](#hidden-features). Play it at https://bilki.github.io/blade-of-the-ronin/. See the [roadmap](docs/ROADMAP.md) and the [design decisions](docs/DESIGN.md).
+> Status: **v0.1.0-alpha**. The skill web and techniques are built but switched off for now, see [Hidden features](#hidden-features). Play it at https://bilki.github.io/blade-of-the-ronin/. See the [roadmap](docs/ROADMAP.md) and the [design decisions](docs/DESIGN.md).
 
 ## The game in short
 
@@ -16,7 +16,7 @@ Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) a
 - Progression is use-based: what you practise improves, and unlocks nodes in a single skill web.
 - Alpha scope: single player against AI, one duel at a time, no story, no saves.
 
-## How to play (slice 6)
+## How to play
 
 **Loadout screen.** The game opens on your character. Spend 12 points on four attributes (1 to 5 each), and choose a weapon and armour. "Choose opponent" opens the opponent screen, and "Kit" in the duel returns to the loadout screen. The "Lethal" switch is explained below.
 
@@ -140,6 +140,7 @@ A node is learned when its parents are learned and its mastery target is reached
 | App shell and UI (menus, loadout, skill web) | Tyrian, embedding Indigo through `tyrian-indigo-bridge` |
 | Rules engine | Pure Scala module with no Indigo or Tyrian dependency, shared by the game and tests (uses ujson to read the data files) |
 | Content | JSON data files in `assets/data/` (weapons, armour, techniques, skill web), embedded at build time |
+| Audio | 10 procedurally generated WAV files (Python, no samples used), played by the Indigo audio engine |
 | Hosting | GitHub Pages, deployed by GitHub Actions |
 
 Pinned versions: Indigo 0.22.0, Tyrian 0.14.0, ujson 4.4.3, Scala 3.10.1, Scala.js sbt plugin 1.23.0, sbt 1.13.2. Slice 0 verified this combination builds and runs. sbt 2.x is not used because `sbt-scalajs` 1.23.0 targets sbt 1.x.

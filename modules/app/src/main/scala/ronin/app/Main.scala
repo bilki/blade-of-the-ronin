@@ -55,6 +55,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         rules = Ruleset.Default,
         mastery = Mastery.Empty,
         selectedSkill = None,
+        tutorialStep = Some(0),
+        muted = false,
         features = features,
         opponent = Archetypes.default
       ),
@@ -94,6 +96,16 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     case Msg.ToggleLethal =>
       (model.copy(rules = Ruleset(lethalVitalHits = !model.rules.lethalVitalHits)), Cmd.None)
 
+    case Msg.ToggleMute =>
+      val muted = !model.muted
+      (model.copy(muted = muted), bridge.publish(GameMsg.SetMuted(muted)))
+
+    case Msg.Back =>
+      (model, Cmd.None)
+
+    case Msg.DismissTutorial =>
+      (model.copy(tutorialStep = model.tutorialStep.map(_ + 1).filter(_ < Tutorial.steps.length)), Cmd.None)
+
     case Msg.OpenOpponents =>
       if model.loadout.isValid then (model.copy(screen = Screen.Opponents), Cmd.None) else (model, Cmd.None)
 
@@ -128,10 +140,11 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
           Duel.chooseOpeningStance(duel, stance) match
             case Right((next, frames)) =>
               val (progressed, unlocked) = recordProgress(model, frames)
-              (
-                progressed.copy(duel = Some(next), busy = true, message = "", pending = Narration.describeAll(frames.map(_.event)) + unlocked),
-                bridge.publish(GameMsg.Show(duel, frames))
+              val prog2 = progressed.copy(
+                duel = Some(next), busy = true, message = "", pending = Narration.describeAll(frames.map(_.event)) + unlocked,
+                tutorialStep = progressed.tutorialStep.map(_ + 1).filter(_ < Tutorial.steps.length)
               )
+              (prog2, bridge.publish(GameMsg.Show(duel, frames)))
             case Left(error) => (model.copy(message = error), Cmd.None)
         case _ => (model, Cmd.None)
 
@@ -141,10 +154,11 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
           Duel.playerAct(duel, action) match
             case Right((next, frames)) =>
               val (progressed, unlocked) = recordProgress(model, frames)
-              (
-                progressed.copy(duel = Some(next), busy = true, pending = Narration.describeAll(frames.map(_.event)) + unlocked),
-                bridge.publish(GameMsg.Show(duel, frames))
+              val advanced = progressed.copy(
+                duel = Some(next), busy = true, pending = Narration.describeAll(frames.map(_.event)) + unlocked,
+                tutorialStep = progressed.tutorialStep.map(_ + 1).filter(_ < Tutorial.steps.length)
               )
+              (advanced, bridge.publish(GameMsg.Show(duel, frames)))
             case Left(error) =>
               (model.copy(message = error), Cmd.None)
         case _ => (model, Cmd.None)
@@ -228,7 +242,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       div(`class` := "overlay overlay-top")(
         List(
           button(`class` := "small", title := "New duel with the same loadout", onClick(Msg.NewDuel))("New"),
-          button(`class` := "small", title := "Change your loadout", onClick(Msg.OpenLoadout))("Kit")
+          button(`class` := "small", title := "Change your loadout", onClick(Msg.OpenLoadout))("Kit"),
+          button(`class` := "small", title := (if model.muted then "Unmute" else "Mute"), onClick(Msg.ToggleMute))(if model.muted then "🔇" else "🔊")
         ) ++ (
           if Display.fullscreenSupported then
             List(button(`class` := "small", title := (if model.fullscreen then "Exit fullscreen" else "Fullscreen"), onClick(Msg.FullscreenToggled))(if model.fullscreen then "Exit" else "Full"))
@@ -261,7 +276,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
               div(`class` := "hud-message")(model.message),
               div(`class` := "hud-initiative")(initiative(model))
             )
-          ) ++ overlay(model)
+          ) ++ overlay(model) ++ Tutorial.hudView(model).toList
         )
       )
     )
@@ -284,7 +299,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       duelView(model),
       LoadoutView.view(model),
       OpponentsView.view(model)
-    ) ++ (if model.features.skillWeb then List(SkillsView.view(model)) else Nil))
+    ) ++ (if model.features.skillWeb then List(SkillsView.view(model)) else Nil) ++ Tutorial.overlayView(model))
 
   def subscriptions(model: Model): Sub[IO, Msg] =
     Sub.Batch(
