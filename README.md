@@ -189,7 +189,7 @@ For quick iteration use `sbt ~app/fastLinkJS` and point a copy of `modules/app/s
 
 ## Browser tests
 
-`e2e/` holds Playwright smoke tests that run the built site in Chromium, as a desktop browser and as a Galaxy S24 in landscape, both with Chrome's strict autoplay rule. They cover the flows that broke during the alpha: playing a duel to the end, the portrait landing screen, one shared audio context that only starts on the first tap, battle sounds, menu clicks, mute, and starting in a browser that defines `webkitAudioContext`. CI runs them after building the site, and a failure blocks the deploy.
+`e2e/` holds Playwright smoke tests that run the built site in Chromium, as a desktop browser and as a Galaxy S24 in landscape, both with Chrome's strict autoplay rule. They cover the flows that broke during the alpha: playing a duel to the end, the portrait landing screen, one shared audio context that only starts on the first tap, battle sounds, menu clicks, mute, and starting in a browser that defines `webkitAudioContext`. They take about four minutes, so they do not run on every push. The `Browser tests` workflow runs them when a release or pre-release is published, against the release's tag, and on demand from the Actions tab with "Run workflow" (on any branch, for example before publishing). Pushes and pull requests still run the rules tests and the sound and notices checks.
 
 ```
 scripts/build-site.sh
