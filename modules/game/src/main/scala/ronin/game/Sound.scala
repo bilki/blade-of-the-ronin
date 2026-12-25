@@ -22,8 +22,11 @@ object Sound:
     StrikeHit, StrikeWhiff, Blocked, Parried, Step, Guard, Victory, Defeat, BalanceBroken
   ).map(name => AssetType.Audio(name, AssetPath(s"$name.wav")))
 
+  /** Quiet sounds that happen often are a little lower so the clashes stay clear. */
+  private val volumes: Map[AssetName, Double] = Map(Step -> 0.8, Guard -> 0.85)
+
   def play(name: AssetName): GlobalEvent =
-    PlaySound(name, Volume(0.6))
+    PlaySound(name, Volume(volumes.getOrElse(name, 1.0)))
 
   /** Events emitted on the first frame of an effect. */
   def forEvent(event: DuelEvent): List[GlobalEvent] = event match

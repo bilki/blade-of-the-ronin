@@ -8,6 +8,47 @@
   </head>
   <body>
     <div id="app"></div>
+    <script>
+      // Browsers keep audio suspended until the player has interacted with the page, and iOS needs resume() called from inside a tap.
+      // Indigo owns its AudioContext, so this watches the Web Audio prototypes (it does not replace the constructor), remembers
+      // every context the game uses and resumes them on every tap, key press and click. It also plays the menu click.
+      window.roninMuted = false;
+      (function () {
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        var contexts = [];
+        function resumeAll() {
+          contexts.forEach(function (c) {
+            if (c.state === 'suspended') { var p = c.resume(); if (p && p.catch) p.catch(function () {}); }
+          });
+        }
+        if (Ctx) {
+          ['decodeAudioData', 'createBufferSource', 'createGain'].forEach(function (name) {
+            var original = Ctx.prototype[name];
+            if (!original) return;
+            Ctx.prototype[name] = function () {
+              if (contexts.indexOf(this) < 0) contexts.push(this);
+              if (name === 'createBufferSource' && this.state === 'suspended') resumeAll();
+              return original.apply(this, arguments);
+            };
+          });
+          ['pointerdown', 'touchend', 'click', 'keydown'].forEach(function (type) {
+            document.addEventListener(type, resumeAll, true);
+          });
+        }
+        // The game sets window.roninMuted when the player mutes. Menu buttons click; combat buttons have their own sounds.
+        var click = new Audio('ui-click.wav');
+        click.preload = 'auto';
+        document.addEventListener('click', function (e) {
+          if (window.roninMuted) return;
+          var button = e.target.closest && e.target.closest('button');
+          if (!button || button.disabled || button.closest('.overlay-bottom')) return;
+          var sound = click.cloneNode();
+          sound.volume = 0.6;
+          var p = sound.play();
+          if (p && p.catch) p.catch(function () {});
+        }, true);
+      })();
+    </script>
     <script src="main.js"></script>
   </body>
 </html>
