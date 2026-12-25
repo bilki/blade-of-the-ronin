@@ -17,13 +17,14 @@ object Sound:
   val Victory      : AssetName = AssetName("victory")
   val Defeat       : AssetName = AssetName("defeat")
   val BalanceBroken: AssetName = AssetName("balance-broken")
+  val UiClick      : AssetName = AssetName("ui-click")
 
   val all: Set[AssetType] = Set(
-    StrikeHit, StrikeWhiff, Blocked, Parried, Step, Guard, Victory, Defeat, BalanceBroken
+    StrikeHit, StrikeWhiff, Blocked, Parried, Step, Guard, Victory, Defeat, BalanceBroken, UiClick
   ).map(name => AssetType.Audio(name, AssetPath(s"$name.wav")))
 
   /** Quiet sounds that happen often are a little lower so the clashes stay clear. */
-  private val volumes: Map[AssetName, Double] = Map(Step -> 0.8, Guard -> 0.85)
+  private val volumes: Map[AssetName, Double] = Map(Step -> 0.8, Guard -> 0.85, UiClick -> 0.7)
 
   def play(name: AssetName): GlobalEvent =
     PlaySound(name, Volume(volumes.getOrElse(name, 1.0)))
