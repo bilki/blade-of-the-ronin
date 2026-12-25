@@ -51,7 +51,22 @@ object Derived:
     if stats.agility >= 5 then 1 else if stats.agility >= 2 then 2 else 3
 
   /** Percentage points added to the chance that your hits are clean. */
-  def cleanHitBonus(stats: Stats): Int = (stats.focus - 3) * 5
+  def cleanHitBonus(stats: Stats): Int = (stats.focus - 3) * FocusCleanPerPoint
+
+  /** Percentage points of clean-hit chance per point of focus above or below 3. */
+  val FocusCleanPerPoint: Int = 15
+
+  /** Added to the initiative cost of a strike: a strong arm recovers sooner, a weak one later. */
+  def strikeCostModifier(stats: Stats): Int =
+    if stats.strength >= 5 then -1 else if stats.strength <= 1 then 1 else 0
+
+  /** Added to the initiative a parried attacker loses, from the defender's focus: a focused parry punishes harder. */
+  def parryStaggerModifier(stats: Stats): Int =
+    if stats.focus >= 5 then 1 else if stats.focus <= 1 then -1 else 0
+
+  /** Added to the initiative cost of a guard: a focused fighter reads the line sooner. */
+  def guardCostModifier(stats: Stats): Int =
+    if stats.focus >= 5 then -1 else if stats.focus <= 1 then 1 else 0
 
   /** Added to your weapon's weight when comparing it with a guard. */
   def weightBonus(stats: Stats): Int =

@@ -54,7 +54,7 @@
     "title": "Spear master",
     "difficulty": 2,
     "color": "2f6f8f",
-    "description": "A naginata master who fights at the very edge of his reach. His heavy blade outranges you and breaks the guard of light weapons.",
+    "description": "A naginata master in a leather cuirass who fights at the very edge of his reach. His heavy blade outranges you and breaks the guard of light weapons.",
     "tips": "He backs away when you close in, then strikes from three cells. His strikes are slow to recover from, so punish a miss or a parry, and get inside his reach. Do not guard against him with a tanto.",
     "stats": {
       "strength": 4,
@@ -63,7 +63,7 @@
       "endurance": 2
     },
     "weapon": "naginata",
-    "armour": "none",
+    "armour": "leather",
     "techniques": [
       "power-strike"
     ],
@@ -85,10 +85,10 @@
         "technique": 5
       },
       "inReach": {
-        "strike": 50,
+        "strike": 60,
         "guard": 15,
         "stance": 10,
-        "wait": 10,
+        "wait": 5,
         "technique": 15
       },
       "afterStrike": {

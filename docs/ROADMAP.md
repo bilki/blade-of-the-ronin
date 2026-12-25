@@ -68,8 +68,13 @@ Testing: the rules engine gets unit tests from slice 1, because the rules are pu
 ## After the alpha (not scheduled)
 Saves, player versus player, keyboard and gamepad support, mentors and campaign, more slots and weapons, projectile weapons, automated UI tests, licence decision.
 
+## Decisions
+- Single-hit lethality: a switch on the loadout screen, off by default (slice 3).
+- Phone portrait: not playable, shows a landing screen asking to rotate (slice 0).
+- Licence: proprietary, for a commercial Steam release. Third-party notices ship with every build (`THIRD_PARTY_NOTICES.md`).
+
 ## Open questions
-- Single-hit lethality: decide in slice 3.
-- Phone portrait layout: decide in slice 0.
-- Final repository licence.
-- Test coverage target beyond the rules engine.
+- Backend for persistent characters and player against player. The skill web and techniques stay behind `?features=` until this is decided.
+- Test coverage target. Proposal, not decided: no percentage target. Keep every rule in `modules/rules` covered by behaviour tests (today 180), unit-test the app's pure logic (today 17), and add a few browser smoke tests in CI for the flows that broke before: starting a duel, battle sounds, menu sounds, mute.
+- Hanzo is about as easy as Kenji for a player who reads every tell, because he has no answer to a parry. Making him harder needs new behaviour (feints, stepping back from a raised guard), not just numbers.
+- Distribution: Steam needs a desktop wrapper around the web build (for example Electron or Tauri), with its own licence notices. GitHub Pages stops publishing when the repository goes private on the free plan. Private-repository Pages needs a paid plan, and the published site is still public.

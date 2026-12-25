@@ -64,6 +64,14 @@ Decisions captured from planning. "Open" items are not decided yet.
 - Layout: loadout screen two-column when techniques are off. Buttons have focus rings. Touch tap highlight suppressed. HUD text padded away from the top-right buttons.
 - Build script copies audio WAVs into dist/.
 
+## Balance pass (v0.1.1-alpha)
+Measured with `BalanceReportSuite`: 300 to 400 simulated duels per cell, default settings (all tells readable, no techniques), two player styles: a reader that answers every visible tell, and a brawler that only walks in and strikes.
+
+- **Attributes.** Before, agility was worth far more than the rest and strength was worth nothing: raising strength to 5 lost more than it gained. The spread between the best and worst attribute raised to 5 (average win %) was 12.4 points for the reader and 20.5 for the brawler. Each attribute now has a share of tempo, which is what decides duels: strength speeds strikes (5: -1 cost, 1: +1), focus speeds guards (5: -1, 1: +1) and makes parries stagger 1 more (1: 1 less), focus is worth 15% clean-hit chance per point instead of 5%, agility and endurance are unchanged. Spread now: 8.2 (reader) and 10.2 (brawler). No action costs less than 1.
+- **Armour.** It barely mattered (protection removed 10% clean-hit chance per point). Now 20%. Lamellar is a real trade: better against fast hitters (katana reader vs Akane 77% instead of 68.5%), worse against a kiter (vs Hanzo 86.5% instead of 92.8%). Leather costs nothing at agility 3 and is a mild upgrade there; it costs an agile build its 1-cost steps.
+- **Opponents.** Hanzo now wears leather and strikes more in reach. Katana, no armour, win % against Kenji / Hanzo / Akane: reader 95.8 / 92.8 / 68.5, brawler 69.5 / 61.3 / 42.0. A strength 5 Hanzo was tried and dropped: his naginata then broke a katana's guard every time, which made him harder than Akane for careful players (57%) and trivial for brawlers (92%).
+- **Left as is, on purpose.** Tanto against Hanzo stays a hard counter (reader 32%, 4% in lamellar). The opponent card warns about it and the player chooses the loadout knowing the opponent. Hanzo's difficulty against a reader is listed as an open question.
+
 ## Physics-flavoured rules
 Pixel art limits what is worth simulating, so the goal is consistent rules, not a numeric physics engine:
 - Distance axis (side-on), reach per weapon, footwork to close or open spacing.

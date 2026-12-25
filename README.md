@@ -22,10 +22,12 @@ Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) a
 
 | Attribute | Effect (after armour modifiers) |
 | --- | --- |
-| Strength | 5: your weapon counts as one weight class heavier against guards. 1: one lighter. |
+| Strength | 5: strikes cost 1 less initiative and your weapon counts as one weight class heavier against guards. 1: strikes cost 1 more and it counts one lighter. |
 | Agility | 5: steps cost 1 initiative. 1: steps cost 3. Otherwise 2. The more agile fighter wins ties at the start. |
-| Focus | Your hits are 5% more likely to be clean per point above 3 (less below 3). |
+| Focus | Your hits are 15% more likely to be clean per point above 3 (less below 3). 5: guards cost 1 less and your parries stagger the attacker 1 more. 1: the opposite. |
 | Endurance | 5: 4 health. 2 to 4: 3 health. 1: 2 health. |
+
+No action ever costs less than 1 initiative.
 
 | Armour | Protection | Modifiers |
 | --- | --- | --- |
@@ -33,14 +35,14 @@ Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) a
 | Leather cuirass | 1 | Agility -1 |
 | Lamellar armour | 2 | Strength +1, Agility -2 |
 
-Each point of protection makes hits against you 10% less likely to be clean. It does not help when you are off balance.
+Each point of protection makes hits against you 20% less likely to be clean. It does not help when you are off balance.
 
 **Opponents.** Pick who to face. Each has its own stats, weapon, armour and habits, and the cards say what to expect.
 
 | Opponent | Difficulty | Kit | Style |
 | --- | --- | --- | --- |
 | Kenji the Patient | 1 | Katana, leather cuirass | Counter-fighter. Waits for you, guards a lot, and strikes right after a guard. Counters your stance. |
-| Hanzo of the Long Reach | 2 | Naginata | Fights at the edge of his reach (3 cells) and backs away when you close in. His strikes are slow to recover from. |
+| Hanzo of the Long Reach | 2 | Naginata, leather cuirass | Fights at the edge of his reach (3 cells) and backs away when you close in. His strikes are slow to recover from. |
 | Akane the Gale | 3 | Tanto, very agile | Closes at once and chains strikes. Fragile. |
 
 **Controls.** The pixel-art arrows at the bottom corners step you back (left) and forward (right). The three stance buttons are at the bottom left and Guard and Strike at the bottom right. "New" starts another duel against the same opponent, "Kit" returns to your loadout, and "Full" toggles fullscreen.
@@ -165,6 +167,10 @@ The sound effects are generated, not recorded. To change one, edit `scripts/gene
 
 If sound misbehaves on a device, open the game with `?debug=audio`. A status line at the bottom shows the audio state, how many sounds Indigo started, how many of them started while audio was not running, and the last error.
 
+## Balance report
+
+`BALANCE_REPORT=1 sbt "rules/testOnly ronin.rules.tools.BalanceReportSuite"` plays thousands of simulated duels and prints win rates for every weapon and armour pair, for attribute spreads, and for each attribute raised to 5 against each one lowered to 1, against all three opponents. It uses two player styles: one that reads and answers tells, one that only walks in and strikes. It takes a few seconds and is skipped in normal test runs. Run it after changing the data files.
+
 ## Editing game data
 
 Weapons, armour, techniques, the skill web and opponents live in `assets/data/*.json`. The build embeds them, so after editing a file run `sbt test` (it checks that the files parse and are consistent) and rebuild. New weapons and armour need no code. A new technique also needs its effect in `Duel.scala` and an id in `Techniques`. Skill nodes need no code: each has a grid position, parents, a mastery trigger (`tells`, `weapon:<id>`, `stance:<High|Mid|Low>` or `technique:<id>`) and one effect (`unlockTechnique`, `revealTell`, `bonusPoints` or `bonusSlots`). Parents must come before their children in the file. An opponent in `opponents.json` is a loadout (stats, weapon, armour, techniques) plus how it fights: `behaviour` has weight tables for `closing` (you are out of its reach), `inReach`, and optionally `crowded` (you are closer than `preferredRange`), `afterStrike` and `afterGuard`. Weights are relative, and the keys are `strike`, `guard`, `wait`, `stepIn`, `stepOut`, `stance` and `technique`. The tests check that every opponent has a valid loadout and only plans legal actions.
@@ -191,4 +197,6 @@ No secrets, API keys or tokens are committed to this repository, now or later. A
 
 ## Licence
 
-None yet. Until a licence is added, all rights are reserved by the author.
+Proprietary. Copyright (c) 2026 bilki, all rights reserved. See `LICENSE`.
+
+The game bundles open source libraries (Indigo, Tyrian, Scala, Scala.js, cats, cats-effect, fs2, upickle and others), all under permissive licences (MIT, Apache-2.0, BSD-3-Clause) that allow closed-source commercial distribution as long as their notices go with the game. `THIRD_PARTY_NOTICES.md` holds those notices and is copied into every build. After adding or upgrading a dependency, run `python3 scripts/third-party-notices.py` to regenerate it. CI fails if the file no longer matches the bundled libraries.
