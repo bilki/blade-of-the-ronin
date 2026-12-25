@@ -13,17 +13,12 @@ import ronin.rules.Techniques
 /** Draws the duel with placeholder boxes. */
 object DuelScene:
 
-  private val CellWidth = 48
-  private val GroundY   = 190
-  private val BodyW     = 16
-  private val BodyH     = 40
-  private val BodyTop   = GroundY - BodyH - 12
-  private val Spark     = Palette.spark
+  import Layout.{BodyH, BodyTop, BodyW, CellWidth, GroundY, bodyX}
+
+  private val Spark = Palette.spark
 
   private def box(x: Int, y: Int, w: Int, h: Int, color: RGBA): Shape.Box =
     Shape.Box(Rectangle(x, y, w, h), Fill.Color(color))
-
-  private def bodyX(position: Int): Int = position * CellWidth + (CellWidth - BodyW) / 2
 
   /** +1 when the fighter faces right, -1 when facing left. */
   private def facing(id: FighterId): Int = if id == FighterId.Player then 1 else -1
@@ -48,11 +43,38 @@ object DuelScene:
   def render(model: Model, seconds: Double): Batch[SceneNode] =
     Batch.fromList(
       background ++
+        stepArrows(model) ++
         fighter(model, FighterId.Player, seconds) ++
         fighter(model, FighterId.Opponent, seconds) ++
         tell(model, seconds) ++
         effects(model)
     )
+
+  /** A sprite drawn with one box per run of same-coloured pixels in a row. */
+  private def sprite(rows: Vector[String], colors: Map[Char, String], x: Int, y: Int, alpha: Double): List[SceneNode] =
+    rows.zipWithIndex.toList.flatMap { (row, dy) =>
+      row.zipWithIndex
+        .foldLeft(List.empty[(Char, Int, Int)]) { case (runs, (c, dx)) =>
+          runs match
+            case (pc, start, len) :: rest if pc == c && start + len == dx => (pc, start, len + 1) :: rest
+            case _                                                       => (c, dx, 1) :: runs
+        }
+        .collect { case (c, start, len) if colors.contains(c) =>
+          box(x + start, y + dy, len, 1, RGBA.fromHexString(colors(c)).withAlpha(alpha))
+        }
+    }
+
+  /** The brush arrows at the player's feet. Dimmed while they cannot be used. */
+  private def stepArrows(model: Model): List[SceneNode] =
+    val duel = model.shown
+    if !StepArrows.shown(duel) then Nil
+    else
+      StepArrows.Side.values.toList.flatMap { side =>
+        val r     = StepArrows.drawRect(duel.player.position, side)
+        val rows  = if side == StepArrows.Side.InFront then StepArrows.sprite else StepArrows.sprite.map(_.reverse)
+        val alpha = if StepArrows.enabled(duel, model.playing, side) then 1.0 else 0.35
+        sprite(rows, StepArrows.colors, r.x, r.y, alpha)
+      }
 
   private def background: List[SceneNode] =
     List(

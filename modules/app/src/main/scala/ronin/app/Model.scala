@@ -43,6 +43,9 @@ enum Msg:
   case OpeningStance(stance: Stance)
   case PlayerChose(action: Action)
 
+  /** A tap or click on the game canvas, in scene pixels (480x270). */
+  case CanvasTapped(x: Double, y: Double)
+
   case FullscreenToggled
   case FullscreenChanged(active: Boolean)
   case StartClicked

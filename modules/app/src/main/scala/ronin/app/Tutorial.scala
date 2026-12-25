@@ -33,7 +33,7 @@ object Tutorial:
     Step(
       Screen.Duel,
       "In the fight",
-      "Guard and Strike are at the bottom right. The arrows step you back or forward. Watch for the red line before the opponent strikes.",
+      "Guard and Strike are at the bottom right. Tap the brush arrows at your feet to step back or forward. Watch for the red line before the opponent strikes.",
       true
     )
   )
