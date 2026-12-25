@@ -140,7 +140,7 @@ A node is learned when its parents are learned and its mastery target is reached
 | App shell and UI (menus, loadout, skill web) | Tyrian, embedding Indigo through `tyrian-indigo-bridge` |
 | Rules engine | Pure Scala module with no Indigo or Tyrian dependency, shared by the game and tests (uses ujson to read the data files) |
 | Content | JSON data files in `assets/data/` (weapons, armour, techniques, skill web), embedded at build time |
-| Audio | 10 procedurally generated WAV files (Python, no samples used), played by the Indigo audio engine |
+| Audio | 10 synthesised WAV files in `assets/audio/` (`scripts/generate-audio.py`, no samples used), played by the Indigo audio engine. `scripts/check-audio.py` checks them and runs in CI |
 | Hosting | GitHub Pages, deployed by GitHub Actions |
 
 Pinned versions: Indigo 0.22.0, Tyrian 0.14.0, ujson 4.4.3, Scala 3.10.1, Scala.js sbt plugin 1.23.0, sbt 1.13.2. Slice 0 verified this combination builds and runs. sbt 2.x is not used because `sbt-scalajs` 1.23.0 targets sbt 1.x.
@@ -158,6 +158,10 @@ assets/       placeholder art, generated sounds, data files
 docs/         DESIGN.md, ROADMAP.md
 .github/workflows/   CI and Pages deploy
 ```
+
+## Sound
+
+The sound effects are generated, not recorded. To change one, edit `scripts/generate-audio.py`, run it, and run `python3 scripts/check-audio.py`, which fails on files that are too quiet, have a DC offset, or sit too low to play on a phone speaker. The page resumes the browser's audio on the first tap, because browsers keep audio suspended until the player interacts. The speaker button in the duel mutes everything, including menu clicks.
 
 ## Editing game data
 

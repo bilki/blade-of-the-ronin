@@ -52,7 +52,9 @@ Decisions captured from planning. "Open" items are not decided yet.
 - With the skill web off the player has every tell and every technique open, so duels are as readable as before. With techniques off, neither the player nor the opponents use any.
 
 ## Slice 7: Alpha polish
-- 10 procedurally generated WAV files (Python, no samples): strike hit (metallic clash), whiff (swoosh), blocked, parried (sharp ring), step, guard, victory, defeat, balance broken, UI click. Generated offline and checked in. Played by Indigo's audio engine. Mute button in the duel top-right.
+- 10 synthesised WAV files (no samples): strike hit, whiff, blocked, parried, step, guard, balance broken, victory, defeat, UI click. `scripts/generate-audio.py` makes them (fixed random seed, so the same files every run) and they are checked in. Played by Indigo's audio engine, with the menu click played by the page. Mute button in the duel top-right.
+- The first version of the sounds was too quiet and partly broken (the whiff was a 4 Hz pulse, the step and guard were around -32 dB RMS). They are now designed for phone speakers, with energy between about 400 Hz and 5 kHz and peaks near -1 dBFS. `scripts/check-audio.py` encodes those requirements and runs in CI.
+- Browsers suspend audio until the player interacts, and iOS needs `resume()` inside a tap. A small script in `index.html` watches the Web Audio prototypes (it does not replace the constructor), remembers every context the game uses and resumes them on every tap, key press and click.
 - Tutorial: 4 steps across loadout, opponent selection and duel. First two are blocking overlays (click to dismiss). Last two are non-blocking HUD banners that dismiss when the player first acts.
 - Layout: loadout screen two-column when techniques are off. Buttons have focus rings. Touch tap highlight suppressed. HUD text padded away from the top-right buttons.
 - Build script copies audio WAVs into dist/.

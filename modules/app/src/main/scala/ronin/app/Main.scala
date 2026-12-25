@@ -98,7 +98,9 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
     case Msg.ToggleMute =>
       val muted = !model.muted
-      (model.copy(muted = muted), bridge.publish(GameMsg.SetMuted(muted)))
+      // The menu click sound is played from the page itself, so it reads the mute state from a global.
+      val flag: Cmd[IO, Msg] = Cmd.SideEffect { org.scalajs.dom.window.asInstanceOf[scala.scalajs.js.Dynamic].roninMuted = muted }
+      (model.copy(muted = muted), Cmd.Batch(bridge.publish(GameMsg.SetMuted(muted)), flag))
 
     case Msg.Back =>
       (model, Cmd.None)

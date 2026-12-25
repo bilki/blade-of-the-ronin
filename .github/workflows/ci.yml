@@ -24,6 +24,8 @@ jobs:
           java-version: "21"
           cache: sbt
       - uses: sbt/setup-sbt@v1
+      - name: Check sound files
+        run: python3 scripts/check-audio.py
       - name: Test
         run: sbt -batch test
       - name: Build site
