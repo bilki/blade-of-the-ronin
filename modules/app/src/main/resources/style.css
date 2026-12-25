@@ -28,12 +28,12 @@ button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
 /* Labels float above the fighter an event happened to, then fade. */
 .labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.label { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; font-weight: 700;
-  font-size: clamp(10px, 2.4cqw, 20px); text-shadow: 0 1px 2px #000, 0 0 5px #000; animation: label-rise 1.6s ease-out forwards; }
-.label.bad { color: #ff6b5e; }
-.label.good { color: #f2c14e; }
-.label.neutral { color: #f1e6d2; }
-@keyframes label-rise {
+.float-label { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; font-weight: 700;
+  font-size: clamp(10px, 2.4cqw, 20px); text-shadow: 0 1px 2px #000, 0 0 5px #000; animation: float-label-rise 1.6s ease-out forwards; }
+.float-label.bad { color: #ff6b5e; }
+.float-label.good { color: #f2c14e; }
+.float-label.neutral { color: #f1e6d2; }
+@keyframes float-label-rise {
   0% { opacity: 0; margin-top: 2cqh; }
   12% { opacity: 1; margin-top: 0; }
   70% { opacity: 1; }
