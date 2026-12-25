@@ -37,6 +37,9 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
   private val game = DuelGame(bridge)
 
+  /** The page's sound layer, `audio.js`. */
+  private def roninAudio = scala.scalajs.js.Dynamic.global.roninAudio
+
   def router: Location => Msg = _ => Msg.NoOp
 
   def init(flags: Map[String, String]): (Model, Cmd[IO, Msg]) =
@@ -73,6 +76,9 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     case Msg.FromGame(GameMsg.Ready) =>
       (model.copy(gameReady = true), Cmd.None)
 
+    case Msg.FromGame(GameMsg.Sound(name, volume)) =>
+      (model, Cmd.SideEffect(roninAudio.play(name, volume)))
+
     case Msg.FromGame(GameMsg.PlaybackFinished) =>
       (model.copy(busy = false, message = model.pending), Cmd.None)
 
@@ -98,9 +104,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
     case Msg.ToggleMute =>
       val muted = !model.muted
-      // The menu click sound is played from the page itself, so it reads the mute state from a global.
-      val flag: Cmd[IO, Msg] = Cmd.SideEffect { org.scalajs.dom.window.asInstanceOf[scala.scalajs.js.Dynamic].roninMuted = muted }
-      (model.copy(muted = muted), Cmd.Batch(bridge.publish(GameMsg.SetMuted(muted)), flag))
+      (model.copy(muted = muted), Cmd.SideEffect(roninAudio.setMuted(muted)))
 
     case Msg.Back =>
       (model, Cmd.None)

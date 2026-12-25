@@ -14,5 +14,5 @@ enum GameMsg derives CanEqual:
   /** Indigo to Tyrian: every frame of the last `Show` has been played. */
   case PlaybackFinished
 
-  /** Tyrian to Indigo: mute or unmute the game sounds. */
-  case SetMuted(muted: Boolean)
+  /** Indigo to Tyrian: play this sound. The page plays it, see `audio.js`. */
+  case Sound(name: String, volume: Double)

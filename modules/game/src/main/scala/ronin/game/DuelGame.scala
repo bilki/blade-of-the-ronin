@@ -16,8 +16,7 @@ final case class Model(
     shown: Duel,
     queue: List[Frame],
     effect: Option[Effect],
-    playing: Boolean,
-    muted: Boolean
+    playing: Boolean
 )
 
 type Bridge = TyrianIndigoBridge[IO, GameMsg, Model]
@@ -45,14 +44,13 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
             .withClearColor(RGBA.fromHexString("14110f"))
         )
         .withSubSystems(tyrian)
-        .withAssets(Sound.all)
     )
 
   def setup(bootData: Unit, assetCollection: AssetCollection, dice: Dice): Outcome[Startup[Unit]] =
     Outcome(Startup.Success(()))
 
   def initialModel(startupData: Unit): Outcome[Model] =
-    Outcome(Model(announcedReady = false, shown = Duel.initial(0L), queue = Nil, effect = None, playing = false, muted = false))
+    Outcome(Model(announcedReady = false, shown = Duel.initial(0L), queue = Nil, effect = None, playing = false))
 
   def initialViewModel(startupData: Unit, model: Model): Outcome[Unit] =
     Outcome(())
@@ -67,9 +65,6 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
     case tyrian.TyrianEvent.Receive(GameMsg.Show(before, frames)) =>
       Outcome(model.copy(shown = before, queue = frames, effect = None, playing = frames.nonEmpty))
 
-    case tyrian.TyrianEvent.Receive(GameMsg.SetMuted(muted)) =>
-      Outcome(model.copy(muted = muted))
-
     case _ =>
       Outcome(model)
 
@@ -82,7 +77,7 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
       case _ =>
         model.queue match
           case frame :: rest =>
-            val sounds = if model.muted then Nil else Sound.forEvent(frame.event)
+            val sounds = Sound.forEvent(frame.event).map(c => tyrian.send(GameMsg.Sound(c.name, c.volume)))
             Outcome(model.copy(shown = frame.duel, queue = rest, effect = Some(Effect(frame.event, 0)))).addGlobalEvents(Batch.fromList(sounds))
 
           case Nil if model.playing =>
