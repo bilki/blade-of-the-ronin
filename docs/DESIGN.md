@@ -40,6 +40,17 @@ Decisions captured from planning. "Open" items are not decided yet.
 - New skills apply from the next duel.
 - Not saved between sessions yet.
 
+## Opponents (slice 6)
+- Each opponent is data: stats, weapon, armour, techniques, opening stances and an AI profile. The profile has weight tables for four situations (out of reach, in reach, closer than preferred range, right after a strike or a guard) and a stance style (random, or counter the player's stance). Because the next action is drawn from a table that depends on the last one, each opponent has habits a player can learn: "he strikes right after a guard", "she chains strikes", "he backs away when I get close".
+- Kenji the Patient (difficulty 1): katana, leather, riposte. Counter-fighter. Hanzo of the Long Reach (2): naginata, power strike. Keeps range 3 and steps back when crowded. Akane the Gale (3): tanto, agility 5, lunge and riposte. Aggressive.
+- Measured over 120 duels each against the same tell-reading bot: Akane strikes most often, steps in most and fights adjacent. Hanzo steps back several times more often than the others and strikes from further away. Kenji guards most. The bot wins more often against the lower difficulty opponents.
+- Tests check these differences, the validity of the data, and that every plan is legal.
+
+## Hidden features (slice 6)
+- The skill web and techniques are switched off by default, behind `Features` in the app (`?features=skills,techniques` turns them on). The rules and tests are untouched.
+- Reason: progression and special techniques raise persistent characters and cheating protection for player against player, which needs a backend. Until that is decided the game stays a self-contained duel sandbox.
+- With the skill web off the player has every tell and every technique open, so duels are as readable as before. With techniques off, neither the player nor the opponents use any.
+
 ## Physics-flavoured rules
 Pixel art limits what is worth simulating, so the goal is consistent rules, not a numeric physics engine:
 - Distance axis (side-on), reach per weapon, footwork to close or open spacing.

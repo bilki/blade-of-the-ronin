@@ -5,7 +5,8 @@ final class Catalog(
     val weapons: List[Weapon],
     val armours: List[Armour],
     val techniques: List[TechniqueDef],
-    val skills: List[SkillNode]
+    val skills: List[SkillNode],
+    val archetypes: List[Archetype]
 ):
 
   def weapon(id: String): Weapon =
@@ -20,27 +21,32 @@ final class Catalog(
   def skill(id: String): SkillNode =
     skills.find(_.id == id).getOrElse(throw IllegalArgumentException(s"Unknown skill '$id'"))
 
+  def archetype(id: String): Archetype =
+    archetypes.find(_.id == id).getOrElse(throw IllegalArgumentException(s"Unknown opponent '$id'"))
+
 object Catalog:
 
   /** The catalog shipped with the game. Parsing errors surface immediately and are covered by tests. */
-  lazy val default: Catalog = parse(EmbeddedData.weapons, EmbeddedData.armour, EmbeddedData.techniques, EmbeddedData.skills)
+  lazy val default: Catalog = parse(EmbeddedData.weapons, EmbeddedData.armour, EmbeddedData.techniques, EmbeddedData.skills, EmbeddedData.opponents)
 
-  def parse(weaponsJson: String, armourJson: String, techniquesJson: String, skillsJson: String): Catalog =
+  def parse(weaponsJson: String, armourJson: String, techniquesJson: String, skillsJson: String, opponentsJson: String): Catalog =
     val weapons    = entries("weapons", weaponsJson)(weapon)
     val armours    = entries("armour", armourJson)(armour)
     val techniques = entries("techniques", techniquesJson)(technique)
     val skills     = entries("skills", skillsJson)(skill)
-    List(
-      "weapons"    -> weapons.map(_.id),
-      "armour"     -> armours.map(_.id),
-      "techniques" -> techniques.map(_.id),
-      "skills"     -> skills.map(_.id)
-    ).foreach { (file, ids) =>
+    def check(file: String, ids: List[String]): Unit =
+      require(ids.nonEmpty, s"$file: no entries")
       val duplicate = ids.diff(ids.distinct).headOption
       require(duplicate.isEmpty, s"$file: duplicate id '${duplicate.getOrElse("")}'")
-      require(ids.nonEmpty, s"$file: no entries")
-    }
-    val catalog = Catalog(weapons, armours, techniques, skills)
+    check("weapons", weapons.map(_.id))
+    check("armour", armours.map(_.id))
+    check("techniques", techniques.map(_.id))
+    check("skills", skills.map(_.id))
+    // Opponents refer to items and techniques by id, so they are read once those exist.
+    val partial   = Catalog(weapons, armours, techniques, skills, Nil)
+    val opponents = entries("opponents", opponentsJson)(archetype(partial, _))
+    check("opponents", opponents.map(_.id))
+    val catalog = Catalog(weapons, armours, techniques, skills, opponents)
     validateSkills(catalog)
     catalog
 
@@ -118,6 +124,48 @@ object Catalog:
       trigger = v.obj.get("trigger").map(t => Trigger(t("track").str, t("uses").num.toInt)),
       effect = effect(v("effect"))
     )
+
+  private def weights(v: ujson.Value): Weights =
+    def w(key: String): Int =
+      val n = v.obj.get(key).map(_.num.toInt).getOrElse(0)
+      require(n >= 0, s"weight '$key' must not be negative")
+      n
+    Weights(w("strike"), w("guard"), w("wait"), w("stepIn"), w("stepOut"), w("stance"), w("technique"))
+
+  private def archetype(catalog: Catalog, v: ujson.Value): Archetype =
+    val id        = v("id").str
+    val where     = s"'$id'"
+    val behaviour = v("behaviour")
+    val ai = AiProfile(
+      closing = weights(behaviour("closing")),
+      inReach = weights(behaviour("inReach")),
+      crowded = behaviour.obj.get("crowded").map(weights),
+      afterStrike = behaviour.obj.get("afterStrike").map(weights),
+      afterGuard = behaviour.obj.get("afterGuard").map(weights),
+      preferredRange = v("preferredRange").num.toInt,
+      stanceStyle = v("style").str match
+        case "random"  => StanceStyle.Random
+        case "counter" => StanceStyle.Counter
+        case other     => throw IllegalArgumentException(s"$where: unknown style '$other'")
+    )
+    val loadout = Loadout(
+      stats = statMods(v("stats")),
+      weapon = catalog.weapon(v("weapon").str),
+      armour = catalog.armour(v("armour").str),
+      techniques = v("techniques").arr.toList.map(t => catalog.technique(t.str)),
+      perks = Perks.open(catalog)
+    )
+    val problems = loadout.problems
+    require(problems.isEmpty, s"$where: invalid loadout: ${problems.mkString("; ")}")
+    require(ai.closing.total > 0 && ai.inReach.total > 0, s"$where: the closing and inReach tables need some weight")
+    require(ai.preferredRange >= 1, s"$where: preferredRange must be at least 1")
+    val openings = v("openingStances").arr.toList.map(s => stance(s.str))
+    require(openings.nonEmpty, s"$where: needs an opening stance")
+    val difficulty = v("difficulty").num.toInt
+    require(difficulty >= 1 && difficulty <= 3, s"$where: difficulty must be 1 to 3")
+    val color = v("color").str
+    require(color.matches("[0-9a-fA-F]{6}"), s"$where: color must be six hex digits")
+    Archetype(id, v("name").str, v("title").str, v("description").str, v("tips").str, difficulty, color, loadout, openings, ai)
 
   /** Cross-references that the individual parsers cannot check. */
   private def validateSkills(catalog: Catalog): Unit =

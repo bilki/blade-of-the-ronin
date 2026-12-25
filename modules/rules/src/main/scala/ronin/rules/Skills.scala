@@ -68,6 +68,12 @@ object Perks:
 
   lazy val Start: Perks = start(Catalog.default)
 
+  /** Everything open: every technique and every tell, and no bonuses. Used while the skill web is switched off, and for opponents. */
+  def open(catalog: Catalog): Perks =
+    Perks(catalog.techniques.map(_.id).toSet, TellKind.values.toSet, 0, 0)
+
+  lazy val Open: Perks = open(Catalog.default)
+
   def add(perks: Perks, effect: SkillEffect): Perks = effect match
     case SkillEffect.UnlockTechnique(id) => perks.copy(techniques = perks.techniques + id)
     case SkillEffect.RevealTell(kind)    => perks.copy(tells = perks.tells + kind)

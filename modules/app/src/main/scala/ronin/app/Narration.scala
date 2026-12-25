@@ -12,8 +12,8 @@ import ronin.rules.StrikeResult
 object Narration:
 
   def standoffPrompt(duel: Duel): String =
-    val armour = if duel.opponent.armour.protection > 0 then s" in ${duel.opponent.armour.name}" else ""
-    s"Standoff against a ${duel.opponent.weapon.name}$armour. Choose your stance. High beats Mid, Mid beats Low, Low beats High."
+    val kit = List(Some(duel.opponent.weapon.name), Option.when(duel.opponent.armour.protection > 0)(duel.opponent.armour.name)).flatten.mkString(", ")
+    s"Standoff against ${duel.archetype.name} ($kit). Choose your stance. High beats Mid, Mid beats Low, Low beats High."
 
   private def locationName(location: HitLocation): String = location.toString.toLowerCase
 

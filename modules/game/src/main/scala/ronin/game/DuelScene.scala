@@ -8,6 +8,7 @@ import ronin.rules.FighterId
 import ronin.rules.HitLocation
 import ronin.rules.Stance
 import ronin.rules.StrikeResult
+import ronin.rules.Techniques
 
 /** Draws the duel with placeholder boxes. */
 object DuelScene:
@@ -88,7 +89,8 @@ object DuelScene:
       case Effect(DuelEvent.Struck(attacker, StrikeResult.Hit(_, _, _)), age) => attacker.other == id && age < 8
       case _                                                                 => false
     }
-    val color = if flashing then Palette.steel else if id == FighterId.Player then Palette.ink else Palette.crimson
+    val own   = if id == FighterId.Player then Palette.ink else RGBA.fromHexString(model.shown.archetype.color)
+    val color = if flashing then Palette.steel else own
 
     val body = List(
       box(x, BodyTop, BodyW, BodyH, color),
@@ -133,12 +135,12 @@ object DuelScene:
         List(box(front - 22, ly - 2, 3, 3, Palette.mist.withAlpha(0.25 + 0.25 * pulse)), box(front - 17, ly - 2, 3, 3, Palette.mist.withAlpha(0.25 + 0.25 * pulse)), box(front - 12, ly - 2, 3, 3, Palette.mist.withAlpha(0.25 + 0.25 * pulse)))
       else Nil
     unreadable ++ duel.visiblePlan.toList.flatMap {
-      case Action.Strike | Action.UseTechnique(_) =>
-        val reachPx = opp.weapon.reach * CellWidth
-        List(
-          box(front - reachPx, ly - 1, reachPx, 3, Palette.crimson.withAlpha(0.25 + 0.3 * pulse)),
-          box(front - 14, ly - 5, 10, 10, if pulse > 0.5 then Palette.crimson else Palette.steel)
-        )
+      case Action.Strike =>
+        strikeTell(front, ly, opp.weapon.reach, pulse)
+      case Action.UseTechnique(id) if Techniques.isStrike(id) =>
+        strikeTell(front, ly, opp.weapon.reach, pulse)
+      case Action.UseTechnique(_) =>
+        List(box(front - 12, ly - 9, 4, 18, Palette.steel.withAlpha(0.4 + 0.5 * pulse)))
       case Action.Guard =>
         List(box(front - 12, ly - 9, 4, 18, Palette.steel.withAlpha(0.4 + 0.5 * pulse)))
       case Action.StepIn =>
@@ -149,6 +151,14 @@ object DuelScene:
         List(box(bodyX(opp.position) + 3, BodyTop - 104, 10, 4, Spark.withAlpha(0.4 + 0.5 * pulse)))
       case Action.Wait => Nil
     }
+
+  /** A crimson line along the attacked height, as long as the weapon reaches, with a marker at the start. */
+  private def strikeTell(front: Int, ly: Int, reach: Int, pulse: Double): List[SceneNode] =
+    val reachPx = reach * CellWidth
+    List(
+      box(front - reachPx, ly - 1, reachPx, 3, Palette.crimson.withAlpha(0.25 + 0.3 * pulse)),
+      box(front - 14, ly - 5, 10, 10, if pulse > 0.5 then Palette.crimson else Palette.steel)
+    )
 
   private def effects(model: Model): List[SceneNode] =
     model.effect.toList.flatMap { effect =>
