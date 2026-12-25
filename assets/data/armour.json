@@ -9,14 +9,14 @@
   {
     "id": "leather",
     "name": "Leather cuirass",
-    "description": "Hits against you are 10% less likely to be clean. Slightly restricts movement.",
+    "description": "Hits against you are 20% less likely to be clean. Slightly restricts movement.",
     "protection": 1,
     "mods": { "agility": -1 }
   },
   {
     "id": "lamellar",
     "name": "Lamellar armour",
-    "description": "Hits against you are 20% less likely to be clean. Heavy: lends strength, costs agility.",
+    "description": "Hits against you are 40% less likely to be clean. Heavy: lends strength, costs agility.",
     "protection": 2,
     "mods": { "strength": 1, "agility": -2 }
   }

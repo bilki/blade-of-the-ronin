@@ -11,5 +11,7 @@ mkdir -p dist
 cp modules/app/src/main/resources/index.html modules/app/src/main/resources/style.css modules/app/src/main/resources/audio-shim.js dist/
 cp "$out/main.js" dist/
 cp assets/audio/*.wav dist/
+# Licence terms ship with every copy of the game, as the third-party licences require.
+cp LICENSE THIRD_PARTY_NOTICES.md dist/
 touch dist/.nojekyll
 echo "Site written to dist/"

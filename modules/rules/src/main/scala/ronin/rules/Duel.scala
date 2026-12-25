@@ -188,7 +188,7 @@ final case class Duel(
           (att.stance.beats(target.stance) || att.leverage + options.bonusLeverage - target.leverage >= Balance.GuardBreakWeightGap)
       if !target.offBalance && target.guarding && !breaksGuard then
         if att.stance == target.stance then
-          val staggered = att.copy(nextActAt = att.nextActAt + Balance.ParryStagger)
+          val staggered = att.copy(nextActAt = att.nextActAt + Balance.ParryStagger + Derived.parryStaggerModifier(target.stats))
           // A riposte turns the parry into initiative for the defender, though never earlier than now.
           val answered =
             if target.riposting then target.copy(nextActAt = math.max(now, target.nextActAt - Balance.RiposteBonus)) else target

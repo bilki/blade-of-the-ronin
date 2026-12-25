@@ -16,11 +16,20 @@ object LoadoutView:
 
   private def signed(n: Int): String = if n > 0 then s"+$n" else n.toString
 
-  private def statEffect(kind: StatKind, effective: Stats): String = kind match
-    case StatKind.Strength  => s"Leverage ${signed(Derived.weightBonus(effective))}"
-    case StatKind.Agility   => s"Step cost ${Derived.stepCost(effective)}"
-    case StatKind.Focus     => s"Clean hits ${signed(Derived.cleanHitBonus(effective))}%"
-    case StatKind.Endurance => s"Health ${Derived.maxHealth(effective)}"
+  /** What the attribute does at its current value. Modifiers of zero are left out to keep the line short. */
+  private def statEffect(kind: StatKind, effective: Stats): String =
+    def mod(label: String, value: Int): Option[String] = Option.when(value != 0)(s"$label ${signed(value)}")
+    val parts = kind match
+      case StatKind.Strength =>
+        List(mod("Strike cost", Derived.strikeCostModifier(effective)), mod("Leverage", Derived.weightBonus(effective))).flatten
+      case StatKind.Agility => List(s"Step cost ${Derived.stepCost(effective)}")
+      case StatKind.Focus =>
+        List(
+          mod("Guard cost", Derived.guardCostModifier(effective)),
+          Some(s"Clean hits ${signed(Derived.cleanHitBonus(effective))}%")
+        ).flatten
+      case StatKind.Endurance => List(s"Health ${Derived.maxHealth(effective)}")
+    if parts.isEmpty then "No effect at this value" else parts.mkString(" · ")
 
   private def statRow(loadout: Loadout, kind: StatKind): Html[Msg] =
     val base      = loadout.stats.of(kind)

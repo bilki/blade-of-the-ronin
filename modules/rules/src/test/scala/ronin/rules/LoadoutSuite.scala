@@ -118,7 +118,13 @@ class StatsSuite extends munit.FunSuite:
   }
 
   test("focus sets the clean hit bonus") {
-    assertEquals(Seq(1, 3, 5).map(f => Derived.cleanHitBonus(Stats(3, 3, f, 3))), Seq(-10, 0, 10))
+    assertEquals(Seq(1, 3, 5).map(f => Derived.cleanHitBonus(Stats(3, 3, f, 3))), Seq(-30, 0, 30))
+  }
+
+  test("strength sets strike speed, focus sets guard speed and parry stagger") {
+    assertEquals(Seq(1, 2, 3, 4, 5).map(v => Derived.strikeCostModifier(Stats(v, 3, 3, 3))), Seq(1, 0, 0, 0, -1))
+    assertEquals(Seq(1, 2, 3, 4, 5).map(v => Derived.guardCostModifier(Stats(3, 3, v, 3))), Seq(1, 0, 0, 0, -1))
+    assertEquals(Seq(1, 2, 3, 4, 5).map(v => Derived.parryStaggerModifier(Stats(3, 3, v, 3))), Seq(-1, 0, 0, 0, 1))
   }
 
   test("strength sets leverage") {
@@ -265,6 +271,28 @@ class StatsInDuelSuite extends munit.FunSuite:
       }
     assert(cleanCount(5) > cleanCount(3))
     assert(cleanCount(3) > cleanCount(1))
+  }
+
+  test("strength changes the cost of strikes, focus the cost of guards, and no action costs less than 1") {
+    def fighter(stats: Stats, weapon: Weapon = Weapons.Katana) = Fighter.from(withStats(stats, weapon = weapon), 4, Mid)
+    assertEquals(Balance.cost(fighter(Stats(5, 3, 3, 1)), Strike), Weapons.Katana.strikeCost - 1)
+    assertEquals(Balance.cost(fighter(Stats(1, 3, 3, 5)), Strike), Weapons.Katana.strikeCost + 1)
+    assertEquals(Balance.cost(fighter(Stats(3, 3, 5, 1)), Guard), 1)
+    assertEquals(Balance.cost(fighter(Stats(3, 3, 1, 5)), Guard), 3)
+    // A tanto (cost 2) in strong hands costs 1, and nothing goes below 1.
+    assertEquals(Balance.cost(fighter(Stats(5, 3, 3, 1), Weapons.Tanto), Strike), 1)
+    for stats <- List(Stats(5, 5, 1, 1), Stats(1, 1, 5, 5), Stats(5, 1, 5, 1)); action <- List(Strike, Guard, StepIn, StepOut, Wait, SetStance(High)) do
+      assert(Balance.cost(fighter(stats, Weapons.Tanto), action) >= 1, s"$stats $action")
+  }
+
+  test("a focused defender's parry staggers the attacker more") {
+    def staggerAgainst(defenderFocus: Int): Int =
+      val d       = fight(Loadout.Default, opponent = withStats(Stats(3, 3, defenderFocus, 6 - defenderFocus).copy(endurance = 3).copy(strength = 3)))
+      val guarded = d.copy(opponent = d.opponent.copy(guarding = true))
+      act(guarded, Strike)._1.player.nextActAt - Weapons.Katana.strikeCost
+    assertEquals(staggerAgainst(3), Balance.ParryStagger)
+    assertEquals(staggerAgainst(5), Balance.ParryStagger + 1)
+    assertEquals(staggerAgainst(1), Balance.ParryStagger - 1)
   }
 
   test("strength lends leverage that breaks a guard") {

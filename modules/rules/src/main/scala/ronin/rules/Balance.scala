@@ -14,7 +14,7 @@ object Balance:
   val CleanHitChanceDisadvantage: Int = 10
 
   /** Percentage points each point of armour protection takes off the chance that a hit against the wearer is clean. */
-  val ProtectionCleanReduction: Int = 10
+  val ProtectionCleanReduction: Int = 20
 
   /** Initiative a riposte parry gives back to the defender. */
   val RiposteBonus: Int = 2
@@ -41,17 +41,20 @@ object Balance:
   val PlayerStart: Int   = 1
   val OpponentStart: Int = 8
 
-  /** Initiative cost of an action for a given fighter, with weapon, stats, technique and wound adjustments. */
-  def cost(fighter: Fighter, action: Action): Int = action match
-    case Action.StepIn | Action.StepOut => Derived.stepCost(fighter.stats) + fighter.wounds.legs
-    case Action.Strike                  => fighter.weapon.strikeCost + fighter.wounds.arms
-    case Action.Guard                   => 2 + fighter.wounds.torso
-    case Action.Wait                    => 2
-    case Action.SetStance(_)            => 1
-    case Action.UseTechnique(id) =>
-      val modifier = fighter.techniques.find(_.id == id).map(_.costModifier).getOrElse(0)
-      if Techniques.isStrike(id) then fighter.weapon.strikeCost + fighter.wounds.arms + modifier
-      else 2 + fighter.wounds.torso + modifier
+  /** Initiative cost of an action for a given fighter, with weapon, attribute, technique and wound adjustments. Never below 1. */
+  def cost(fighter: Fighter, action: Action): Int =
+    val strike = fighter.weapon.strikeCost + Derived.strikeCostModifier(fighter.stats) + fighter.wounds.arms
+    val guard  = 2 + Derived.guardCostModifier(fighter.stats) + fighter.wounds.torso
+    val raw = action match
+      case Action.StepIn | Action.StepOut => Derived.stepCost(fighter.stats) + fighter.wounds.legs
+      case Action.Strike                  => strike
+      case Action.Guard                   => guard
+      case Action.Wait                    => 2
+      case Action.SetStance(_)            => 1
+      case Action.UseTechnique(id) =>
+        val modifier = fighter.techniques.find(_.id == id).map(_.costModifier).getOrElse(0)
+        if Techniques.isStrike(id) then strike + modifier else guard + modifier
+    math.max(1, raw)
 
   def cleanHitChance(attacker: Stance, defender: Stance): Int =
     if attacker.beats(defender) then CleanHitChanceAdvantage
