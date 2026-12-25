@@ -5,6 +5,7 @@ import ronin.game.DuelGame
 import ronin.game.GameMsg
 import ronin.game.Model as GameModel
 import ronin.rules.Action
+import ronin.rules.Archetypes
 import ronin.rules.Catalog
 import ronin.rules.Duel
 import ronin.rules.FighterId
@@ -25,12 +26,10 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
   private val GameContainerId = "game-container"
 
-  /** The non-stance actions offered on screen, in order. Stances and techniques have their own buttons. */
+  /** The actions offered as labelled buttons, in order. Stances and techniques have their own buttons, and steps are the arrows at the corners. */
   private val controls: List[(Action, String)] = List(
-    Action.StepIn  -> "Step in",
-    Action.StepOut -> "Step out",
-    Action.Guard   -> "Guard",
-    Action.Strike  -> "Strike"
+    Action.Guard  -> "Guard",
+    Action.Strike -> "Strike"
   )
 
   private val bridge: TyrianIndigoBridge[IO, GameMsg, GameModel] =
@@ -41,6 +40,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
   def router: Location => Msg = _ => Msg.NoOp
 
   def init(flags: Map[String, String]): (Model, Cmd[IO, Msg]) =
+    val features = Features.fromLocation
     // The container div must be in the DOM before Indigo starts, so launch after the first render.
     (
       Model(
@@ -51,10 +51,12 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         busy = true,
         message = "Loading game...",
         pending = "",
-        loadout = Loadout.Default,
+        loadout = LoadoutEditing.withPerks(Loadout.Default, Progression.perks(features, Mastery.Empty)),
         rules = Ruleset.Default,
         mastery = Mastery.Empty,
-        selectedSkill = None
+        selectedSkill = None,
+        features = features,
+        opponent = Archetypes.default
       ),
       Cmd.Run(IO.sleep(50.millis))(_ => Msg.LaunchGame)
     )
@@ -92,8 +94,11 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     case Msg.ToggleLethal =>
       (model.copy(rules = Ruleset(lethalVitalHits = !model.rules.lethalVitalHits)), Cmd.None)
 
-    case Msg.BeginDuel =>
-      if model.gameReady && model.loadout.isValid then (model.copy(screen = Screen.Duel), Cmd.Emit(Msg.NewDuel))
+    case Msg.OpenOpponents =>
+      if model.loadout.isValid then (model.copy(screen = Screen.Opponents), Cmd.None) else (model, Cmd.None)
+
+    case Msg.PickOpponent(archetype) =>
+      if model.gameReady && model.loadout.isValid then (model.copy(screen = Screen.Duel, opponent = archetype), Cmd.Emit(Msg.NewDuel))
       else (model, Cmd.None)
 
     case Msg.OpenLoadout =>
@@ -111,7 +116,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       (model, Cmd.Run(IO(scala.util.Random.nextLong()))(Msg.DuelSeeded(_)))
 
     case Msg.DuelSeeded(seed) =>
-      val duel = Duel.initial(seed, model.rules, model.loadout)
+      val duel = Duel.initial(seed, model.rules, Progression.forDuel(model.features, model.loadout), Progression.foe(model.features, model.opponent))
       (
         model.copy(duel = Some(duel), busy = false, message = Narration.standoffPrompt(duel), pending = ""),
         bridge.publish(GameMsg.Show(duel, Nil))
@@ -158,14 +163,14 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     */
   private def recordProgress(model: Model, frames: List[Frame]): (Model, String) =
     val gains = Mastery.gainsFrom(frames)
-    if gains.isEmpty then (model, "")
+    if !model.features.skillWeb || gains.isEmpty then (model, "")
     else
       val catalog = Catalog.default
       val before  = Skills.unlockedIds(catalog, model.mastery)
       val mastery = model.mastery + gains
       val after   = Skills.unlockedIds(catalog, mastery)
       val learned = catalog.skills.filter(n => after.contains(n.id) && !before.contains(n.id))
-      val loadout = LoadoutEditing.withPerks(model.loadout, Skills.perks(catalog, mastery))
+      val loadout = LoadoutEditing.withPerks(model.loadout, Progression.perks(model.features, mastery))
       val note =
         if learned.isEmpty then ""
         else s" Learned: ${learned.map(_.name).mkString(", ")}. It takes effect in your next duel."
@@ -184,6 +189,13 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       button(`class` := "stance active", onClick(Msg.NoOp))(label)
     else
       button(`class` := "stance", onClick(Msg.PlayerChose(Action.SetStance(stance))), disabled(model.busy || duel.isOver))(label)
+
+  /** A pixel-art arrow at the far left (step back, away from the opponent) or far right (step forward, toward them). Hidden during the standoff. */
+  private def stepArrow(model: Model, action: Action, side: String, label: String): List[Html[Msg]] =
+    if model.duel.forall(_.standoff) then Nil
+    else
+      val legal = model.duel.exists(_.legalActions(FighterId.Player).contains(action))
+      List(button(`class` := s"arrow $side", title := label, attribute("aria-label", label), onClick(Msg.PlayerChose(action)), disabled(model.busy || !legal))())
 
   /** One button per technique in the loadout. Disabled when the stance or situation does not allow it right now. */
   private def techniqueButtons(model: Model, duel: Duel): List[Html[Msg]] =
@@ -211,7 +223,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     val actions =
       if standoff then Nil
       else controls.map((a, label) => actionButton(model, a, label, if a == Action.Strike then "primary" else ""))
-    val techniques = if standoff then Nil else duel.toList.flatMap(techniqueButtons(model, _))
+    val techniques = if standoff || !model.features.techniques then Nil else duel.toList.flatMap(techniqueButtons(model, _))
     List(
       div(`class` := "overlay overlay-top")(
         List(
@@ -224,11 +236,18 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         )
       ),
       div(`class` := (if standoff then "overlay overlay-bottom standoff" else "overlay overlay-bottom"))(
-        div(`class` := "cluster")(stances),
-        div(`class` := "cluster-column")(
-          div(`class` := "cluster")(techniques),
-          div(`class` := "cluster")(actions)
-        )
+        List[Html[Msg]]() ++ stepArrow(model, Action.StepOut, "left", "Step out") ++
+          List(div(`class` := "cluster")(stances)) ++
+          (if standoff then Nil
+           else
+             List(
+               div(`class` := "spacer")(),
+               div(`class` := "cluster-column")(
+                 div(`class` := "cluster")(techniques),
+                 div(`class` := "cluster")(actions)
+               )
+             )
+          ) ++ stepArrow(model, Action.StepIn, "right", "Step in")
       )
     )
 
@@ -249,10 +268,11 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
   def view(model: Model): Html[Msg] =
     div(`class` := (model.screen match
-      case Screen.Loadout => "shell on-loadout"
-      case Screen.Duel    => "shell on-duel"
-      case Screen.Skills  => "shell on-skills"
-    ))(
+      case Screen.Loadout   => "shell on-loadout"
+      case Screen.Opponents => "shell on-opponents"
+      case Screen.Duel      => "shell on-duel"
+      case Screen.Skills    => "shell on-skills"
+    ))(List[Html[Msg]](
       // Portrait landing: shown by CSS only in portrait. The game is not playable there.
       div(`class` := "landing")(
         h1(`class` := "title")(GameInfo.title),
@@ -260,11 +280,11 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         p("Rotate your device, or press the button to go fullscreen in landscape."),
         button(onClick(Msg.StartClicked))("Start")
       ),
-      // The duel view stays mounted while the loadout screen is shown so the game does not restart.
+      // The duel view stays mounted while other screens are shown so the game does not restart.
       duelView(model),
       LoadoutView.view(model),
-      SkillsView.view(model)
-    )
+      OpponentsView.view(model)
+    ) ++ (if model.features.skillWeb then List(SkillsView.view(model)) else Nil))
 
   def subscriptions(model: Model): Sub[IO, Msg] =
     Sub.Batch(

@@ -2,6 +2,7 @@ package ronin.app
 
 import ronin.game.GameMsg
 import ronin.rules.Action
+import ronin.rules.Archetype
 import ronin.rules.Armour
 import ronin.rules.Duel
 import ronin.rules.Loadout
@@ -13,7 +14,7 @@ import ronin.rules.TechniqueDef
 import ronin.rules.Weapon
 
 enum Screen derives CanEqual:
-  case Loadout, Duel, Skills
+  case Loadout, Opponents, Duel, Skills
 
 enum Msg:
   case LaunchGame
@@ -26,7 +27,8 @@ enum Msg:
   case SelectArmour(armour: Armour)
   case ToggleTechnique(technique: TechniqueDef)
   case ToggleLethal
-  case BeginDuel
+  case OpenOpponents
+  case PickOpponent(archetype: Archetype)
   case OpenLoadout
   case OpenSkills
   case SelectSkill(id: String)
@@ -54,6 +56,10 @@ enum Msg:
   *   What the player has practised so far. Not saved between sessions yet.
   * @param selectedSkill
   *   The skill node shown in the detail bar of the skill web.
+  * @param features
+  *   Which hidden features are switched on.
+  * @param opponent
+  *   Who the player is facing, or last faced.
   */
 final case class Model(
     gameReady: Boolean,
@@ -66,5 +72,7 @@ final case class Model(
     loadout: Loadout,
     rules: Ruleset,
     mastery: Mastery,
-    selectedSkill: Option[String]
+    selectedSkill: Option[String],
+    features: Features,
+    opponent: Archetype
 )

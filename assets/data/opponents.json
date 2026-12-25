@@ -1,0 +1,149 @@
+[
+  {
+    "id": "kenji",
+    "name": "Kenji the Patient",
+    "title": "Counter-fighter",
+    "difficulty": 1,
+    "color": "a4161a",
+    "description": "A wandering swordsman in a leather cuirass who lets you come to him. He guards often and answers a failed attack at once.",
+    "tips": "He guards a lot and strikes right after a guard. Wait for his guard to drop, or break it with a stronger stance. Careful: a riposte turns a parry into initiative for him.",
+    "stats": {
+      "strength": 3,
+      "agility": 3,
+      "focus": 3,
+      "endurance": 3
+    },
+    "weapon": "katana",
+    "armour": "leather",
+    "techniques": [
+      "riposte"
+    ],
+    "openingStances": [
+      "Mid",
+      "Low"
+    ],
+    "style": "counter",
+    "preferredRange": 1,
+    "behaviour": {
+      "closing": {
+        "wait": 60,
+        "stepIn": 40
+      },
+      "inReach": {
+        "strike": 30,
+        "guard": 40,
+        "stance": 15,
+        "wait": 5,
+        "technique": 10
+      },
+      "afterGuard": {
+        "strike": 75,
+        "wait": 10,
+        "stance": 15
+      },
+      "afterStrike": {
+        "guard": 60,
+        "wait": 25,
+        "stepOut": 15
+      }
+    }
+  },
+  {
+    "id": "hanzo",
+    "name": "Hanzo of the Long Reach",
+    "title": "Spear master",
+    "difficulty": 2,
+    "color": "2f6f8f",
+    "description": "A naginata master who fights at the very edge of his reach. His heavy blade outranges you and breaks the guard of light weapons.",
+    "tips": "He backs away when you close in, then strikes from three cells. His strikes are slow to recover from, so punish a miss or a parry, and get inside his reach. Do not guard against him with a tanto.",
+    "stats": {
+      "strength": 4,
+      "agility": 3,
+      "focus": 3,
+      "endurance": 2
+    },
+    "weapon": "naginata",
+    "armour": "none",
+    "techniques": [
+      "power-strike"
+    ],
+    "openingStances": [
+      "High",
+      "Mid"
+    ],
+    "style": "random",
+    "preferredRange": 3,
+    "behaviour": {
+      "closing": {
+        "stepIn": 70,
+        "wait": 30
+      },
+      "crowded": {
+        "stepOut": 55,
+        "strike": 25,
+        "guard": 15,
+        "technique": 5
+      },
+      "inReach": {
+        "strike": 50,
+        "guard": 15,
+        "stance": 10,
+        "wait": 10,
+        "technique": 15
+      },
+      "afterStrike": {
+        "stepOut": 50,
+        "wait": 30,
+        "guard": 20
+      }
+    }
+  },
+  {
+    "id": "akane",
+    "name": "Akane the Gale",
+    "title": "Skirmisher",
+    "difficulty": 3,
+    "color": "5a3e8a",
+    "description": "A fast tanto fighter who closes at once and keeps cutting. She is fragile, and every cut is quick.",
+    "tips": "She chains strikes, so a guard in the right stance on her first cut can stop the combo. She lunges from two cells away. Hit her once cleanly and she will not last long.",
+    "stats": {
+      "strength": 2,
+      "agility": 5,
+      "focus": 3,
+      "endurance": 2
+    },
+    "weapon": "tanto",
+    "armour": "none",
+    "techniques": [
+      "lunge",
+      "riposte"
+    ],
+    "openingStances": [
+      "High",
+      "Mid",
+      "Low"
+    ],
+    "style": "random",
+    "preferredRange": 1,
+    "behaviour": {
+      "closing": {
+        "stepIn": 70,
+        "technique": 25,
+        "wait": 5
+      },
+      "inReach": {
+        "strike": 60,
+        "guard": 10,
+        "stance": 15,
+        "wait": 5,
+        "technique": 10
+      },
+      "afterStrike": {
+        "strike": 65,
+        "guard": 10,
+        "stance": 15,
+        "stepOut": 10
+      }
+    }
+  }
+]

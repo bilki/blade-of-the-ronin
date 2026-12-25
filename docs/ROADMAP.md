@@ -44,7 +44,7 @@ Testing: the rules engine gets unit tests from slice 1, because the rules are pu
 - **Done when:** changing equipment or stats visibly changes the available actions and duel results.
 
 ## Slice 5: Use-based mastery and skill web
-**Goal:** progression through play. Status: done. Two new techniques (Sweep, Iron guard) come from the web. Tell reading is now limited to strikes until the reading nodes are learned.
+**Goal:** progression through play. Status: built and tested, switched off behind a feature flag (`?features=skills,techniques`) while the backend question for player against player is open. Two new techniques (Sweep, Iron guard) come from the web. Tell reading is now limited to strikes until the reading nodes are learned.
 - Mastery counters for techniques, stances and weapons, raised by use.
 - Single skill web UI in Tyrian. Nodes unlock techniques and tell-reading ability.
 - Progress lasts for the browser session only (no saves in the alpha).
@@ -52,9 +52,10 @@ Testing: the rules engine gets unit tests from slice 1, because the rules are pu
 
 ## Slice 6: Opponents
 **Goal:** variety.
-- Up to three enemy archetypes with distinct stats, equipment, techniques and tell patterns, defined in data files.
-- Opponent selection screen.
-- **Done when:** the three opponents play clearly differently.
+- Three opponent archetypes with distinct stats, equipment, techniques and tell patterns, defined in `assets/data/opponents.json`.
+- Opponent selection screen with what to expect from each.
+- Also in this slice, by request: the skill web and techniques are hidden behind a feature flag, and Step in and Step out became pixel-art arrows at the two bottom corners of the duel screen.
+- **Done when:** the three opponents play clearly differently. Status: done.
 
 ## Slice 7: Alpha polish
 **Goal:** releasable alpha.

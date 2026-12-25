@@ -337,15 +337,22 @@ class DuelSuite extends munit.FunSuite:
     assertEquals(d.actor, None)
     assertEquals(d.legalActions(Player), Nil)
     assert(Stance.values.contains(d.opponent.stance))
-    assert(Weapons.all.contains(d.opponent.weapon))
-    assert(Armours.all.contains(d.opponent.armour))
+    assertEquals(d.opponent.weapon, Archetypes.default.loadout.weapon)
     assert(d.act(Strike).isLeft)
   }
 
-  test("seeds vary the opponent's stance, weapon and armour") {
-    assertEquals((1L to 60L).map(Duel.initial(_).opponent.armour).toSet, Armours.all.toSet)
-    assertEquals((1L to 60L).map(Duel.initial(_).opponent.stance).toSet, Stance.values.toSet)
-    assertEquals((1L to 60L).map(Duel.initial(_).opponent.weapon).toSet, Weapons.all.toSet)
+  test("the opponent comes from the archetype, and seeds vary only its opening stance") {
+    Archetypes.all.foreach { a =>
+      val duels = (1L to 60L).map(Duel.initial(_, archetype = a))
+      duels.foreach { d =>
+        assertEquals(d.opponent.weapon, a.loadout.weapon, a.id)
+        assertEquals(d.opponent.armour, a.loadout.armour, a.id)
+        assertEquals(d.opponent.techniques, a.loadout.techniques, a.id)
+        assertEquals(d.opponent.stats, a.loadout.effectiveStats, a.id)
+        assertEquals(d.archetype, a)
+      }
+      assertEquals(duels.map(_.opponent.stance).toSet, a.openingStances.toSet, a.id)
+    }
   }
 
   test("the winning standoff stance starts ahead in initiative") {

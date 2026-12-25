@@ -9,12 +9,13 @@ class SkillDataSuite extends munit.FunSuite:
 
   private val weapons    = """[{"id":"w","name":"W","description":"d","reach":1,"strikeCost":2,"damage":1,"weight":1}]"""
   private val armour     = """[{"id":"a","name":"A","description":"d","protection":0,"mods":{}}]"""
+  private val opponents  = """[{"id":"o","name":"O","title":"T","difficulty":1,"color":"ffffff","description":"d","tips":"t","stats":{"strength":3,"agility":3,"focus":3,"endurance":3},"weapon":"w","armour":"a","techniques":[],"openingStances":["Mid"],"style":"random","preferredRange":1,"behaviour":{"closing":{"stepIn":1},"inReach":{"strike":1}}}]"""
   private val techniques = """[{"id":"riposte","name":"R","description":"d","costModifier":0,"startsUnlocked":false,"requirements":[]}]"""
 
   private def node(id: String, parents: String = "[]", trigger: String = """,\"trigger\":{\"track\":\"tells\",\"uses\":1}""", col: Int = 0, effect: String = """{"type":"bonusPoints","value":1}""") =
     s"""{"id":"$id","name":"N","description":"d","col":$col,"row":0,"parents":$parents${trigger.replace("\\\"", "\"")},"effect":$effect}"""
 
-  private def parse(skills: String): Catalog = Catalog.parse(weapons, armour, techniques, s"[$skills]")
+  private def parse(skills: String): Catalog = Catalog.parse(weapons, armour, techniques, s"[$skills]", opponents)
 
   private def failure(skills: String): String =
     intercept[IllegalArgumentException](parse(skills)).getMessage

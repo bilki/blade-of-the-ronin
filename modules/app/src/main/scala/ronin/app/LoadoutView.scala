@@ -106,14 +106,18 @@ object LoadoutView:
 
   def view(model: Model): Html[Msg] =
     div(`class` := "loadout")(
-      div(`class` := "panels")(statsPanel(model), equipmentPanel(model), techniquesPanel(model)),
+      div(`class` := (if model.features.techniques then "panels" else "panels two"))(
+        List(statsPanel(model), equipmentPanel(model)) ++ (if model.features.techniques then List(techniquesPanel(model)) else Nil)
+      ),
       div(`class` := "footer")(
-        button(`class` := "secondary", title := "What you have learned and what is still to learn", onClick(Msg.OpenSkills))("Skill web"),
+        (if model.features.skillWeb then
+           List(button(`class` := "secondary", title := "What you have learned and what is still to learn", onClick(Msg.OpenSkills))("Skill web"))
+         else Nil) ++ List(
         button(`class` := "secondary", title := "A clean hit to the head or torso ends the duel at once.", onClick(Msg.ToggleLethal))(
           if model.rules.lethalVitalHits then "Lethal: on" else "Lethal: off"
         ),
-        button(`class` := "begin", onClick(Msg.BeginDuel), disabled(!model.gameReady || !model.loadout.isValid))(
-          if model.gameReady then "Begin duel" else "Loading..."
+        button(`class` := "begin", onClick(Msg.OpenOpponents), disabled(!model.gameReady || !model.loadout.isValid))(
+          if model.gameReady then "Choose opponent" else "Loading..."
         )
-      )
+      ))
     )

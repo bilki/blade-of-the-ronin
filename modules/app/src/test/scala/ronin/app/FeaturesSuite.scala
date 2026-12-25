@@ -1,0 +1,155 @@
+package ronin.app
+
+import ronin.rules.*
+
+class FeaturesSuite extends munit.FunSuite:
+
+  private val catalog = Catalog.default
+
+  test("everything hidden is off unless asked for") {
+    assertEquals(Features.parse(""), Features.Off)
+    assertEquals(Features.parse("?"), Features.Off)
+    assertEquals(Features.parse("?foo=bar"), Features.Off)
+    assertEquals(Features.Off, Features(skillWeb = false, techniques = false))
+  }
+
+  test("features are read from the query string") {
+    assertEquals(Features.parse("?features=skills"), Features(skillWeb = true, techniques = false))
+    assertEquals(Features.parse("?features=techniques"), Features(skillWeb = false, techniques = true))
+    assertEquals(Features.parse("?features=skills,techniques"), Features(true, true))
+    assertEquals(Features.parse("?x=1&features=techniques,skills&y=2"), Features(true, true))
+    assertEquals(Features.parse("?features=Skills, TECHNIQUES"), Features(true, true))
+  }
+
+  test("unknown feature names are ignored") {
+    assertEquals(Features.parse("?features=skills,teleport"), Features(skillWeb = true, techniques = false))
+    assertEquals(Features.parse("?features="), Features.Off)
+  }
+
+  test("with the skill web off everything is open from the start, whatever the mastery") {
+    val practised = Mastery(Map("tells" -> 50))
+    assertEquals(Progression.perks(Features.Off, Mastery.Empty), Perks.Open)
+    assertEquals(Progression.perks(Features.Off, practised), Perks.Open)
+    assertEquals(Perks.Open.tells, TellKind.values.toSet)
+    assertEquals(Perks.Open.techniques, catalog.techniques.map(_.id).toSet)
+    assertEquals((Perks.Open.bonusPoints, Perks.Open.bonusSlots), (0, 0))
+  }
+
+  test("with the skill web on perks are earned") {
+    val on = Features(skillWeb = true, techniques = true)
+    assertEquals(Progression.perks(on, Mastery.Empty), Perks.Start)
+    assert(Progression.perks(on, Mastery(Map("tells" -> 3))).tells.contains(TellKind.Guard))
+  }
+
+  test("with techniques off nobody takes any into a duel") {
+    val loadout = Loadout.Default.copy(techniques = List(catalog.technique(Techniques.Riposte)))
+    assertEquals(Progression.forDuel(Features.Off, loadout).techniques, Nil)
+    assertEquals(Progression.forDuel(Features(false, true), loadout).techniques, loadout.techniques)
+    val foes = Archetypes.all.map(a => Progression.foe(Features.Off, a))
+    foes.foreach(a => assertEquals(a.loadout.techniques, Nil, a.id))
+    assertEquals(Progression.foe(Features(false, true), Archetypes.default), Archetypes.default)
+  }
+
+  test("a duel with the flags off has no techniques anywhere and the full set of tells") {
+    val duel = Duel.initial(
+      3L,
+      loadout = LoadoutEditing.withPerks(Progression.forDuel(Features.Off, Loadout.Default), Progression.perks(Features.Off, Mastery.Empty)),
+      archetype = Progression.foe(Features.Off, Catalog.default.archetype("akane"))
+    )
+    assertEquals(duel.player.readableTells, TellKind.values.toSet)
+    assertEquals(duel.player.techniques, Nil)
+    assertEquals(duel.opponent.techniques, Nil)
+    assert(!duel.planHidden)
+  }
+
+class LoadoutEditingSuite extends munit.FunSuite:
+
+  private val catalog = Catalog.default
+  private def tech(id: String) = catalog.technique(id)
+  private val open = Perks.Open
+
+  private def loadout(
+      stats: Stats = Stats.Default,
+      weapon: Weapon = Weapons.Katana,
+      techniques: List[TechniqueDef] = Nil,
+      perks: Perks = Perks.Start
+  ) = Loadout(stats, weapon, Armours.None, techniques, perks)
+
+  test("points left follow the pool, including bonus points") {
+    assertEquals(LoadoutEditing.pointsLeft(loadout()), 0)
+    assertEquals(LoadoutEditing.pointsLeft(loadout(perks = Perks.Start.copy(bonusPoints = 2))), 2)
+    assertEquals(LoadoutEditing.pointsLeft(loadout(stats = Stats(3, 3, 3, 1))), 2)
+  }
+
+  test("a stat can only go up when points are left, and stays within range") {
+    val full = loadout()
+    assertEquals(LoadoutEditing.adjustStat(full, StatKind.Agility, 1), full)
+    val spent = LoadoutEditing.adjustStat(full, StatKind.Endurance, -1)
+    assertEquals(spent.stats.endurance, 2)
+    assertEquals(LoadoutEditing.adjustStat(spent, StatKind.Agility, 1).stats.agility, 4)
+    assertEquals(LoadoutEditing.adjustStat(loadout(stats = Stats(1, 1, 1, 1)), StatKind.Strength, -1).stats.strength, 1)
+    assertEquals(LoadoutEditing.adjustStat(loadout(stats = Stats(5, 1, 1, 1)), StatKind.Strength, 1).stats.strength, 5)
+    val bonus = loadout(perks = Perks.Start.copy(bonusPoints = 1))
+    assertEquals(LoadoutEditing.adjustStat(bonus, StatKind.Agility, 1).stats.agility, 4)
+  }
+
+  test("lowering agility drops a technique that needs it") {
+    val agile = loadout(stats = Stats(3, 4, 3, 2), techniques = List(tech(Techniques.Lunge)))
+    assertEquals(LoadoutEditing.adjustStat(agile, StatKind.Agility, -1).techniques, Nil)
+  }
+
+  test("changing weapon drops techniques it does not allow") {
+    val l = loadout(techniques = List(tech(Techniques.PowerStrike), tech(Techniques.Riposte)))
+    assertEquals(LoadoutEditing.selectWeapon(l, Weapons.Tanto).techniques.map(_.id), List(Techniques.Riposte))
+  }
+
+  test("armour that removes agility drops a technique that needs it") {
+    val l = loadout(stats = Stats(3, 4, 3, 2), techniques = List(tech(Techniques.Lunge)))
+    assertEquals(LoadoutEditing.selectArmour(l, Armours.Lamellar).techniques, Nil)
+    assertEquals(LoadoutEditing.selectArmour(l, Armours.None).techniques.map(_.id), List(Techniques.Lunge))
+  }
+
+  test("techniques toggle on and off, up to the slot limit") {
+    val one = LoadoutEditing.toggleTechnique(loadout(), tech(Techniques.PowerStrike))
+    val two = LoadoutEditing.toggleTechnique(one, tech(Techniques.Riposte))
+    assertEquals(two.techniques.map(_.id), List(Techniques.PowerStrike, Techniques.Riposte))
+    assertEquals(LoadoutEditing.toggleTechnique(two, tech(Techniques.Lunge)), two) // full, and agility too low anyway
+    assertEquals(LoadoutEditing.toggleTechnique(two, tech(Techniques.Riposte)).techniques.map(_.id), List(Techniques.PowerStrike))
+  }
+
+  test("extra slots can be used") {
+    val perks = open.copy(bonusSlots = 1)
+    val l     = loadout(stats = Stats(3, 4, 3, 2), perks = perks)
+    val three = List(Techniques.PowerStrike, Techniques.Lunge, Techniques.Riposte).foldLeft(l)((acc, id) => LoadoutEditing.toggleTechnique(acc, tech(id)))
+    assertEquals(three.techniques.size, 3)
+    assertEquals(three.problems, Nil)
+  }
+
+  test("a technique that is not unlocked cannot be taken") {
+    assertEquals(LoadoutEditing.toggleTechnique(loadout(), tech(Techniques.Sweep)).techniques, Nil)
+    assertEquals(LoadoutEditing.toggleTechnique(loadout(perks = open), tech(Techniques.Sweep)).techniques.map(_.id), List(Techniques.Sweep))
+  }
+
+  test("losing perks drops what they allowed") {
+    val l = loadout(perks = open, techniques = List(tech(Techniques.Sweep), tech(Techniques.IronGuard)))
+    assertEquals(LoadoutEditing.withPerks(l, Perks.Start).techniques, Nil)
+    assertEquals(LoadoutEditing.withPerks(l, open).techniques.map(_.id), List(Techniques.Sweep, Techniques.IronGuard))
+  }
+
+  test("the loadout stays valid after every edit") {
+    val edits: List[Loadout => Loadout] = List(
+      LoadoutEditing.adjustStat(_, StatKind.Agility, -1),
+      LoadoutEditing.adjustStat(_, StatKind.Endurance, 1),
+      LoadoutEditing.selectWeapon(_, Weapons.Naginata),
+      LoadoutEditing.selectArmour(_, Armours.Lamellar),
+      LoadoutEditing.toggleTechnique(_, tech(Techniques.PowerStrike)),
+      LoadoutEditing.toggleTechnique(_, tech(Techniques.Riposte)),
+      LoadoutEditing.toggleTechnique(_, tech(Techniques.Lunge))
+    )
+    val result = edits.foldLeft(loadout(perks = open)) { (l, edit) =>
+      val next = edit(l)
+      assertEquals(next.problems, Nil)
+      next
+    }
+    assert(result.isValid)
+  }

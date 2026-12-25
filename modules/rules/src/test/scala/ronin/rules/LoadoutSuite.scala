@@ -10,6 +10,7 @@ class CatalogSuite extends munit.FunSuite:
   private val validWeapons    = """[{"id":"w","name":"W","description":"d","reach":1,"strikeCost":2,"damage":1,"weight":1}]"""
   private val validArmour     = """[{"id":"a","name":"A","description":"d","protection":0,"mods":{}}]"""
   private val validTechniques = """[{"id":"riposte","name":"R","description":"d","costModifier":0,"startsUnlocked":true,"requirements":[]}]"""
+  private val validOpponents  = """[{"id":"o","name":"O","title":"T","difficulty":1,"color":"ffffff","description":"d","tips":"t","stats":{"strength":3,"agility":3,"focus":3,"endurance":3},"weapon":"w","armour":"a","techniques":[],"openingStances":["Mid"],"style":"random","preferredRange":1,"behaviour":{"closing":{"stepIn":1},"inReach":{"strike":1}}}]"""
   private val validSkills     = """[{"id":"s","name":"S","description":"d","col":0,"row":0,"parents":[],"trigger":{"track":"tells","uses":1},"effect":{"type":"bonusPoints","value":1}}]"""
 
   test("the shipped data loads and has the expected content") {
@@ -18,6 +19,7 @@ class CatalogSuite extends munit.FunSuite:
     assertEquals(catalog.armours.map(_.id), List("none", "leather", "lamellar"))
     assertEquals(catalog.techniques.map(_.id).toSet, Techniques.known.toSet)
     assertEquals(catalog.skills.size, 10)
+    assertEquals(catalog.archetypes.map(_.id), List("kenji", "hanzo", "akane"))
   }
 
   test("every technique the rules implement is described in the data") {
@@ -48,40 +50,40 @@ class CatalogSuite extends munit.FunSuite:
   }
 
   test("a small valid catalog parses") {
-    val catalog = Catalog.parse(validWeapons, validArmour, validTechniques, validSkills)
+    val catalog = Catalog.parse(validWeapons, validArmour, validTechniques, validSkills, validOpponents)
     assertEquals(catalog.weapon("w").reach, 1)
   }
 
   test("malformed JSON is reported with the file name") {
-    val error = intercept[IllegalArgumentException](Catalog.parse("[{", validArmour, validTechniques, validSkills))
+    val error = intercept[IllegalArgumentException](Catalog.parse("[{", validArmour, validTechniques, validSkills, validOpponents))
     assert(error.getMessage.startsWith("weapons:"), error.getMessage)
   }
 
   test("missing fields are reported") {
-    val error = intercept[IllegalArgumentException](Catalog.parse(validWeapons, """[{"id":"a"}]""", validTechniques, validSkills))
+    val error = intercept[IllegalArgumentException](Catalog.parse(validWeapons, """[{"id":"a"}]""", validTechniques, validSkills, validOpponents))
     assert(error.getMessage.startsWith("armour:"), error.getMessage)
   }
 
   test("duplicate ids are rejected") {
     val twice = validWeapons.dropRight(1) + "," + validWeapons.drop(1)
-    val error = intercept[IllegalArgumentException](Catalog.parse(twice, validArmour, validTechniques, validSkills))
+    val error = intercept[IllegalArgumentException](Catalog.parse(twice, validArmour, validTechniques, validSkills, validOpponents))
     assert(error.getMessage.contains("duplicate id 'w'"), error.getMessage)
   }
 
   test("a technique without an implementation is rejected") {
     val unknown = """[{"id":"made-up","name":"X","description":"d","costModifier":0,"startsUnlocked":true,"requirements":[]}]"""
-    val error   = intercept[IllegalArgumentException](Catalog.parse(validWeapons, validArmour, unknown, validSkills))
+    val error   = intercept[IllegalArgumentException](Catalog.parse(validWeapons, validArmour, unknown, validSkills, validOpponents))
     assert(error.getMessage.contains("no implementation"), error.getMessage)
   }
 
   test("an unknown requirement type is rejected") {
     val bad   = """[{"id":"riposte","name":"X","description":"d","costModifier":0,"startsUnlocked":true,"requirements":[{"type":"moonPhase"}]}]"""
-    val error = intercept[IllegalArgumentException](Catalog.parse(validWeapons, validArmour, bad, validSkills))
+    val error = intercept[IllegalArgumentException](Catalog.parse(validWeapons, validArmour, bad, validSkills, validOpponents))
     assert(error.getMessage.contains("moonPhase"), error.getMessage)
   }
 
   test("an empty list is rejected") {
-    assert(intercept[IllegalArgumentException](Catalog.parse("[]", validArmour, validTechniques, validSkills)).getMessage.contains("no entries"))
+    assert(intercept[IllegalArgumentException](Catalog.parse("[]", validArmour, validTechniques, validSkills, validOpponents)).getMessage.contains("no entries"))
   }
 
   test("unknown ids fail loudly on lookup") {

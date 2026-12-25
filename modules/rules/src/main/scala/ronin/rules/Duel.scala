@@ -18,6 +18,10 @@ import ronin.rules.FighterId.*
   *   True before the fight starts: the opponent's stance is visible and the player picks an opening stance.
   * @param plan
   *   The opponent's next action, visible to the player as a tell.
+  * @param archetype
+  *   Who the player is facing: their kit and how they decide.
+  * @param lastOpponentAction
+  *   What the opponent did last. Some archetypes have habits that follow a strike or a guard.
   */
 final case class Duel(
     player: Fighter,
@@ -27,7 +31,9 @@ final case class Duel(
     winner: Option[FighterId],
     rules: Ruleset,
     standoff: Boolean,
-    plan: Action
+    plan: Action,
+    archetype: Archetype,
+    lastOpponentAction: Action
 ):
 
   def fighter(id: FighterId): Fighter = id match
@@ -82,7 +88,9 @@ final case class Duel(
     actor match
       case None                                           => Left("Nobody can act now")
       case Some(id) if !legalActions(id).contains(action) => Left(s"$action is not legal for $id")
-      case Some(id)                                       => Right(resolve(id, action))
+      case Some(id) =>
+        val (next, events) = resolve(id, action)
+        Right((if id == Opponent then next.copy(lastOpponentAction = action) else next, events))
 
   private def withFighter(id: FighterId, f: Fighter): Duel = id match
     case Player   => copy(player = f)
@@ -220,24 +228,25 @@ private object StrikeOptions:
 
 object Duel:
 
-  /** A fresh duel in the standoff. The opponent's stance, weapon and armour are chosen from the seed and are visible. The
-    * fighter with more agility wins ties, otherwise a coin decides.
+  /** A fresh duel in the standoff against `archetype`. The opponent's opening stance is drawn from its habits and is visible.
+    * The fighter with more agility wins ties, otherwise a coin decides.
     */
-  def initial(seed: Long, rules: Ruleset = Ruleset.Default, loadout: Loadout = Loadout.Default): Duel =
-    val catalog         = Catalog.default
-    val (rng1, coin)    = Rng(seed).nextInt(2)
-    val (rng2, stance)  = rng1.nextInt(Stance.values.length)
-    val (rng3, weapon)  = rng2.nextInt(catalog.weapons.size)
-    val (rng4, armour)  = rng3.nextInt(catalog.armours.size)
-    val opponentLoadout = Loadout(Stats.Default, catalog.weapons(weapon), catalog.armours(armour), Nil)
-    val player          = Fighter.from(loadout, Balance.PlayerStart, Stance.Mid)
-    val opponent        = Fighter.from(opponentLoadout, Balance.OpponentStart, Stance.values(stance))
+  def initial(
+      seed: Long,
+      rules: Ruleset = Ruleset.Default,
+      loadout: Loadout = Loadout.Default,
+      archetype: Archetype = Archetypes.default
+  ): Duel =
+    val (rng1, coin)   = Rng(seed).nextInt(2)
+    val (rng2, stance) = rng1.nextInt(archetype.openingStances.size)
+    val player         = Fighter.from(loadout, Balance.PlayerStart, Stance.Mid)
+    val opponent       = Fighter.from(archetype.loadout, Balance.OpponentStart, archetype.openingStances(stance))
     val tieWinner =
       if player.stats.agility > opponent.stats.agility then Player
       else if player.stats.agility < opponent.stats.agility then Opponent
       else if coin == 0 then Player
       else Opponent
-    Duel(player, opponent, tieWinner, rng4, winner = None, rules = rules, standoff = true, plan = Wait)
+    Duel(player, opponent, tieWinner, rng2, winner = None, rules = rules, standoff = true, plan = Wait, archetype = archetype, lastOpponentAction = Wait)
 
   /** Ends the standoff with the player's opening stance. The stance that beats the other starts ahead in initiative.
     * Then the opponent plays until it is the player's turn.
@@ -262,9 +271,10 @@ object Duel:
       seed: Long,
       openingStance: Stance = Stance.Mid,
       rules: Ruleset = Ruleset.Default,
-      loadout: Loadout = Loadout.Default
+      loadout: Loadout = Loadout.Default,
+      archetype: Archetype = Archetypes.default
   ): (Duel, List[Frame]) =
-    chooseOpeningStance(initial(seed, rules, loadout), openingStance).getOrElse(sys.error("unreachable: a new duel is in standoff"))
+    chooseOpeningStance(initial(seed, rules, loadout, archetype), openingStance).getOrElse(sys.error("unreachable: a new duel is in standoff"))
 
   /** Applies the player's action, then plays the opponent's turns until the player must act again or the duel ends.
     * Returns the new duel and every event on the way, each with the state right after it.

@@ -18,7 +18,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110f; col
 .game-frame { width: 100%; height: 100%; background: #000; }
 .game-frame canvas { width: 100% !important; height: 100% !important; image-rendering: pixelated; display: block; }
 
-.hud { position: absolute; top: 2cqh; left: 0; right: 0; padding: 0 17cqw; pointer-events: none; color: #fff;
+.hud { position: absolute; top: 2cqh; left: 0; right: 0; padding: 0 29cqw 0 5cqw; pointer-events: none; color: #fff;
   font-size: clamp(11px, 2.6cqw, 22px); text-shadow: 0 1px 3px #000, 0 0 6px #000; }
 .hud-initiative { opacity: 0.8; font-size: 0.8em; }
 
@@ -49,13 +49,15 @@ button { font: inherit; padding: 12px 18px; min-height: 44px; background: #a4161
 
 /* Loadout screen */
 .shell { position: relative; }
-.on-duel .loadout, .on-skills .loadout { display: none; }
-.on-loadout .skills, .on-duel .skills { display: none; }
-.on-loadout .play, .on-skills .play { visibility: hidden; }
+.shell:not(.on-loadout) .loadout { display: none; }
+.shell:not(.on-skills) .skills { display: none; }
+.shell:not(.on-opponents) .opponents { display: none; }
+.shell:not(.on-duel) .play { visibility: hidden; }
 .loadout { position: absolute; inset: 0; display: flex; flex-direction: column; background: #14110f; text-align: left;
   padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
   font-size: clamp(11px, 1.7vw, 15px); box-sizing: border-box; }
 .panels { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1.2fr 1.2fr; gap: 8px; }
+.panels.two { grid-template-columns: 1fr 1.4fr; }
 .panel { overflow-y: auto; padding: 0 6px 0 0; scrollbar-width: thin; }
 .panel h2 { margin: 2px 0 4px; font-size: 1.05em; letter-spacing: 0.12em; text-transform: uppercase; color: #f1e6d2; }
 .hint { margin: 0 0 6px; opacity: 0.75; }
@@ -80,6 +82,36 @@ button { font: inherit; padding: 12px 18px; min-height: 44px; background: #a4161
 .footer button.begin { background: #a4161a; padding: 0 28px; font-size: 1.1em; }
 .footer button:disabled { opacity: 0.45; cursor: default; }
 @media (orientation: portrait) { .loadout { display: none; } }
+
+/* Step arrows: pixel art, at the two extreme corners of the duel screen. */
+.overlay .spacer { flex: 1; }
+.overlay button.arrow { position: relative; flex: none; width: clamp(44px, 9cqw, 64px); height: clamp(40px, 9cqw, 56px); padding: 0; min-height: 0;
+  background: rgba(20, 17, 15, 0.72); border: 1px solid rgba(201, 183, 156, 0.4); }
+.overlay button.arrow::before { content: ""; position: absolute; inset: 14%; image-rendering: pixelated; background-repeat: no-repeat; background-position: center; background-size: contain;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cg fill='%23f1e6d2'%3E%3Crect x='1' y='5' width='6' height='2'/%3E%3Crect x='7' y='2' width='1' height='8'/%3E%3Crect x='8' y='3' width='1' height='6'/%3E%3Crect x='9' y='4' width='1' height='4'/%3E%3Crect x='10' y='5' width='1' height='2'/%3E%3C/g%3E%3C/svg%3E"); }
+.overlay button.arrow.left::before { transform: scaleX(-1); }
+.overlay button.arrow:disabled::before { opacity: 0.35; }
+
+/* Opponent selection */
+.opponents { position: absolute; inset: 0; display: flex; flex-direction: column; background: #14110f; text-align: left; box-sizing: border-box;
+  padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  font-size: clamp(11px, 1.6vw, 14px); }
+.opp-cards { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.opponent { display: flex; flex-direction: column; gap: 3px; overflow-y: auto; padding: 6px 8px; background: #221d19; border: 1px solid rgba(201, 183, 156, 0.25); scrollbar-width: thin; }
+.opponent.last { border-color: #f2c14e; }
+.opponent p { margin: 0; opacity: 0.85; }
+.opp-head { display: flex; align-items: center; gap: 6px; }
+.opp-swatch { width: 10px; height: 18px; flex: none; }
+.opp-name { color: #f1e6d2; font-size: 1.1em; flex: 1; }
+.opp-level { color: #f2c14e; letter-spacing: 0.15em; }
+.opp-title { color: #4aa3a2; font-size: 0.9em; }
+.opp-kit { color: #f1e6d2; }
+.opp-stats { font-size: 0.85em; opacity: 0.7; }
+.opp-tech { color: #4aa3a2; }
+.opp-tips { font-size: 0.9em; padding-top: 3px; border-top: 1px solid rgba(201, 183, 156, 0.15); }
+.opponent button.begin { margin-top: auto; align-self: stretch; min-height: 40px; background: #a4161a; position: sticky; bottom: -6px; flex: none; }
+.opponent button:disabled { opacity: 0.45; }
+@media (orientation: portrait) { .opponents { display: none; } }
 
 /* Skill web */
 .skills { position: absolute; inset: 0; display: flex; flex-direction: column; background: #14110f; text-align: left; box-sizing: border-box;

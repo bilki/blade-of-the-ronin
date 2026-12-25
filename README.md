@@ -3,7 +3,7 @@
 A turn-based, 2D pixel-art samurai duel game for the browser, inspired by the duels of *Ghost of Tsushima*.
 Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) and **[Tyrian](https://tyrian.indigoengine.io)** (app shell and UI). Deployed to GitHub Pages from this repository.
 
-> Status: slice 5 (mastery and the skill web). Play it at https://bilki.github.io/blade-of-the-ronin/. See the [roadmap](docs/ROADMAP.md) and the [design decisions](docs/DESIGN.md).
+> Status: slice 6 (opponents). The skill web and techniques are built but switched off for now, see [Hidden features](#hidden-features). Play it at https://bilki.github.io/blade-of-the-ronin/. See the [roadmap](docs/ROADMAP.md) and the [design decisions](docs/DESIGN.md).
 
 ## The game in short
 
@@ -16,9 +16,9 @@ Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) a
 - Progression is use-based: what you practise improves, and unlocks nodes in a single skill web.
 - Alpha scope: single player against AI, one duel at a time, no story, no saves.
 
-## How to play (slice 5)
+## How to play (slice 6)
 
-**Loadout screen.** The game opens on your character. Spend 12 points on four attributes (1 to 5 each), choose a weapon and armour, and take up to 2 techniques. "Begin duel" starts a duel with that build, and "Kit" in the duel returns to the loadout screen. Techniques that your weapon or stats do not allow are greyed out with the reason. The "Lethal" switch is explained below.
+**Loadout screen.** The game opens on your character. Spend 12 points on four attributes (1 to 5 each), and choose a weapon and armour. "Choose opponent" opens the opponent screen, and "Kit" in the duel returns to the loadout screen. The "Lethal" switch is explained below.
 
 | Attribute | Effect (after armour modifiers) |
 | --- | --- |
@@ -35,11 +35,15 @@ Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) a
 
 Each point of protection makes hits against you 10% less likely to be clean. It does not help when you are off balance.
 
-| Technique | Needs | Effect |
-| --- | --- | --- |
-| Power strike | weapon weight 2 or more | A strike for +1 damage that counts as one weight class heavier against guards. Costs 2 more initiative. |
-| Lunge | Agility 4 or more | Step in one cell and strike in one motion. Costs 1 more initiative than a strike. |
-| Riposte | Mid or Low stance | A guard. If it parries, you act 2 initiative sooner. |
+**Opponents.** Pick who to face. Each has its own stats, weapon, armour and habits, and the cards say what to expect.
+
+| Opponent | Difficulty | Kit | Style |
+| --- | --- | --- | --- |
+| Kenji the Patient | 1 | Katana, leather cuirass | Counter-fighter. Waits for you, guards a lot, and strikes right after a guard. Counters your stance. |
+| Hanzo of the Long Reach | 2 | Naginata | Fights at the edge of his reach (3 cells) and backs away when you close in. His strikes are slow to recover from. |
+| Akane the Gale | 3 | Tanto, very agile | Closes at once and chains strikes. Fragile. |
+
+**Controls.** The pixel-art arrows at the bottom corners step you back (left) and forward (right). The three stance buttons are at the bottom left and Guard and Strike at the bottom right. "New" starts another duel against the same opponent, "Kit" returns to your loadout, and "Full" toggles fullscreen.
 
 **Standoff.** The opponent's stance is visible. Pick your opening stance. Stances form a cycle: **High beats Mid, Mid beats Low, Low beats High**. If your stance beats theirs, you start ahead in initiative.
 
@@ -81,11 +85,27 @@ A weapon two weight classes heavier than the guarding weapon breaks the guard. A
 
 **Initiative.** Every action has a cost. The fighter with the lowest "next action" number acts next, and the cost is added after each action. The HUD shows both numbers.
 
-**Reading the opponent.** The opponent plans its next action as soon as it finishes the previous one. What you can see of that plan depends on what you have learned:
+**Reading the opponent.** The opponent plans its next action as soon as it finishes the previous one. What you can see of that plan depends on what you have learned (with the skill web off, you can read everything except the dim dots, which only appear when it is on):
 - A crimson line and marker at head, chest or knee height: a strike on that line. Match its stance and guard to parry, or step out of reach so it whiffs. You can always read strikes.
 - A pale bar: it is about to guard. Learned with *Read the guard*.
 - Small yellow marks: it is about to step (*Read the footwork*) or change stance (*Read the stance*).
 - Three dim dots: it is preparing something you have not learned to read yet.
+
+## Hidden features
+
+The skill web and techniques are fully built and tested, but switched off. They raise questions about persistent characters and cheating for player against player, which probably need a backend, so they wait for that decision. Turn them on with a URL query:
+
+- `?features=skills` turns on mastery tracking and the skill web.
+- `?features=techniques` turns on techniques for you and for opponents.
+- `?features=skills,techniques` turns on both.
+
+While the skill web is off you can already read every kind of enemy tell and every technique is open to you.
+
+| Technique | Needs | Effect |
+| --- | --- | --- |
+| Power strike | weapon weight 2 or more | A strike for +1 damage that counts as one weight class heavier against guards. Costs 2 more initiative. |
+| Lunge | Agility 4 or more | Step in one cell and strike in one motion. Costs 1 more initiative than a strike. |
+| Riposte | Mid or Low stance | A guard. If it parries, you act 2 initiative sooner. |
 
 **Mastery and the skill web.** Nothing is bought. What you use gets better, and the skill web shows what that has unlocked. Open it from the loadout screen with "Skill web". Mastery is counted from what happens in duels:
 - **Weapon and stance:** each strike that reaches the opponent trains that weapon and stance. A guard that stops an enemy strike trains its stance.
@@ -140,7 +160,7 @@ docs/         DESIGN.md, ROADMAP.md
 
 ## Editing game data
 
-Weapons, armour, techniques and the skill web live in `assets/data/*.json`. The build embeds them, so after editing a file run `sbt test` (it checks that the files parse and are consistent) and rebuild. New weapons and armour need no code. A new technique also needs its effect in `Duel.scala` and an id in `Techniques`. Skill nodes need no code: each has a grid position, parents, a mastery trigger (`tells`, `weapon:<id>`, `stance:<High|Mid|Low>` or `technique:<id>`) and one effect (`unlockTechnique`, `revealTell`, `bonusPoints` or `bonusSlots`). Parents must come before their children in the file.
+Weapons, armour, techniques, the skill web and opponents live in `assets/data/*.json`. The build embeds them, so after editing a file run `sbt test` (it checks that the files parse and are consistent) and rebuild. New weapons and armour need no code. A new technique also needs its effect in `Duel.scala` and an id in `Techniques`. Skill nodes need no code: each has a grid position, parents, a mastery trigger (`tells`, `weapon:<id>`, `stance:<High|Mid|Low>` or `technique:<id>`) and one effect (`unlockTechnique`, `revealTell`, `bonusPoints` or `bonusSlots`). Parents must come before their children in the file. An opponent in `opponents.json` is a loadout (stats, weapon, armour, techniques) plus how it fights: `behaviour` has weight tables for `closing` (you are out of its reach), `inReach`, and optionally `crowded` (you are closer than `preferredRange`), `afterStrike` and `afterGuard`. Weights are relative, and the keys are `strike`, `guard`, `wait`, `stepIn`, `stepOut`, `stance` and `technique`. The tests check that every opponent has a valid loadout and only plans legal actions.
 
 ## Running locally
 
