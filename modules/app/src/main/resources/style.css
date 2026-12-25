@@ -85,14 +85,8 @@ button { font: inherit; padding: 12px 18px; min-height: 44px; background: #a4161
 .footer button:disabled { opacity: 0.45; cursor: default; }
 @media (orientation: portrait) { .loadout { display: none; } }
 
-/* Step arrows: pixel art, at the two extreme corners of the duel screen. */
-.overlay .spacer { flex: 1; }
-.overlay button.arrow { position: relative; flex: none; width: clamp(44px, 9cqw, 64px); height: clamp(40px, 9cqw, 56px); padding: 0; min-height: 0;
-  background: rgba(20, 17, 15, 0.72); border: 1px solid rgba(201, 183, 156, 0.4); }
-.overlay button.arrow::before { content: ""; position: absolute; inset: 14%; image-rendering: pixelated; background-repeat: no-repeat; background-position: center; background-size: contain;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cg fill='%23f1e6d2'%3E%3Crect x='1' y='5' width='6' height='2'/%3E%3Crect x='7' y='2' width='1' height='8'/%3E%3Crect x='8' y='3' width='1' height='6'/%3E%3Crect x='9' y='4' width='1' height='4'/%3E%3Crect x='10' y='5' width='1' height='2'/%3E%3C/g%3E%3C/svg%3E"); }
-.overlay button.arrow.left::before { transform: scaleX(-1); }
-.overlay button.arrow:disabled::before { opacity: 0.35; }
+/* The canvas takes taps on the brush step arrows it draws. */
+.game-frame { touch-action: manipulation; cursor: pointer; }
 
 /* Opponent selection */
 .opponents { position: absolute; inset: 0; display: flex; flex-direction: column; background: #14110f; text-align: left; box-sizing: border-box;

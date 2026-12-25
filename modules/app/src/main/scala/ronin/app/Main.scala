@@ -3,6 +3,8 @@ package ronin.app
 import cats.effect.IO
 import ronin.game.DuelGame
 import ronin.game.GameMsg
+import ronin.game.Layout
+import ronin.game.StepArrows
 import ronin.game.Model as GameModel
 import ronin.rules.Action
 import ronin.rules.Archetypes
@@ -26,7 +28,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
   private val GameContainerId = "game-container"
 
-  /** The actions offered as labelled buttons, in order. Stances and techniques have their own buttons, and steps are the arrows at the corners. */
+  /** The actions offered as labelled buttons, in order. Stances and techniques have their own buttons, and steps are the brush arrows drawn in the game at the player's feet. */
   private val controls: List[(Action, String)] = List(
     Action.Guard  -> "Guard",
     Action.Strike -> "Strike"
@@ -166,6 +168,11 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
               (model.copy(message = error), Cmd.None)
         case _ => (model, Cmd.None)
 
+    case Msg.CanvasTapped(x, y) =>
+      model.duel.flatMap(duel => StepArrows.actionAt(duel, model.busy, x, y)) match
+        case Some(step) => update(model)(Msg.PlayerChose(step))
+        case None       => (model, Cmd.None)
+
     case Msg.FullscreenToggled =>
       (model, Cmd.SideEffect(if Display.isFullscreen then Display.exitFullscreen() else Display.enterFullscreen()))
 
@@ -207,13 +214,6 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     else
       button(`class` := "stance", onClick(Msg.PlayerChose(Action.SetStance(stance))), disabled(model.busy || duel.isOver))(label)
 
-  /** A pixel-art arrow at the far left (step back, away from the opponent) or far right (step forward, toward them). Hidden during the standoff. */
-  private def stepArrow(model: Model, action: Action, side: String, label: String): List[Html[Msg]] =
-    if model.duel.forall(_.standoff) then Nil
-    else
-      val legal = model.duel.exists(_.legalActions(FighterId.Player).contains(action))
-      List(button(`class` := s"arrow $side", title := label, attribute("aria-label", label), onClick(Msg.PlayerChose(action)), disabled(model.busy || !legal))())
-
   /** One button per technique in the loadout. Disabled when the stance or situation does not allow it right now. */
   private def techniqueButtons(model: Model, duel: Duel): List[Html[Msg]] =
     duel.player.techniques.map { t =>
@@ -254,27 +254,44 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         )
       ),
       div(`class` := (if standoff then "overlay overlay-bottom standoff" else "overlay overlay-bottom"))(
-        List[Html[Msg]]() ++ stepArrow(model, Action.StepOut, "left", "Step out") ++
-          List(div(`class` := "cluster")(stances)) ++
+        List[Html[Msg]](div(`class` := "cluster")(stances)) ++
           (if standoff then Nil
            else
              List(
-               div(`class` := "spacer")(),
                div(`class` := "cluster-column")(
                  div(`class` := "cluster")(techniques),
                  div(`class` := "cluster")(actions)
                )
              )
-          ) ++ stepArrow(model, Action.StepIn, "right", "Step in")
+          )
       )
     )
+
+  /** A tap on the canvas, converted from page pixels to scene pixels while the event is still current. */
+  private val canvasTap: org.scalajs.dom.PointerEvent => Msg = e =>
+    val rect   = e.currentTarget.asInstanceOf[org.scalajs.dom.Element].getBoundingClientRect()
+    val (x, y) = Layout.toScene(e.clientX, e.clientY, rect.left, rect.top, rect.width, rect.height)
+    Msg.CanvasTapped(x, y)
+
+  /** The tap zones of the step arrows that can be used right now, as "x y width height" in scene pixels. Browser tests
+    * read them to know where to tap; nothing else uses them.
+    */
+  private def stepZones(model: Model): List[Attr[Msg]] =
+    model.duel.toList.flatMap { duel =>
+      StepArrows.Side.values.toList.collect {
+        case side if StepArrows.enabled(duel, model.busy, side) =>
+          val r    = StepArrows.hitRect(duel.player.position, side)
+          val name = if side == StepArrows.Side.InFront then "data-step-in" else "data-step-out"
+          attribute(name, s"${r.x} ${r.y} ${r.width} ${r.height}")
+      }
+    }
 
   private def duelView(model: Model): Html[Msg] =
     div(`class` := "play")(
       div(`class` := "stage")(
-        div(`class` := "game-wrap")(
+        div(List[Attr[Msg]](`class` := "game-wrap") ++ stepZones(model))(
           List[Html[Msg]](
-            div(id := GameContainerId, `class` := "game-frame")(),
+            div(id := GameContainerId, `class` := "game-frame", onEvent("pointerup", canvasTap))(),
             div(`class` := "hud")(
               div(`class` := "hud-message")(model.message),
               div(`class` := "hud-initiative")(initiative(model))

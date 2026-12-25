@@ -138,10 +138,35 @@ export async function isOver(page: Page): Promise<boolean> {
   return /Victory|Defeat/.test((await page.locator('.hud-message').textContent()) ?? '');
 }
 
-/** One player action, then wait for its playback to finish. Strikes, and steps in after a strike that missed. */
+/** A step arrow's tap zone in scene pixels (480x270), or null while that step cannot be used. */
+export async function stepZone(page: Page, step: 'in' | 'out'): Promise<{ x: number; y: number; width: number; height: number } | null> {
+  const value = await page.locator('.game-wrap').getAttribute(`data-step-${step}`);
+  if (!value) return null;
+  const [x, y, width, height] = value.split(' ').map(Number);
+  return { x, y, width, height };
+}
+
+/** Taps a point of the scene, given in scene pixels, at the matching place on the stretched canvas. */
+export async function tapScene(page: Page, testInfo: TestInfo, x: number, y: number): Promise<void> {
+  const frame = page.locator('.game-frame');
+  const box = await frame.boundingBox();
+  if (!box) throw new Error('the game canvas is not on screen');
+  const position = { x: (x * box.width) / 480, y: (y * box.height) / 270 };
+  if (testInfo.project.use.hasTouch) await frame.tap({ position });
+  else await frame.click({ position });
+}
+
+/** Taps the middle of a step arrow drawn on the canvas. */
+export async function tapStep(page: Page, testInfo: TestInfo, step: 'in' | 'out'): Promise<void> {
+  const zone = await stepZone(page, step);
+  if (!zone) throw new Error(`the step ${step} arrow cannot be used now`);
+  await tapScene(page, testInfo, zone.x + zone.width / 2, zone.y + zone.height / 2);
+}
+
+/** One player action, then wait for its playback to finish. */
 export async function act(page: Page, testInfo: TestInfo, action: 'Strike' | 'Guard' | 'Step in'): Promise<void> {
-  const target = action === 'Step in' ? page.locator('.arrow.right') : button(page, action);
-  await press(target, testInfo);
+  if (action === 'Step in') await tapStep(page, testInfo, 'in');
+  else await press(button(page, action), testInfo);
   await waitForTurn(page);
 }
 
@@ -149,7 +174,7 @@ export async function act(page: Page, testInfo: TestInfo, action: 'Strike' | 'Gu
 export async function playToTheEnd(page: Page, testInfo: TestInfo, maxActions = 80): Promise<string> {
   for (let i = 0; i < maxActions && !(await isOver(page)); i++) {
     const missed = ((await page.locator('.hud-message').textContent()) ?? '').includes('You struck at nothing');
-    const canStep = await page.locator('.arrow.right').isEnabled();
+    const canStep = (await stepZone(page, 'in')) !== null;
     await act(page, testInfo, missed && canStep ? 'Step in' : 'Strike');
   }
   return (await page.locator('.hud-message').textContent()) ?? '';

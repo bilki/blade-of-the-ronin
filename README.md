@@ -45,7 +45,7 @@ Each point of protection makes hits against you 20% less likely to be clean. It 
 | Hanzo of the Long Reach | 2 | Naginata, leather cuirass | Fights at the edge of his reach (3 cells) and backs away when you close in. His strikes are slow to recover from. |
 | Akane the Gale | 3 | Tanto, very agile | Closes at once and chains strikes. Fragile. |
 
-**Controls.** The pixel-art arrows at the bottom corners step you back (left) and forward (right). The three stance buttons are at the bottom left and Guard and Strike at the bottom right. "New" starts another duel against the same opponent, "Kit" returns to your loadout, and "Full" toggles fullscreen.
+**Controls.** Tap the brush arrows on the ground at your fighter's feet to step back (behind you) or forward (in front). They are dimmed while you cannot step. The three stance buttons are at the bottom left and Guard and Strike at the bottom right. "New" starts another duel against the same opponent, "Kit" returns to your loadout, and "Full" toggles fullscreen.
 
 **Standoff.** The opponent's stance is visible. Pick your opening stance. Stances form a cycle: **High beats Mid, Mid beats Low, Low beats High**. If your stance beats theirs, you start ahead in initiative.
 
