@@ -246,7 +246,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         List(
           button(`class` := "small", title := "New duel with the same loadout", onClick(Msg.NewDuel))("New"),
           button(`class` := "small", title := "Change your loadout", onClick(Msg.OpenLoadout))("Kit"),
-          button(`class` := "small", title := (if model.muted then "Unmute" else "Mute"), onClick(Msg.ToggleMute))(if model.muted then "🔇" else "🔊")
+          button(`class` := "small", attribute(MenuClicks.Silent, "true"), title := (if model.muted then "Unmute" else "Mute"), onClick(Msg.ToggleMute))(if model.muted then "🔇" else "🔊")
         ) ++ (
           if Display.fullscreenSupported then
             List(button(`class` := "small", title := (if model.fullscreen then "Exit fullscreen" else "Fullscreen"), onClick(Msg.FullscreenToggled))(if model.fullscreen then "Exit" else "Full"))
@@ -311,14 +311,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         Some(Msg.FullscreenChanged(Display.isFullscreen))
       ),
       // Menu buttons click. The duel's own controls at the bottom make combat sounds instead.
-      Sub.fromEvent[IO, org.scalajs.dom.MouseEvent, Msg]("click", org.scalajs.dom.document)(e =>
-        e.target match
-          case el: org.scalajs.dom.Element =>
-            Option(el.closest("button"))
-              .filter(b => !b.hasAttribute("disabled") && b.closest(".overlay-bottom") == null)
-              .map(_ => Msg.MenuButtonPressed)
-          case _ => None
-      )
+      MenuClicks.sub(Msg.MenuButtonPressed)
     )
 
 @main def start(): Unit =
