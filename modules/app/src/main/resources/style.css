@@ -20,13 +20,38 @@ button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .game-frame { width: 100%; height: 100%; background: #000; }
 .game-frame canvas { width: 100% !important; height: 100% !important; image-rendering: pixelated; display: block; }
 
-.hud { position: absolute; top: 2cqh; left: 0; right: 0; padding: 0 29cqw 0 5cqw; pointer-events: none; color: #fff;
-  font-size: clamp(11px, 2.6cqw, 22px); text-shadow: 0 1px 3px #000, 0 0 6px #000; }
-.hud-initiative { opacity: 0.8; font-size: 0.8em; }
+/* The headline sits top-left and stops where the top-right buttons start, so it never runs under them. */
+.hud { flex: 1; min-width: 0; pointer-events: none; color: #fff; text-align: left; padding-top: 0.5cqh;
+  font-size: clamp(11px, 2.8cqw, 24px); text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+.hud-message { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.hud-initiative { opacity: 0.85; font-size: 0.72em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Labels float above the fighter an event happened to, then fade. */
+.labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.label { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; font-weight: 700;
+  font-size: clamp(10px, 2.4cqw, 20px); text-shadow: 0 1px 2px #000, 0 0 5px #000; animation: label-rise 1.6s ease-out forwards; }
+.label.bad { color: #ff6b5e; }
+.label.good { color: #f2c14e; }
+.label.neutral { color: #f1e6d2; }
+@keyframes label-rise {
+  0% { opacity: 0; margin-top: 2cqh; }
+  12% { opacity: 1; margin-top: 0; }
+  70% { opacity: 1; }
+  100% { opacity: 0; margin-top: -4cqh; }
+}
+
+/* The duel log: every event, newest first. */
+.log-panel { position: absolute; top: 12cqh; right: 1.5cqw; width: min(60cqw, 420px); max-height: 62cqh; overflow-y: auto; z-index: 5;
+  background: rgba(20, 17, 15, 0.92); border: 1px solid rgba(201, 183, 156, 0.4); padding: 1cqh 1.5cqw; text-align: left; cursor: pointer;
+  font-size: clamp(10px, 2cqw, 15px); scrollbar-width: thin; }
+.log-title { color: #f2c14e; margin-bottom: 0.6cqh; }
+.log-line { margin: 0.4cqh 0; color: #f1e6d2; }
+.overlay button.small.active { background: rgba(242, 193, 78, 0.85); color: #14110f; border-color: #f2c14e; }
 
 /* Controls drawn over the canvas. The containers ignore the pointer so only the buttons catch taps. */
 .overlay { position: absolute; left: 0; right: 0; display: flex; gap: 1.5cqw; padding: 0 1.5cqw; box-sizing: border-box; pointer-events: none; }
-.overlay-top { top: 1.5cqh; justify-content: flex-end; }
+.overlay-top { top: 1.5cqh; justify-content: space-between; align-items: flex-start; }
+.top-buttons { display: flex; gap: 1.5cqw; flex: none; }
 .overlay-bottom { bottom: 2cqh; justify-content: space-between; align-items: flex-end; }
 .overlay-bottom.standoff { justify-content: center; }
 .cluster { display: flex; gap: 1.2cqw; justify-content: flex-end; }

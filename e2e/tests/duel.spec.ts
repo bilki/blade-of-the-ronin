@@ -15,7 +15,7 @@ test('every opponent can be faced', async ({ page }, testInfo) => {
   await openGame(page);
   for (const name of ['Kenji', 'Hanzo', 'Akane']) {
     await startDuel(page, testInfo, name);
-    await expect(page.locator('.hud-initiative')).toContainText('Initiative');
+    await expect(page.locator('.hud-initiative')).toContainText('initiative');
     await page.getByRole('button', { name: 'Kit', exact: true }).click();
   }
 });

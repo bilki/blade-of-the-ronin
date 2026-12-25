@@ -173,7 +173,7 @@ export async function act(page: Page, testInfo: TestInfo, action: 'Strike' | 'Gu
 /** Plays until the duel ends: strike, and step in whenever a strike reached nothing. Returns the final message. */
 export async function playToTheEnd(page: Page, testInfo: TestInfo, maxActions = 80): Promise<string> {
   for (let i = 0; i < maxActions && !(await isOver(page)); i++) {
-    const missed = ((await page.locator('.hud-message').textContent()) ?? '').includes('You struck at nothing');
+    const missed = ((await page.locator('.hud-message').textContent()) ?? '').includes('You missed');
     const canStep = (await stepZone(page, 'in')) !== null;
     await act(page, testInfo, missed && canStep ? 'Step in' : 'Strike');
   }

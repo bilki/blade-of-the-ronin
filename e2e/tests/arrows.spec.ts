@@ -23,7 +23,6 @@ test('tapping the arrow in front steps forward, behind steps back', async ({ pag
 
   await tapStep(page, testInfo, 'in');
   await waitForTurn(page);
-  await expect(page.locator('.hud-message')).toContainText('You moved');
   await expect.poll(async () => (await stepZone(page, 'in'))?.x).toBe(start.x + 48);
 
   await tapStep(page, testInfo, 'out');

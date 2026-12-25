@@ -87,7 +87,9 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
         model.queue match
           case frame :: rest =>
             val sounds = if model.muted then Nil else Sound.forEvent(frame.event)
-            Outcome(model.copy(shown = frame.duel, queue = rest, effect = Some(Effect(frame.event, 0)))).addGlobalEvents(Batch.fromList(sounds))
+            val shown  = tyrian.send(GameMsg.EventShown(frame.event, frame.duel))
+            Outcome(model.copy(shown = frame.duel, queue = rest, effect = Some(Effect(frame.event, 0))))
+              .addGlobalEvents(Batch.fromList(shown :: sounds))
 
           case Nil if model.playing =>
             Outcome(model.copy(effect = None, playing = false)).addGlobalEvents(tyrian.send(GameMsg.PlaybackFinished))
