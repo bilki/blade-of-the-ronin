@@ -14,7 +14,7 @@ enum GameMsg derives CanEqual:
   /** Indigo to Tyrian: every frame of the last `Show` has been played. */
   case PlaybackFinished
 
-  /** Tyrian to Indigo: mute or unmute the game sounds. */
+  /** Tyrian to Indigo: mute or unmute the game sounds. Unmuting plays the menu click as confirmation. */
   case SetMuted(muted: Boolean)
 
   /** Tyrian to Indigo: a menu button was pressed, play the click. */

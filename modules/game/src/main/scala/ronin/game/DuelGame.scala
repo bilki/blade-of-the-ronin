@@ -68,7 +68,8 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
       Outcome(model.copy(shown = before, queue = frames, effect = None, playing = frames.nonEmpty))
 
     case tyrian.TyrianEvent.Receive(GameMsg.SetMuted(muted)) =>
-      Outcome(model.copy(muted = muted))
+      // Unmuting is confirmed with a click. Muting is silent.
+      Outcome(model.copy(muted = muted)).addGlobalEvents(Batch.fromList(if muted then Nil else List(Sound.play(Sound.UiClick))))
 
     case tyrian.TyrianEvent.Receive(GameMsg.UiClick) =>
       Outcome(model).addGlobalEvents(Batch.fromList(if model.muted then Nil else List(Sound.play(Sound.UiClick))))
