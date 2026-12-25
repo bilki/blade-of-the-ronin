@@ -16,3 +16,6 @@ enum GameMsg derives CanEqual:
 
   /** Tyrian to Indigo: mute or unmute the game sounds. */
   case SetMuted(muted: Boolean)
+
+  /** Tyrian to Indigo: a menu button was pressed, play the click. */
+  case UiClick

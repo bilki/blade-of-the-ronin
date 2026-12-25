@@ -98,9 +98,10 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
     case Msg.ToggleMute =>
       val muted = !model.muted
-      // The menu click sound is played from the page itself, so it reads the mute state from a global.
-      val flag: Cmd[IO, Msg] = Cmd.SideEffect { org.scalajs.dom.window.asInstanceOf[scala.scalajs.js.Dynamic].roninMuted = muted }
-      (model.copy(muted = muted), Cmd.Batch(bridge.publish(GameMsg.SetMuted(muted)), flag))
+      (model.copy(muted = muted), bridge.publish(GameMsg.SetMuted(muted)))
+
+    case Msg.MenuButtonPressed =>
+      (model, if model.gameReady then bridge.publish(GameMsg.UiClick) else Cmd.None)
 
     case Msg.Back =>
       (model, Cmd.None)
@@ -308,6 +309,15 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       bridge.subscribe(msg => Some(Msg.FromGame(msg))),
       Sub.fromEvent[IO, org.scalajs.dom.Event, Msg]("fullscreenchange", org.scalajs.dom.document)(_ =>
         Some(Msg.FullscreenChanged(Display.isFullscreen))
+      ),
+      // Menu buttons click. The duel's own controls at the bottom make combat sounds instead.
+      Sub.fromEvent[IO, org.scalajs.dom.MouseEvent, Msg]("click", org.scalajs.dom.document)(e =>
+        e.target match
+          case el: org.scalajs.dom.Element =>
+            Option(el.closest("button"))
+              .filter(b => !b.hasAttribute("disabled") && b.closest(".overlay-bottom") == null)
+              .map(_ => Msg.MenuButtonPressed)
+          case _ => None
       )
     )
 

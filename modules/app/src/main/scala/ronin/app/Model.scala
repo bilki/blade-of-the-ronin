@@ -28,6 +28,7 @@ enum Msg:
   case ToggleTechnique(technique: TechniqueDef)
   case ToggleLethal
   case ToggleMute
+  case MenuButtonPressed
   case OpenOpponents
   case PickOpponent(archetype: Archetype)
   case OpenLoadout
