@@ -1,0 +1,159 @@
+import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
+
+/** A sound that the page started: its length and the audio state at the moment it started. */
+export type Started = { ms: number; state: string };
+
+/**
+ * Records audio before any page script runs. It counts the real AudioContexts the browser creates (the game's shim
+ * wraps the constructor later, so every context it makes passes through here) and every sound that starts.
+ * With `webkit`, the page also sees a `webkitAudioContext`, as Safari still defines it.
+ */
+export async function recordAudio(page: Page, options: { webkit?: boolean } = {}): Promise<void> {
+  await page.addInitScript(webkit => {
+    const w = window as any;
+    w.__audio = { contexts: [], started: [] };
+    const Native = window.AudioContext;
+    const Counted = function (this: unknown, ...args: any[]) {
+      const ctx = new (Native as any)(...args);
+      w.__audio.contexts.push(ctx);
+      w.__audio.activeAtCreation = (w.__audio.activeAtCreation || []).concat([navigator.userActivation.hasBeenActive]);
+      return ctx;
+    } as any;
+    Counted.prototype = Native.prototype;
+    w.AudioContext = Counted;
+    if (webkit) w.webkitAudioContext = Counted;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, ...args: any[]) {
+      w.__audio.started.push({ ms: Math.round((this.buffer?.duration ?? 0) * 1000), state: this.context.state });
+      return (start as any).apply(this, args);
+    };
+  }, !!options.webkit);
+}
+
+export async function realContexts(page: Page): Promise<{ count: number; states: string[]; activeAtCreation: boolean[] }> {
+  return page.evaluate(() => {
+    const contexts = (window as any).__audio.contexts as AudioContext[];
+    return { count: contexts.length, states: contexts.map(c => c.state), activeAtCreation: (window as any).__audio.activeAtCreation ?? [] };
+  });
+}
+
+export async function started(page: Page): Promise<Started[]> {
+  return page.evaluate(() => (window as any).__audio.started.slice());
+}
+
+/** The length of the menu click, read from the shipped file, so a regenerated sound does not break the tests. */
+export async function clickLength(page: Page): Promise<number> {
+  return page.evaluate(async () => {
+    const data = await (await fetch('ui-click.wav')).arrayBuffer();
+    const buffer = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(data);
+    return Math.round(buffer.duration * 1000);
+  });
+}
+
+export async function counts(page: Page, clickMs: number): Promise<{ clicks: number; battle: number; notRunning: number }> {
+  const s = await started(page);
+  return {
+    clicks: s.filter(x => x.ms === clickMs).length,
+    battle: s.filter(x => x.ms !== clickMs).length,
+    notRunning: s.filter(x => x.state !== 'running').length,
+  };
+}
+
+/** Taps on touch devices, clicks elsewhere. */
+export async function press(locator: Locator, testInfo: TestInfo): Promise<void> {
+  if (testInfo.project.use.hasTouch) await locator.tap();
+  else await locator.click();
+}
+
+export const button = (page: Page, name: string | RegExp) =>
+  page.getByRole('button', { name, exact: typeof name === 'string' });
+
+/**
+ * Opens the page without touching it, and returns once the game has loaded its sounds.
+ *
+ * Playwright's evaluate and locator queries count as a user gesture for Chrome (navigator.userActivation turns true).
+ * A query before the game has created its audio context would let it start running, and hide autoplay bugs. So this
+ * only listens to network events. The game creates its audio context before it requests the first sound, so once the
+ * sounds it asked for have arrived and no more are coming, a query no longer changes the context's state.
+ */
+export async function openUntouched(page: Page): Promise<void> {
+  const requested = new Set<string>();
+  const finished = new Set<string>();
+  let lastRequest = 0;
+  page.on('request', r => { if (r.url().endsWith('.wav')) { requested.add(r.url()); lastRequest = Date.now(); } });
+  page.on('requestfinished', r => { if (r.url().endsWith('.wav')) finished.add(r.url()); });
+  await page.goto('/');
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    const allArrived = requested.size > 0 && [...requested].every(u => finished.has(u));
+    if (allArrived && Date.now() - lastRequest > 1000) return;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error(`the game did not finish loading its sounds: ${finished.size} of ${requested.size} arrived`);
+}
+
+/** Opens the game and waits until it is ready on the loadout screen, with the first tutorial hint still showing. */
+export async function openGame(page: Page): Promise<void> {
+  await page.goto('/');
+  await waitUntilReady(page);
+}
+
+/** Waits until the game has started and the loadout screen shows its first tutorial hint. */
+export async function waitUntilReady(page: Page): Promise<void> {
+  await expect(page.locator('.loadout .footer button.begin')).toHaveText('Choose opponent', { timeout: 30_000 });
+  await expect(page.locator('.tutorial')).toBeVisible();
+}
+
+/** Dismisses the tutorial hint if one appears. A hint renders a moment after the screen changes, so wait briefly for it. */
+export async function dismissHint(page: Page, testInfo: TestInfo): Promise<void> {
+  const hint = page.locator('.tutorial');
+  await hint.waitFor({ state: 'visible', timeout: 1500 }).catch(() => undefined);
+  if (await hint.isVisible()) {
+    await press(hint, testInfo);
+    await expect(hint).toBeHidden();
+  }
+}
+
+/** From the loadout screen to the first player turn of a duel against `opponent`, in the Mid stance. */
+export async function startDuel(page: Page, testInfo: TestInfo, opponent: string): Promise<void> {
+  await dismissHint(page, testInfo);
+  await press(button(page, 'Choose opponent'), testInfo);
+  await dismissHint(page, testInfo);
+  await press(page.locator('.opponent', { hasText: opponent }).getByRole('button', { name: 'Duel' }), testInfo);
+  await expect(page.locator('.hud-message')).toContainText('Standoff');
+  await press(button(page, 'Mid'), testInfo);
+  await waitForTurn(page);
+}
+
+/** Waits until the player can act again, or the duel is over. */
+export async function waitForTurn(page: Page): Promise<void> {
+  await expect(async () => {
+    const over = /Victory|Defeat/.test((await page.locator('.hud-message').textContent()) ?? '');
+    const ready = await button(page, 'Strike').isEnabled();
+    expect(over || ready).toBe(true);
+  }).toPass();
+}
+
+export async function isOver(page: Page): Promise<boolean> {
+  return /Victory|Defeat/.test((await page.locator('.hud-message').textContent()) ?? '');
+}
+
+/** One player action, then wait for its playback to finish. Strikes, and steps in after a strike that missed. */
+export async function act(page: Page, testInfo: TestInfo, action: 'Strike' | 'Guard' | 'Step in'): Promise<void> {
+  const target = action === 'Step in' ? page.locator('.arrow.right') : button(page, action);
+  await press(target, testInfo);
+  await waitForTurn(page);
+}
+
+/** Plays until the duel ends: strike, and step in whenever a strike reached nothing. Returns the final message. */
+export async function playToTheEnd(page: Page, testInfo: TestInfo, maxActions = 80): Promise<string> {
+  for (let i = 0; i < maxActions && !(await isOver(page)); i++) {
+    const missed = ((await page.locator('.hud-message').textContent()) ?? '').includes('You struck at nothing');
+    const canStep = await page.locator('.arrow.right').isEnabled();
+    await act(page, testInfo, missed && canStep ? 'Step in' : 'Strike');
+  }
+  return (await page.locator('.hud-message').textContent()) ?? '';
+}
+
+/** Waits long enough for a sound that is coming to have started: the click travels through Tyrian and Indigo's next frame. */
+export const settle = (page: Page) => page.waitForTimeout(600);
