@@ -27,11 +27,14 @@ enum Msg:
   case SelectArmour(armour: Armour)
   case ToggleTechnique(technique: TechniqueDef)
   case ToggleLethal
+  case ToggleMute
   case OpenOpponents
   case PickOpponent(archetype: Archetype)
   case OpenLoadout
   case OpenSkills
   case SelectSkill(id: String)
+  case Back
+  case DismissTutorial
 
   // Duel screen
   case NewDuel
@@ -56,6 +59,10 @@ enum Msg:
   *   What the player has practised so far. Not saved between sessions yet.
   * @param selectedSkill
   *   The skill node shown in the detail bar of the skill web.
+  * @param tutorialStep
+  *   Which tutorial hint is showing: None = done, Some(step). One hint per screen, dismissed by clicking.
+  * @param muted
+  *   Whether all game sounds are muted.
   * @param features
   *   Which hidden features are switched on.
   * @param opponent
@@ -73,6 +80,8 @@ final case class Model(
     rules: Ruleset,
     mastery: Mastery,
     selectedSkill: Option[String],
+    tutorialStep: Option[Int],
+    muted: Boolean,
     features: Features,
     opponent: Archetype
 )

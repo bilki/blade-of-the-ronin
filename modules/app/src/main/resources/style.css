@@ -1,5 +1,7 @@
 :root { color-scheme: dark; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #14110f; color: #c9b79c; font-family: system-ui, sans-serif; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #14110f; color: #c9b79c; font-family: system-ui, ui-rounded, sans-serif; }
+button:focus-visible { outline: 2px solid #f2c14e; outline-offset: 2px; }
+button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
 /* Pin the app to the visible area. 100vh on mobile browsers includes the hidden address bar, fixed insets do not. */
 #app { position: fixed; inset: 0; }
@@ -35,7 +37,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14110f; col
   color: #f1e6d2; background: rgba(20, 17, 15, 0.72); border: 1px solid rgba(201, 183, 156, 0.4); cursor: pointer; }
 .overlay button.primary { background: rgba(164, 22, 26, 0.85); border-color: rgba(255, 255, 255, 0.4); }
 .overlay button.stance.active { background: rgba(242, 193, 78, 0.85); color: #14110f; border-color: #f2c14e; }
-.overlay button.small { min-height: 32px; font-size: clamp(10px, 1.9cqw, 16px); }
+.overlay button.small { min-height: 36px; font-size: clamp(10px, 2.1cqw, 16px); padding: 0 2cqw; }
 .overlay button:disabled { opacity: 0.4; cursor: default; }
 
 button { font: inherit; padding: 12px 18px; min-height: 44px; background: #a4161a; color: #fff; border: 0; cursor: pointer; }
@@ -141,3 +143,15 @@ button { font: inherit; padding: 12px 18px; min-height: 44px; background: #a4161
 .detail .detail-reward { color: #f2c14e; }
 .detail .detail-need { color: #4aa3a2; opacity: 1; }
 @media (orientation: portrait) { .skills { display: none; } }
+
+/* Tutorial: blocking overlay for non-duel screens */
+.tutorial { position: absolute; inset: 0; background: rgba(0,0,0,0.65); display: flex; align-items: center; justify-content: center; z-index: 50; cursor: pointer; }
+.tutorial-box { background: #1f1a16; border: 1px solid #f2c14e; padding: 10px 14px; max-width: min(68%, 420px); }
+.tutorial-title { margin: 0 0 4px; color: #f2c14e; font-size: clamp(12px, 2.6cqw, 17px); }
+.tutorial-body { margin: 0 0 6px; font-size: clamp(11px, 2.2cqw, 15px); }
+.tutorial-hint { margin: 0; font-size: clamp(10px, 1.8cqw, 12px); opacity: 0.6; text-align: right; }
+/* Tutorial: non-blocking HUD banner during the duel */
+.tutorial-hud { position: absolute; bottom: 18cqh; left: 10cqw; right: 10cqw; background: rgba(31,26,22,0.88); border: 1px solid #f2c14e55; padding: 5px 8px; pointer-events: none;
+  font-size: clamp(10px, 2cqw, 14px); color: #c9b79c; text-align: center; }
+.tutorial-hud-title { color: #f2c14e; }
+@media (orientation: portrait) { .tutorial, .tutorial-hud { display: none; } }

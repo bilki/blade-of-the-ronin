@@ -51,6 +51,12 @@ Decisions captured from planning. "Open" items are not decided yet.
 - Reason: progression and special techniques raise persistent characters and cheating protection for player against player, which needs a backend. Until that is decided the game stays a self-contained duel sandbox.
 - With the skill web off the player has every tell and every technique open, so duels are as readable as before. With techniques off, neither the player nor the opponents use any.
 
+## Slice 7: Alpha polish
+- 10 procedurally generated WAV files (Python, no samples): strike hit (metallic clash), whiff (swoosh), blocked, parried (sharp ring), step, guard, victory, defeat, balance broken, UI click. Generated offline and checked in. Played by Indigo's audio engine. Mute button in the duel top-right.
+- Tutorial: 4 steps across loadout, opponent selection and duel. First two are blocking overlays (click to dismiss). Last two are non-blocking HUD banners that dismiss when the player first acts.
+- Layout: loadout screen two-column when techniques are off. Buttons have focus rings. Touch tap highlight suppressed. HUD text padded away from the top-right buttons.
+- Build script copies audio WAVs into dist/.
+
 ## Physics-flavoured rules
 Pixel art limits what is worth simulating, so the goal is consistent rules, not a numeric physics engine:
 - Distance axis (side-on), reach per weapon, footwork to close or open spacing.
