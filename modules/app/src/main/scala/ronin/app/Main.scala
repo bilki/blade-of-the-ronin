@@ -317,7 +317,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       case Narration.Tone.Good    => "good"
       case Narration.Tone.Neutral => "neutral"
     div(
-      `class` := s"label $tone",
+      `class` := s"float-label $tone",
       attribute("style", f"left:${l.x / Layout.Width * 100}%.2f%%;top:${l.y / Layout.Height * 100}%.2f%%")
     )(l.label.text).setKey(s"label-${l.id}")
 

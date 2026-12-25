@@ -29,14 +29,14 @@ test('labels appear above the fighters while events play, then fade', async ({ p
   await page.evaluate(() => {
     new MutationObserver(records => {
       for (const r of records) r.addedNodes.forEach(n => {
-        if (n instanceof HTMLElement && n.classList.contains('label')) (window as any).__sawLabel(n.textContent ?? '');
+        if (n instanceof HTMLElement && n.classList.contains('float-label')) (window as any).__sawLabel(n.textContent ?? '');
       });
     }).observe(document.querySelector('.labels')!, { childList: true });
   });
   for (let i = 0; i < 4; i++) await act(page, testInfo, i % 2 ? 'Guard' : 'Strike');
   expect(seen.size, 'some labels were shown').toBeGreaterThan(0);
   for (const text of seen) expect(text.length, text).toBeLessThanOrEqual(16);
-  await expect(page.locator('.labels .label')).toHaveCount(0, { timeout: 5_000 });
+  await expect(page.locator('.labels .float-label')).toHaveCount(0, { timeout: 5_000 });
 });
 
 test('the log lists every event of the duel, newest first', async ({ page }, testInfo) => {
@@ -50,4 +50,14 @@ test('the log lists every event of the duel, newest first', async ({ page }, tes
   for (const text of await lines.allTextContents()) expect(text.trim()).toMatch(/\.$/);
   await page.locator('.log-panel').click();
   await expect(page.locator('.log-panel')).toHaveCount(0);
+});
+
+test('the loadout screen shows every attribute name', async ({ page }) => {
+  await openGame(page);
+  const names = page.locator('.stat-row .stat-name .label');
+  await expect(names).toHaveText(['Strength', 'Agility', 'Focus', 'Endurance']);
+  for (const name of await names.all()) {
+    await expect(name).toBeVisible();
+    expect(await name.evaluate(e => getComputedStyle(e).opacity)).toBe('1');
+  }
 });
