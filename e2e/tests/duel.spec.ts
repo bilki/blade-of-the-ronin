@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { button, commit, holdButton, openGame, playToTheEnd, press, startDuel, stepZone, waitForTurn } from './helpers';
+import { button, commit, holdButton, openGame, playToTheEnd, startDuel, waitForTurn } from './helpers';
 
 test('a duel can be played to the end', async ({ page }, testInfo) => {
   const errors: string[] = [];
@@ -11,23 +11,13 @@ test('a duel can be played to the end', async ({ page }, testInfo) => {
   expect(errors).toEqual([]);
 });
 
-test('a round is chosen in secret, then the tell is read and the player holds or reacts', async ({ page }, testInfo) => {
+test('far apart a round plays at once, with no tell to answer', async ({ page }, testInfo) => {
   await openGame(page);
   await startDuel(page, testInfo, 'Kenji');
   await expect(button(page, 'Feint')).toBeEnabled();
-  await commit(page, testInfo, 'Strike');
-  // The tell takes the headline; the subline says what was chosen and how far to trust the read.
-  await expect(page.locator('.hud-message')).toContainText('Kenji');
-  await expect(page.locator('.hud-initiative')).toContainText('Strike chosen');
-  await expect(holdButton(page)).toHaveText('Hold: Strike');
-  // Only defensive reactions are offered, with their cost; the commit buttons and the arrows are gone.
-  await expect(button(page, /^Guard \+\d+$/)).toBeVisible();
-  await expect(button(page, 'Strike')).toHaveCount(0);
-  await expect(button(page, 'Feint')).toHaveCount(0);
-  expect(await stepZone(page, 'in')).toBeNull();
-  await press(button(page, /^Guard \+\d+$/), testInfo);
-  await waitForTurn(page);
+  expect(await commit(page, testInfo, 'Step in'), 'nobody is in reach').toBe(false);
   await expect(holdButton(page)).toHaveCount(0);
+  await waitForTurn(page);
 });
 
 test('every opponent can be faced', async ({ page }, testInfo) => {

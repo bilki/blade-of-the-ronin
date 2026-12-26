@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
-  act, button, holdButton, stepZone, tapStep, waitForTurn, clickLength, counts, dismissHint, openGame, press, recordAudio, settle, startDuel,
+  act, button, stepZone, waitForTurn, clickLength, counts, dismissHint, openGame, press, recordAudio, settle, startDuel,
 } from './helpers';
 
 test.beforeEach(async ({ page }) => {
@@ -10,6 +10,9 @@ test.beforeEach(async ({ page }) => {
 test('menu buttons click, combat controls and tutorial hints do not', async ({ page }, testInfo) => {
   await openGame(page);
   const clickMs = await clickLength(page);
+  // Start on the title screen was the first tap, and it is silent.
+  await settle(page);
+  expect((await counts(page, clickMs)).clicks, 'Start').toBe(0);
   let expected = 0;
   const check = async (label: string, clicks: boolean, action: () => Promise<void>) => {
     await action();
@@ -33,11 +36,9 @@ test('menu buttons click, combat controls and tutorial hints do not', async ({ p
   });
   await check('Strike, then Hold', false, () => act(page, testInfo, 'Strike'));
   await check('Guard, then a reaction', false, () => act(page, testInfo, 'Guard', 'Step back'));
-  await check('step arrow, then Hold', false, async () => {
+  await check('step arrow', false, async () => {
     // Either direction will do: duels are random, and the opponent may already be adjacent.
-    await tapStep(page, testInfo, (await stepZone(page, 'in')) ? 'in' : 'out');
-    await press(holdButton(page), testInfo);
-    await waitForTurn(page);
+    await act(page, testInfo, (await stepZone(page, 'in')) ? 'Step in' : 'Step out');
   });
   await check('New, in the duel header', true, () => press(button(page, 'New'), testInfo));
 });

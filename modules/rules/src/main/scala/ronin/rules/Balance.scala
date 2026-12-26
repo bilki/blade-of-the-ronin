@@ -43,6 +43,11 @@ object Balance:
     */
   val RoundWindow: Int = 2 * Tick
 
+  /** Balance a reaction costs. A fighter may react only while it keeps them on their feet, so endurance (balance pips)
+    * decides how often they can.
+    */
+  val ReactionBalance: Int = 1
+
   /** A weapon this much heavier than the guarding weapon breaks the guard. */
   val GuardBreakWeightGap: Int = 2
 

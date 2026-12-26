@@ -178,8 +178,23 @@ button { font: inherit; padding: 12px 18px; min-height: 44px; background: #a4161
 .tutorial-title { margin: 0 0 4px; color: #f2c14e; font-size: clamp(12px, 2.6cqw, 17px); }
 .tutorial-body { margin: 0 0 6px; font-size: clamp(11px, 2.2cqw, 15px); }
 .tutorial-hint { margin: 0; font-size: clamp(10px, 1.8cqw, 12px); opacity: 0.6; text-align: right; }
-/* Tutorial: non-blocking HUD banner during the duel */
-.tutorial-hud { position: absolute; bottom: 18cqh; left: 10cqw; right: 10cqw; background: rgba(31,26,22,0.88); border: 1px solid #f2c14e55; padding: 5px 8px; pointer-events: none;
-  font-size: clamp(10px, 2cqw, 14px); color: #c9b79c; text-align: center; }
-.tutorial-hud-title { color: #f2c14e; }
-@media (orientation: portrait) { .tutorial, .tutorial-hud { display: none; } }
+/* Guided tutorial: the lesson panel above the duel's bottom buttons. */
+.lesson { position: absolute; bottom: 17cqh; left: 8cqw; right: 8cqw; z-index: 6; display: flex; align-items: center; gap: 1.5cqw;
+  background: rgba(31,26,22,0.92); border: 1px solid #f2c14e; padding: 0.8cqh 1.5cqw; text-align: left; font-size: clamp(10px, 2.1cqw, 16px); color: #f1e6d2; }
+.lesson-text { flex: 1; }
+.lesson-title { color: #f2c14e; }
+.lesson button.lesson-next { flex: none; min-height: 36px; padding: 0 2.5cqw; font-size: inherit; }
+.overlay button.expected { border-color: #f2c14e; box-shadow: 0 0 0 2px #f2c14e; animation: expected-pulse 1.1s ease-in-out infinite; }
+@keyframes expected-pulse { 50% { box-shadow: 0 0 0 4px rgba(242, 193, 78, 0.35); } }
+
+/* Title screen: a regular start or the tutorial. */
+.shell:not(.on-title) .title-screen { display: none; }
+.title-screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: #14110f; }
+.game-title { margin: 0; font-size: clamp(22px, 6vw, 48px); letter-spacing: 0.15em; text-transform: uppercase; color: #f1e6d2; }
+.title-tagline { margin: 0 0 12px; opacity: 0.75; }
+.title-buttons { display: flex; gap: 16px; }
+.title-buttons button { min-width: 140px; }
+.title-buttons button.title-tutorial { background: #2b2420; border: 1px solid #f2c14e; color: #f2c14e; }
+.title-buttons button:disabled { opacity: 0.5; cursor: default; }
+@media (orientation: portrait) { .tutorial, .lesson, .title-screen { display: none; } }
+

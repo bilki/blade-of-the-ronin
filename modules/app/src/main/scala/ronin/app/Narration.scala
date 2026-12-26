@@ -115,7 +115,6 @@ object Narration:
       val foe = foeName(duel)
       val clocks = s"you ${duel.player.nextActAt}, $foe ${duel.opponent.nextActAt}"
       duel.pending match
-        case Some(p) if p.reactions.isEmpty && duel.player.offBalance => s"Off balance: no reaction · $clocks"
         case Some(p) if p.tell.recovering => s"${actionName(p.playerAction)} chosen · $clocks"
         case Some(p)                      => s"${actionName(p.playerAction)} chosen · read ${p.tell.accuracy}% · $clocks"
         case None                         => s"Choose your action · initiative $clocks"
