@@ -103,10 +103,10 @@ class LoadoutEditingSuite extends munit.FunSuite:
     assertEquals(LoadoutEditing.selectWeapon(l, Weapons.Tanto).techniques.map(_.id), List(Techniques.Riposte))
   }
 
-  test("armour that removes agility drops a technique that needs it") {
+  test("armour keeps the techniques you have taken") {
+    // Armour no longer changes attributes, so it cannot take a technique away.
     val l = loadout(stats = Stats(3, 4, 3, 2), techniques = List(tech(Techniques.Lunge)))
-    assertEquals(LoadoutEditing.selectArmour(l, Armours.Lamellar).techniques, Nil)
-    assertEquals(LoadoutEditing.selectArmour(l, Armours.None).techniques.map(_.id), List(Techniques.Lunge))
+    assertEquals(LoadoutEditing.selectArmour(l, Armours.Lamellar).techniques.map(_.id), List(Techniques.Lunge))
   }
 
   test("techniques toggle on and off, up to the slot limit") {
@@ -134,6 +134,20 @@ class LoadoutEditingSuite extends munit.FunSuite:
     val l = loadout(perks = open, techniques = List(tech(Techniques.Sweep), tech(Techniques.IronGuard)))
     assertEquals(LoadoutEditing.withPerks(l, Perks.Start).techniques, Nil)
     assertEquals(LoadoutEditing.withPerks(l, open).techniques.map(_.id), List(Techniques.Sweep, Techniques.IronGuard))
+  }
+
+  test("a preset sets attributes, weapon and armour, and keeps perks and the techniques it allows") {
+    val ronin    = Presets.all.find(_.id == "ronin").get
+    val shinobi  = Presets.all.find(_.id == "shinobi").get
+    val start    = loadout(perks = open, techniques = List(tech(Techniques.PowerStrike), tech(Techniques.Riposte)))
+    val switched = LoadoutEditing.selectPreset(start, shinobi)
+    assertEquals((switched.stats, switched.weapon, switched.armour), (shinobi.loadout.stats, shinobi.loadout.weapon, shinobi.loadout.armour))
+    assertEquals(switched.perks, open)
+    // A tanto cannot use power strike, so it is dropped; riposte stays.
+    assertEquals(switched.techniques.map(_.id), List(Techniques.Riposte))
+    assertEquals(Presets.matching(switched).map(_.id), Some("shinobi"))
+    assertEquals(Presets.matching(LoadoutEditing.adjustStat(switched, StatKind.Focus, -1)), None)
+    assertEquals(LoadoutEditing.selectPreset(switched, ronin).problems, Nil)
   }
 
   test("the loadout stays valid after every edit") {

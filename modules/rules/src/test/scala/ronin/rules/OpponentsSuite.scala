@@ -8,7 +8,7 @@ import ronin.rules.Stance.*
 class ArchetypeDataSuite extends munit.FunSuite:
 
   private val weapons    = """[{"id":"w","name":"W","description":"d","reach":2,"strikeCost":2,"damage":1,"weight":1}]"""
-  private val armour     = """[{"id":"a","name":"A","description":"d","protection":0,"mods":{}}]"""
+  private val armour     = """[{"id":"a","name":"A","description":"d","covers":[],"absorbs":0,"encumbrance":0,"mods":{}}]"""
   private val techniques = """[{"id":"lunge","name":"L","description":"d","costModifier":0,"startsUnlocked":true,"requirements":[{"type":"statMin","stat":"agility","value":4}]}]"""
   private val skills     = """[{"id":"s","name":"S","description":"d","col":0,"row":0,"parents":[],"trigger":{"track":"tells","uses":1},"effect":{"type":"bonusPoints","value":1}}]"""
 
@@ -300,9 +300,12 @@ class OpponentsInDuelSuite extends munit.FunSuite:
     assert(akane.techniquesPerDuel > kenji.techniquesPerDuel, s"$akane $kenji")
   }
 
-  test("the harder opponents are harder for the same player") {
-    assert(kenji.winRate > akane.winRate, s"${kenji.winRate} ${akane.winRate}")
-    assert(hanzo.winRate > akane.winRate, s"${hanzo.winRate} ${akane.winRate}")
+  test("the difficulty stars match how hard each opponent is for the same player") {
+    // The difficulty stars in the data must match how hard each opponent is for this player.
+    val byDifficulty = List("kenji" -> kenji, "hanzo" -> hanzo, "akane" -> akane).sortBy((id, _) => Catalog.default.archetype(id).difficulty)
+    byDifficulty.sliding(2).foreach { case List((easier, e), (harder, h)) =>
+      assert(e.winRate > h.winRate, s"$easier (${e.winRate}) should be easier than $harder (${h.winRate})")
+    }
     Seq(kenji, hanzo, akane).foreach(o => assert(o.winRate > 0.2 && o.winRate < 1.0, s"$o"))
   }
 

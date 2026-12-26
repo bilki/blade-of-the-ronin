@@ -2,7 +2,6 @@ package ronin.game
 
 import indigo.*
 import ronin.rules.Action
-import ronin.rules.Balance
 import ronin.rules.DuelEvent
 import ronin.rules.FighterId
 import ronin.rules.HitLocation
@@ -133,8 +132,12 @@ object DuelScene:
     val health = (0 until f.maxHealth).toList.map { i =>
       box(x - 4 + i * 8, BodyTop - 40, 6, 6, if i < f.health then Palette.steel else Palette.ink)
     }
-    val balance = (0 until Balance.MaxBalance).toList.map { i =>
+    val balance = (0 until f.maxBalance).toList.map { i =>
       box(x - 4 + i * 8, BodyTop - 32, 6, 3, if i < f.balance then Palette.balance else Palette.ink)
+    }
+    // Armour: one bronze pip per hit it can still absorb, dark once cut through.
+    val armour = (0 until f.armour.absorbs).toList.map { i =>
+      box(x - 4 + i * 8, BodyTop - 27, 6, 2, if i < f.armourLeft then Palette.armour else Palette.ink)
     }
     // Off balance: a flashing mark beside the head.
     val offBalance =
@@ -142,7 +145,7 @@ object DuelScene:
         val alpha = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(seconds * 14))
         List(box(x + BodyW / 2 - 1, BodyTop - 50, 3, 7, Spark.withAlpha(alpha)), box(x + BodyW / 2 - 1, BodyTop - 41 + 11, 3, 3, Spark.withAlpha(alpha)))
       else Nil
-    body ++ blade ++ guard ++ health ++ balance ++ doll(x + BodyW / 2, BodyTop - 76, f.wounds) ++ offBalance
+    body ++ blade ++ guard ++ health ++ balance ++ armour ++ doll(x + BodyW / 2, BodyTop - 76, f.wounds) ++ offBalance
 
   /** The opponent's intention, as far as the player can read it. Strikes show the line they will attack, so the player can answer in kind. */
   private def tell(model: Model, seconds: Double): List[SceneNode] =

@@ -44,10 +44,11 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
   def init(flags: Map[String, String]): (Model, Cmd[IO, Msg]) =
     val features = Features.fromLocation
-    // The container div must be in the DOM before Indigo starts, so launch after the first render.
+    // Indigo needs its container in the page, which only exists after the first render. LaunchGame waits for it.
     (
       Model(
         gameReady = false,
+        startError = None,
         fullscreen = false,
         screen = Screen.Loadout,
         duel = None,
@@ -72,7 +73,20 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
   def update(model: Model): Msg => (Model, Cmd[IO, Msg]) =
     case Msg.LaunchGame =>
-      (model, Cmd.SideEffect(game.launch(GameContainerId)).map(_ => Msg.GameLaunched))
+      // The first render can take longer than the first timer on a slow or busy device. Launching before the container
+      // exists makes Indigo throw "Missing Element", and the game would wait at "Loading..." forever. So try again
+      // shortly until it is there, and show any other launch error instead of losing it.
+      if org.scalajs.dom.document.getElementById(GameContainerId) == null then
+        (model, Cmd.Run(IO.sleep(50.millis))(_ => Msg.LaunchGame))
+      else
+        val launch = IO(game.launch(GameContainerId)).attempt.map {
+          case Right(_)    => Msg.GameLaunched
+          case Left(error) => Msg.LaunchFailed(Option(error.getMessage).getOrElse(error.toString))
+        }
+        (model, Cmd.Run(launch)(identity))
+
+    case Msg.LaunchFailed(reason) =>
+      (model.copy(startError = Some(reason)), Cmd.None)
 
     case Msg.GameLaunched | Msg.NoOp =>
       (model, Cmd.None)
@@ -108,6 +122,9 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
     case Msg.SelectWeapon(weapon) =>
       (model.copy(loadout = LoadoutEditing.selectWeapon(model.loadout, weapon)), Cmd.None)
+
+    case Msg.SelectPreset(preset) =>
+      (model.copy(loadout = LoadoutEditing.selectPreset(model.loadout, preset)), Cmd.None)
 
     case Msg.SelectArmour(armour) =>
       (model.copy(loadout = LoadoutEditing.selectArmour(model.loadout, armour)), Cmd.None)

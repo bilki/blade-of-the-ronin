@@ -16,12 +16,18 @@ final case class Weapon(id: String, name: String, description: String, reach: In
 
 /** Body armour. Loaded from `assets/data/armour.json`.
   *
-  * @param protection
-  *   Each point lowers the chance that a hit against the wearer is clean by `Balance.ProtectionCleanReduction` percentage points.
+  * @param covers
+  *   Body parts it protects. A hit there does `Balance.ArmourAbsorbs` less damage, and a hit it absorbs completely leaves no wound.
+  * @param absorbs
+  *   How many hits it can take before it is cut through and stops protecting, for the rest of the duel.
+  * @param encumbrance
+  *   Ticks added to every strike, guard and step: the price of wearing it.
   * @param mods
-  *   Added to the wearer's stats. May be negative.
+  *   Added to the wearer's stats. May be negative: weight slows you down.
   */
-final case class Armour(id: String, name: String, description: String, protection: Int, mods: Stats)
+final case class Armour(id: String, name: String, description: String, covers: Set[HitLocation], absorbs: Int, encumbrance: Int, mods: Stats):
+  def protects(location: HitLocation): Boolean = covers.contains(location)
+  def isWorn: Boolean = covers.nonEmpty
 
 /** A condition for using a technique. */
 enum Requirement derives CanEqual:

@@ -114,7 +114,7 @@ enum DuelEvent derives CanEqual:
   * @param guarding
   *   True from a Guard action until the fighter's next action. A guard only covers the fighter's current stance line.
   * @param balance
-  *   0 to `Balance.MaxBalance`. At zero the fighter is off balance: cannot guard, and every hit against them is clean. Acting ends it. Guarding, waiting and changing stance recover balance.
+  *   0 to `maxBalance`. At zero the fighter is off balance: cannot guard, and every hit against them is clean. Acting ends it. Guarding, waiting and changing stance recover balance.
   * @param stats
   *   Effective stats: the distributed points plus armour modifiers.
   * @param techniques
@@ -139,12 +139,17 @@ final case class Fighter(
     techniques: List[TechniqueDef],
     wounds: Wounds,
     balance: Int,
+    maxBalance: Int,
+    armourLeft: Int,
     riposting: Boolean,
     unbreakable: Boolean,
     readableTells: Set[TellKind]
 ):
 
   def offBalance: Boolean = balance <= 0
+
+  /** True when armour still protects this body part: it covers it and has not been cut through. */
+  def armoured(location: HitLocation): Boolean = armourLeft > 0 && armour.protects(location)
 
   /** Weapon weight plus the leverage that strength lends. Compared against the other fighter's when a strike meets a guard. */
   def leverage: Int = weapon.weight + Derived.weightBonus(stats)
@@ -166,7 +171,9 @@ object Fighter:
       stats = stats,
       techniques = loadout.techniques,
       wounds = Wounds.None,
-      balance = Balance.MaxBalance,
+      balance = Derived.maxBalance(stats),
+      maxBalance = Derived.maxBalance(stats),
+      armourLeft = loadout.armour.absorbs,
       riposting = false,
       unbreakable = false,
       readableTells = loadout.perks.tells

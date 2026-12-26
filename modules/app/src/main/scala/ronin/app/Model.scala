@@ -6,6 +6,7 @@ import ronin.rules.Archetype
 import ronin.rules.Armour
 import ronin.rules.Duel
 import ronin.rules.Loadout
+import ronin.rules.Preset
 import ronin.rules.Mastery
 import ronin.rules.Ruleset
 import ronin.rules.StatKind
@@ -19,12 +20,14 @@ enum Screen derives CanEqual:
 enum Msg:
   case LaunchGame
   case GameLaunched
+  case LaunchFailed(reason: String)
   case FromGame(msg: GameMsg)
 
   // Loadout screen
   case AdjustStat(stat: StatKind, delta: Int)
   case SelectWeapon(weapon: Weapon)
   case SelectArmour(armour: Armour)
+  case SelectPreset(preset: Preset)
   case ToggleTechnique(technique: TechniqueDef)
   case ToggleLethal
   case ToggleMute
@@ -87,6 +90,7 @@ final case class ShownLabel(id: Int, label: Narration.Label, x: Double, y: Doubl
   */
 final case class Model(
     gameReady: Boolean,
+    startError: Option[String],
     fullscreen: Boolean,
     screen: Screen,
     duel: Option[Duel],

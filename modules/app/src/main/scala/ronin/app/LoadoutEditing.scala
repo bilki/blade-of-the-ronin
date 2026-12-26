@@ -3,6 +3,7 @@ package ronin.app
 import ronin.rules.Armour
 import ronin.rules.Loadout
 import ronin.rules.Perks
+import ronin.rules.Preset
 import ronin.rules.StatKind
 import ronin.rules.Stats
 import ronin.rules.TechniqueDef
@@ -31,6 +32,10 @@ object LoadoutEditing:
   /** Applies newly earned perks. Points already spent stay spent, and techniques that are no longer allowed are dropped. */
   def withPerks(loadout: Loadout, perks: Perks): Loadout =
     normalise(loadout.copy(perks = perks))
+
+  /** Takes a preset's attributes, weapon and armour. Earned perks stay, and techniques the new build allows stay taken. */
+  def selectPreset(loadout: Loadout, preset: Preset): Loadout =
+    normalise(loadout.copy(stats = preset.loadout.stats, weapon = preset.loadout.weapon, armour = preset.loadout.armour))
 
   def selectArmour(loadout: Loadout, armour: Armour): Loadout =
     normalise(loadout.copy(armour = armour))

@@ -55,6 +55,8 @@ object Narration:
   private def headlineFor(event: DuelEvent, foe: String): String = event match
     case DuelEvent.Ended(FighterId.Player)   => "Victory"
     case DuelEvent.Ended(FighterId.Opponent) => "Defeat"
+    case DuelEvent.Struck(FighterId.Player, StrikeResult.Hit(0, _, _)) => s"${possessive(foe)} armour turns your cut"
+    case DuelEvent.Struck(_, StrikeResult.Hit(0, _, _))                => s"Your armour turns $foe's cut"
     case DuelEvent.Struck(FighterId.Player, StrikeResult.Hit(_, at, clean)) =>
       s"${if clean then "Clean! " else ""}You cut ${possessive(foe)} ${part(at)}"
     case DuelEvent.Struck(_, StrikeResult.Hit(_, at, clean)) =>
@@ -106,6 +108,8 @@ object Narration:
     def tone(target: FighterId, goodForTarget: Boolean): Tone =
       if (target == FighterId.Player) == goodForTarget then Tone.Good else Tone.Bad
     event match
+      case DuelEvent.Struck(attacker, StrikeResult.Hit(0, _, _)) =>
+        List(Label(attacker.other, "Glance", tone(attacker.other, goodForTarget = true)))
       case DuelEvent.Struck(attacker, StrikeResult.Hit(damage, at, clean)) =>
         val target = attacker.other
         List(Label(target, s"${if clean then "Clean " else ""}-$damage ${part(at)}", tone(target, goodForTarget = false)))
@@ -141,6 +145,8 @@ object Narration:
       case DuelEvent.Struck(who, StrikeResult.Whiff)   => s"${name(who)} struck at nothing."
       case DuelEvent.Struck(who, StrikeResult.Blocked) => s"${name(who)} struck and ${was(who)} blocked."
       case DuelEvent.Struck(who, StrikeResult.Parried) => s"${name(who)} struck, ${was(who)} parried and staggered."
+      case DuelEvent.Struck(who, StrikeResult.Hit(0, at, _)) =>
+        s"${name(who)} struck the ${part(at)}, and the armour turned the blade."
       case DuelEvent.Struck(who, StrikeResult.Hit(damage, at, clean)) =>
         s"${name(who)} landed a ${if clean then "clean " else ""}hit to the ${part(at)} for $damage."
       case DuelEvent.BalanceBroken(who)        => s"${name(who)} lost balance."
@@ -157,5 +163,5 @@ object Narration:
 
   /** The log line for the start of a duel. */
   def opening(duel: Duel): String =
-    val kit = List(Some(duel.opponent.weapon.name), Option.when(duel.opponent.armour.protection > 0)(duel.opponent.armour.name)).flatten.mkString(", ")
+    val kit = List(Some(duel.opponent.weapon.name), Option.when(duel.opponent.armour.isWorn)(duel.opponent.armour.name)).flatten.mkString(", ")
     s"Standoff against ${duel.archetype.name} ($kit)."

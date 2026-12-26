@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
-  act, button, clickLength, counts, dismissHint, openGame, press, recordAudio, settle, startDuel,
+  act, button, stepZone, tapStep, waitForTurn, clickLength, counts, dismissHint, openGame, press, recordAudio, settle, startDuel,
 } from './helpers';
 
 test.beforeEach(async ({ page }) => {
@@ -21,8 +21,8 @@ test('menu buttons click, combat controls and tutorial hints do not', async ({ p
     }
   };
   await check('tutorial hint', false, () => dismissHint(page, testInfo));
-  await check('attribute minus', true, () => press(page.locator('.stat-row').nth(3).getByRole('button', { name: '-' }), testInfo));
-  await check('attribute plus that spends the last point', true, () => press(page.locator('.stat-row').nth(1).getByRole('button', { name: '+' }), testInfo));
+  await check('attribute minus', true, () => press(page.getByRole('button', { name: 'Lower Endurance' }), testInfo));
+  await check('attribute plus that spends the last point', true, () => press(page.getByRole('button', { name: 'Raise Agility' }), testInfo));
   await check('weapon card', true, () => press(page.locator('.choice', { hasText: 'Tanto' }), testInfo));
   await check('Choose opponent', true, () => press(button(page, 'Choose opponent'), testInfo));
   await check('tutorial hint', false, () => dismissHint(page, testInfo));
@@ -32,7 +32,11 @@ test('menu buttons click, combat controls and tutorial hints do not', async ({ p
     await expect(button(page, 'Strike')).toBeEnabled();
   });
   await check('Strike', false, () => act(page, testInfo, 'Strike'));
-  await check('step arrow', false, () => act(page, testInfo, 'Step in'));
+  await check('step arrow', false, async () => {
+    // Either direction will do: duels are random, and the opponent may already be adjacent.
+    await tapStep(page, testInfo, (await stepZone(page, 'in')) ? 'in' : 'out');
+    await waitForTurn(page);
+  });
   await check('New, in the duel header', true, () => press(button(page, 'New'), testInfo));
 });
 

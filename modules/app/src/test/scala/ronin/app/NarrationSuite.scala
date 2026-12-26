@@ -74,6 +74,15 @@ class NarrationSuite extends munit.FunSuite:
     assertEquals(Narration.labels(Struck(Player, StrikeResult.Blocked), duel), List(Label(Opponent, "Block", Tone.Neutral)))
   }
 
+  test("a hit the armour absorbed reads as a glance, not as zero damage") {
+    val glance = Struck(Player, StrikeResult.Hit(0, HitLocation.Torso, false))
+    assertEquals(Narration.labels(glance, duel), List(Label(Opponent, "Glance", Tone.Bad)))
+    assertEquals(Narration.headline(List(glance), duel), "Kenji's armour turns your cut")
+    assertEquals(Narration.headline(List(Struck(Opponent, StrikeResult.Hit(0, HitLocation.Legs, true))), duel), "Your armour turns Kenji's cut")
+    assertEquals(Narration.labels(Struck(Opponent, StrikeResult.Hit(0, HitLocation.Legs, true)), duel), List(Label(Player, "Glance", Tone.Good)))
+    assert(Narration.describe(glance, duel).contains("armour turned the blade"))
+  }
+
   test("movement, waiting and the end of the duel get no label") {
     List(Moved(Player, 2), Waited(Opponent), Ended(Player)).foreach(e => assertEquals(Narration.labels(e, duel), Nil, e.toString))
   }

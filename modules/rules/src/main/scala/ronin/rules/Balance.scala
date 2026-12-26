@@ -4,6 +4,11 @@ package ronin.rules
 object Balance:
   val ArenaWidth: Int = 10
 
+  /** Initiative is counted in ticks. Data files give costs in beats; one beat is this many ticks. The fine clock is what
+    * lets every attribute point change a cost.
+    */
+  val Tick: Int = 10
+
   /** Extra damage of a clean hit, and of a hit to the head. They do not stack. */
   val CleanHitBonus: Int = 1
   val HeadHitBonus: Int  = 1
@@ -13,11 +18,11 @@ object Balance:
   val CleanHitChanceEven: Int         = 25
   val CleanHitChanceDisadvantage: Int = 10
 
-  /** Percentage points each point of armour protection takes off the chance that a hit against the wearer is clean. */
-  val ProtectionCleanReduction: Int = 20
+  /** Damage armour takes off a hit to a part it covers. */
+  val ArmourAbsorbs: Int = 1
 
-  /** Initiative a riposte parry gives back to the defender. */
-  val RiposteBonus: Int = 2
+  /** Initiative, in ticks, a riposte parry gives back to the defender. */
+  val RiposteBonus: Int = 2 * Tick
 
   /** Added to the chance that a hit against a head-wounded fighter is clean, per wound level. */
   val HeadWoundCleanBonus: Int = 15
@@ -27,34 +32,38 @@ object Balance:
 
   val MaxWoundLevel: Int = 2
 
-  /** Initiative a parried attacker loses. */
-  val ParryStagger: Int = 2
+  /** Initiative, in ticks, a parried attacker loses. */
+  val ParryStagger: Int = 2 * Tick
 
-  /** Initiative the loser of the standoff matchup starts behind. */
-  val StandoffEdge: Int = 2
+  /** Initiative, in ticks, the loser of the standoff matchup starts behind. */
+  val StandoffEdge: Int = 2 * Tick
 
   /** A weapon this much heavier than the guarding weapon breaks the guard. */
   val GuardBreakWeightGap: Int = 2
 
+  /** Balance of a fighter with the default endurance of 3. Each fighter's own maximum is `Fighter.maxBalance`. */
   val MaxBalance: Int = 3
 
   val PlayerStart: Int   = 1
   val OpponentStart: Int = 8
 
-  /** Initiative cost of an action for a given fighter, with weapon, attribute, technique and wound adjustments. Never below 1. */
+  /** Initiative cost of an action for a given fighter, in ticks, with weapon, attribute, technique and wound adjustments.
+    * Never below half a beat.
+    */
   def cost(fighter: Fighter, action: Action): Int =
-    val strike = fighter.weapon.strikeCost + Derived.strikeCostModifier(fighter.stats) + fighter.wounds.arms
-    val guard  = 2 + Derived.guardCostModifier(fighter.stats) + fighter.wounds.torso
+    val load   = fighter.armour.encumbrance
+    val strike = fighter.weapon.strikeCost * Tick + Derived.strikeCostModifier(fighter.stats) + fighter.wounds.arms * Tick + load
+    val guard  = 2 * Tick + Derived.guardCostModifier(fighter.stats) + fighter.wounds.torso * Tick + load
     val raw = action match
-      case Action.StepIn | Action.StepOut => Derived.stepCost(fighter.stats) + fighter.wounds.legs
+      case Action.StepIn | Action.StepOut => Derived.stepCost(fighter.stats) + fighter.wounds.legs * Tick + load
       case Action.Strike                  => strike
       case Action.Guard                   => guard
-      case Action.Wait                    => 2
-      case Action.SetStance(_)            => 1
+      case Action.Wait                    => 2 * Tick
+      case Action.SetStance(_)            => Tick
       case Action.UseTechnique(id) =>
-        val modifier = fighter.techniques.find(_.id == id).map(_.costModifier).getOrElse(0)
+        val modifier = fighter.techniques.find(_.id == id).map(_.costModifier).getOrElse(0) * Tick
         if Techniques.isStrike(id) then strike + modifier else guard + modifier
-    math.max(1, raw)
+    math.max(Tick / 2, raw)
 
   def cleanHitChance(attacker: Stance, defender: Stance): Int =
     if attacker.beats(defender) then CleanHitChanceAdvantage
