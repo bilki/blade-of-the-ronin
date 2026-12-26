@@ -2,7 +2,6 @@ package ronin.app
 
 import cats.effect.IO
 import ronin.game.DuelGame
-import ronin.game.Hud
 import ronin.game.GameMsg
 import ronin.game.Layout
 import ronin.game.StepArrows
@@ -74,7 +73,18 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       Cmd.Run(IO.sleep(50.millis))(_ => Msg.LaunchGame)
     )
 
-  def update(model: Model): Msg => (Model, Cmd[IO, Msg]) =
+  /** The headline and the line under it, as the game draws them under the status bar. */
+  private def caption(model: Model): (String, String) =
+    (model.message, if model.busy then "" else model.duel.fold("")(Narration.subline))
+
+  /** Every update, plus the caption sent to the game whenever it changes. */
+  def update(model: Model): Msg => (Model, Cmd[IO, Msg]) = msg =>
+    val (next, cmd) = step(model)(msg)
+    val (h, s)      = caption(next)
+    if next.gameReady && caption(next) != caption(model) then (next, Cmd.Batch(cmd, bridge.publish(GameMsg.Caption(h, s))))
+    else (next, cmd)
+
+  private def step(model: Model): Msg => (Model, Cmd[IO, Msg]) =
     case Msg.LaunchGame =>
       // The first render can take longer than the first timer on a slow or busy device. Launching before the container
       // exists makes Indigo throw "Missing Element", and the game would wait at "Loading..." forever. So try again
@@ -395,23 +405,16 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       )(t.name)
     }
 
-  /** Percentages placing a point of the 480x270 scene on the canvas. */
-  private def at(x: Double, y: Double, extra: String = ""): Attr[Msg] =
-    attribute("style", f"left:${x / Layout.Width * 100}%.2f%%;top:${y / Layout.Height * 100}%.2f%%;$extra")
-
-  /** The words of the status bar, over the shapes the game draws (`Hud`): names, the track's hint and the caption. */
+  /** The caption as text, for screen readers and tests. The game draws it (`Hud.words`). */
   private def hudText(model: Model): List[Html[Msg]] =
     model.duel.toList.flatMap { duel =>
+      // The game draws these words in the pixel font; they are kept here, unseen, for screen readers and tests.
       List(
-        div(`class` := "hud-name left", at(Hud.NameInset.toDouble, Hud.NameY.toDouble))("You"),
-        div(`class` := "hud-name right", at((Layout.Width - Hud.NameInset).toDouble, Hud.NameY.toDouble))(Narration.foeName(duel)),
-        div(`class` := "hud-caption", at(Layout.Width / 2.0, Hud.CaptionY.toDouble))(
+        div(`class` := "hud-caption visually-hidden", attribute("aria-live", "polite"))(
           div(`class` := "hud-message")(model.message),
           div(`class` := "hud-initiative")(if model.busy then "" else Narration.subline(duel))
         )
-      ) ++ Option.when(!duel.standoff)(
-        div(`class` := "hud-track-hint", at((Hud.TrackLeft - 4).toDouble, Hud.TrackY.toDouble))("acts first")
-      ).toList
+      )
     }
 
   /** Stances in the left gutter. */

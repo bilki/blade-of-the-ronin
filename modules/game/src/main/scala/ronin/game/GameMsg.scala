@@ -23,3 +23,6 @@ enum GameMsg derives CanEqual:
 
   /** Tyrian to Indigo: a menu button was pressed, play the click. */
   case UiClick
+
+  /** Tyrian to Indigo: the headline and the line under it, drawn under the status bar. */
+  case Caption(headline: String, subline: String)

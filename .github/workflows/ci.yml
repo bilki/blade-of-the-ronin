@@ -28,6 +28,8 @@ jobs:
         run: python3 scripts/check-audio.py
       - name: Check third-party notices
         run: python3 scripts/third-party-notices.py --check
+      - name: Check the fonts are built from their source
+        run: pip install fonttools==4.69.1 && python3 scripts/make-fonts.py --check
       - name: Test
         run: sbt -batch test
       - name: Build site

@@ -17,7 +17,9 @@ final case class Model(
     queue: List[Frame],
     effect: Option[Effect],
     playing: Boolean,
-    muted: Boolean
+    muted: Boolean,
+    headline: String = "",
+    subline: String = ""
 )
 
 type Bridge = TyrianIndigoBridge[IO, GameMsg, Model]
@@ -45,7 +47,8 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
             .withClearColor(RGBA.fromHexString("14110f"))
         )
         .withSubSystems(tyrian)
-        .withAssets(Sound.all)
+        .withAssets(Sound.all ++ Type.assets)
+        .withFonts(Type.fonts)
     )
 
   def setup(bootData: Unit, assetCollection: AssetCollection, dice: Dice): Outcome[Startup[Unit]] =
@@ -70,6 +73,9 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
     case tyrian.TyrianEvent.Receive(GameMsg.SetMuted(muted)) =>
       // Unmuting is confirmed with a click. Muting is silent.
       Outcome(model.copy(muted = muted)).addGlobalEvents(Batch.fromList(if muted then Nil else List(Sound.play(Sound.UiClick))))
+
+    case tyrian.TyrianEvent.Receive(GameMsg.Caption(headline, subline)) =>
+      Outcome(model.copy(headline = headline, subline = subline))
 
     case tyrian.TyrianEvent.Receive(GameMsg.UiClick) =>
       Outcome(model).addGlobalEvents(Batch.fromList(if model.muted then Nil else List(Sound.play(Sound.UiClick))))
