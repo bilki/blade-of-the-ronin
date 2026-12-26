@@ -69,7 +69,9 @@ object Lessons:
     kenji.copy(id = "sensei", name = "Sensei", title = "Training partner", loadout = kenji.loadout.copy(armour = Armours.None, techniques = Nil))
 
   /** Rounds never end the bout: health and wounds are restored before each round that needs it. */
-  private def fresh(f: Fighter): Fighter = f.copy(health = f.maxHealth, wounds = Wounds.None, balance = f.maxBalance, guarding = false)
+  private def fresh(f: Fighter): Fighter =
+    val pips = Derived.maxBalance(f.stats)
+    f.copy(health = f.maxHealth, wounds = Wounds.None, balance = pips, maxBalance = pips, guarding = false)
 
   /** Places the fighters, with clocks relative to the later of the current ones so the numbers keep counting up. */
   private def arrange(
@@ -171,7 +173,7 @@ object Lessons:
       Action.Wait,
       "Hold.",
       None,
-      "Clean hit. Off balance lasts a whole round; then the fighter gets a pip back."
+      "Decisive cut: a hit on an off-balance fighter is clean and does 1 more, up to the usual cap. His wound slows him all duel."
     ),
     Page.Round(
       "Tells can lie",
@@ -217,7 +219,7 @@ object Lessons:
   def commit(d: Duel, r: Page.Round): Duel =
     val tell = r.tell.getOrElse {
       if d.recovering(Opponent) then Tells.recovering(d.opponent.stance)
-      else Tell(TellKind.of(r.opponent), feint = false, d.opponent.stance, Derived.readAccuracy(d.player.stats))
+      else Tell(TellKind.of(r.opponent), feint = false, d.opponent.stance, d.player.readAccuracy)
     }
     d.copy(pending = Some(Pending(r.commit, r.opponent, tell, r.opponentReaction, d.reactionsFor(Player, r.commit))))
 

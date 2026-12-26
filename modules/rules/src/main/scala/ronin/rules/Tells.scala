@@ -43,7 +43,7 @@ object Tells:
   def recovering(line: Stance): Tell = Tell(None, feint = false, line, accuracy = 100, recovering = true)
 
   def read(action: Action, line: Stance, reader: Fighter, rng: Rng): (Tell, Rng) =
-    val accuracy     = Derived.readAccuracy(reader.stats)
+    val accuracy     = reader.readAccuracy
     val (r1, roll)   = rng.nextInt(100)
     val truth        = TellKind.of(action)
     val others       = Kinds.filterNot(_ == truth)

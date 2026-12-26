@@ -268,9 +268,9 @@ class OpponentsInDuelSuite extends munit.FunSuite:
     }
     Observed(strikes, guards, stepsIn, stepsOut, waits, techniques, distances.sum.toDouble / math.max(1, distances.size), wins, duels)
 
-  private lazy val kenji = observe(Catalog.default.archetype("kenji"), 120)
-  private lazy val hanzo = observe(Catalog.default.archetype("hanzo"), 120)
-  private lazy val akane = observe(Catalog.default.archetype("akane"), 120)
+  private lazy val kenji = observe(Catalog.default.archetype("kenji"), 400)
+  private lazy val hanzo = observe(Catalog.default.archetype("hanzo"), 400)
+  private lazy val akane = observe(Catalog.default.archetype("akane"), 400)
 
   test("Kenji guards the most") {
     assert(kenji.guardShare > hanzo.guardShare, s"$kenji $hanzo")

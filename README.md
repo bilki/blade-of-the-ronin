@@ -82,11 +82,11 @@ A weapon two weight classes heavier than the guarding weapon breaks the guard. A
 | Wound | Effect per level |
 | --- | --- |
 | Arms | Strikes cost 10 more ticks |
-| Legs | Steps cost 10 more ticks |
-| Torso | Guard costs 10 more ticks |
-| Head | Hits against you are 15% more likely to be clean |
+| Legs | Steps cost 10 more ticks, and reactions 5 more |
+| Torso | Guard costs 10 more ticks, and you have 1 balance pip fewer (at least 1) |
+| Head | Hits against you are 15% more likely to be clean, and you read tells right 15% less often |
 
-**Balance.** The teal pips under the health pips show balance (one pip per point of endurance). You lose 1 when your strike whiffs, when it is parried, and when you are hit in the legs. Guarding, waiting and changing stance recover 1. At zero you are off balance: you cannot guard and every hit against you is clean, until you act.
+**Balance.** The teal pips under the health pips show balance (one pip per point of endurance). You lose 1 when your strike whiffs, when it is parried, and when you are hit in the legs. Guarding, waiting and changing stance recover 1. At zero you are off balance for the next round: you cannot guard or react, and every hit against you is a **decisive cut**: clean, with 1 more damage before armour.
 
 **Lethality (optional).** The "Lethal" switch on the loadout screen makes a clean hit to the head or torso end the duel at once.
 

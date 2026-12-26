@@ -42,6 +42,7 @@ object Narration:
   /** How much an event matters for the headline. Higher wins; among equals the latest wins. None means it never makes the headline. */
   private def weight(event: DuelEvent): Option[Int] = event match
     case DuelEvent.Ended(_)                             => Some(100)
+    case DuelEvent.Decisive(_)                          => Some(90)
     case DuelEvent.Struck(_, StrikeResult.Hit(_, _, _)) => Some(80)
     case DuelEvent.Riposted(_)                          => Some(70)
     case DuelEvent.Lured(_)                             => Some(65)
@@ -62,6 +63,8 @@ object Narration:
   private def headlineFor(event: DuelEvent, foe: String): String = event match
     case DuelEvent.Ended(FighterId.Player)   => "Victory"
     case DuelEvent.Ended(FighterId.Opponent) => "Defeat"
+    case DuelEvent.Decisive(FighterId.Player) => s"Decisive cut on $foe"
+    case DuelEvent.Decisive(_)                => s"$foe's decisive cut"
     case DuelEvent.Struck(FighterId.Player, StrikeResult.Hit(0, _, _)) => s"${possessive(foe)} armour turns your cut"
     case DuelEvent.Struck(_, StrikeResult.Hit(0, _, _))                => s"Your armour turns $foe's cut"
     case DuelEvent.Struck(FighterId.Player, StrikeResult.Hit(_, at, clean)) =>
@@ -164,6 +167,7 @@ object Narration:
         List(Label(attacker, "Miss", tone(attacker, goodForTarget = false)))
       case DuelEvent.BalanceBroken(who) => List(Label(who, "Off balance", tone(who, goodForTarget = false)))
       case DuelEvent.Riposted(who)      => List(Label(who, "Riposte", tone(who, goodForTarget = true)))
+      case DuelEvent.Wounded(who, at, _) => List(Label(who, woundLabel(at), tone(who, goodForTarget = false)))
       case DuelEvent.TechniqueUsed(who, id) => List(Label(who, Catalog.default.technique(id).name, Tone.Neutral))
       case DuelEvent.StanceChanged(who, s)  => List(Label(who, stanceName(s), Tone.Neutral))
       case DuelEvent.Guarded(who)           => List(Label(who, "Guard", Tone.Neutral))
@@ -174,6 +178,24 @@ object Narration:
       case DuelEvent.Interrupted(who)               => List(Label(who, "Too late", tone(who, goodForTarget = false)))
       case DuelEvent.Recovering(who)                => List(Label(who, "Recovering", Tone.Neutral))
       case _                                        => Nil
+
+  /** One or two words over a fighter who was just wounded: what the wound does to them. */
+  def woundLabel(location: HitLocation): String = location match
+    case HitLocation.Head  => "Dazed"
+    case HitLocation.Arms  => "Slow strikes"
+    case HitLocation.Torso => "Short of breath"
+    case HitLocation.Legs  => "Slow feet"
+
+  /** What a wound at this level does, in numbers. */
+  def woundEffect(location: HitLocation, level: Int): String =
+    import ronin.rules.Balance
+    location match
+      case HitLocation.Head  => s"tells read right ${Balance.HeadWoundReadPenalty * level}% less often, hits land clean ${Balance.HeadWoundCleanBonus * level}% more often"
+      case HitLocation.Arms  => s"strikes cost ${Balance.Tick * level} more ticks"
+      case HitLocation.Torso =>
+        val pips = Balance.TorsoWoundBalanceLoss * level
+        s"guards cost ${Balance.Tick * level} more ticks, and balance has $pips ${if pips == 1 then "pip" else "pips"} fewer"
+      case HitLocation.Legs  => s"steps cost ${Balance.Tick * level} more ticks, reactions ${Balance.LegWoundReactionTicks * level} more"
 
   // --- log ------------------------------------------------------------------------------------
 
@@ -200,6 +222,11 @@ object Narration:
       case DuelEvent.BalanceBroken(who)        => s"${name(who)} lost balance."
       case DuelEvent.TechniqueUsed(who, id)    => s"${name(who)} used ${Catalog.default.technique(id).name}."
       case DuelEvent.Riposted(who)             => s"${name(who)} answered with a riposte."
+      case DuelEvent.Decisive(who)             => s"${name(who)} caught ${if who == FighterId.Player then foe else "you"} off balance: a decisive cut."
+      case DuelEvent.Wounded(who, at, level)   =>
+        val whose = if who == FighterId.Player then "Your" else possessive(foe)
+        val verb  = if at == HitLocation.Arms || at == HitLocation.Legs then "are" else "is"
+        s"$whose ${part(at)} $verb ${if level > 1 then "badly wounded" else "wounded"}: ${woundEffect(at, level)}."
       case DuelEvent.Feinted(who)              => s"${name(who)} feinted."
       case DuelEvent.Reacted(who, to)          => s"${name(who)} read the tell and switched to ${actionName(to).toLowerCase}."
       case DuelEvent.Lured(who)                => s"${name(who)} fell for the feint and lost balance."

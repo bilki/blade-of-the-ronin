@@ -117,6 +117,12 @@ enum DuelEvent derives CanEqual:
 
   /** The fighter's balance reached zero. They are open until their next action. */
   case BalanceBroken(who: FighterId)
+
+  /** A hit on an off-balance fighter: a decisive cut, with extra damage. Comes right before the hit. */
+  case Decisive(attacker: FighterId)
+
+  /** A hit wounded the fighter at `location`, now at `level` (1 or 2). Comes right after the hit. */
+  case Wounded(who: FighterId, location: HitLocation, level: Int)
   case StanceChanged(who: FighterId, stance: Stance)
   case Struck(who: FighterId, result: StrikeResult)
   case Ended(winner: FighterId)
@@ -164,6 +170,12 @@ final case class Fighter(
 ):
 
   def offBalance: Boolean = balance <= 0
+
+  /** Chance, in percent, of reading a tell right: focus, less for each head wound. */
+  def readAccuracy: Int = math.max(5, Derived.readAccuracy(stats) - Balance.HeadWoundReadPenalty * wounds.head)
+
+  /** Balance pips with these wounds: endurance, one fewer per torso wound level, at least 1. */
+  def woundedMaxBalance(w: Wounds): Int = math.max(1, Derived.maxBalance(stats) - Balance.TorsoWoundBalanceLoss * w.torso)
 
   /** True when armour still protects this body part: it covers it and has not been cut through. */
   def armoured(location: HitLocation): Boolean = armourLeft > 0 && armour.protects(location)
