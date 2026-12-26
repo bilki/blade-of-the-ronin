@@ -22,12 +22,12 @@ test('the tutorial walks through every lesson and ends on the regular start', as
     const title = ((await lesson.locator('.lesson-title').textContent()) ?? '').trim();
     if (titles.at(-1) !== title) titles.push(title);
     const next = lesson.locator('button.lesson-next');
-    const expected = page.locator('.overlay button.expected');
+    const expected = page.locator('.gutter button.expected');
     if (title.startsWith('Parry') && (await holdButton(page).count())) {
       // The reaction phase: the tell is the headline, the subline says what was chosen and how far to trust the read.
       await expect(page.locator('.hud-message')).toHaveText('Sensei readies a Mid cut');
       await expect(page.locator('.hud-initiative')).toContainText('Strike chosen · read 65%');
-      await expect(holdButton(page)).toHaveText('Hold: Strike');
+      await expect(holdButton(page)).toHaveAccessibleName('Hold: Strike');
       await expect(button(page, /^Step back \+\d+$/)).toBeVisible();
       await expect(button(page, 'Strike')).toHaveCount(0);
       await expect(button(page, 'Feint')).toHaveCount(0);
@@ -36,7 +36,7 @@ test('the tutorial walks through every lesson and ends on the regular start', as
     if (await next.count()) await press(next, testInfo);
     else if (await expected.count()) {
       // Only the asked-for control can be used.
-      const others = page.locator('.overlay-bottom button:not(.expected):not(.active):not([disabled])');
+      const others = page.locator('.combat-controls button:not(.expected):not(.active):not([disabled])');
       await expect(others).toHaveCount(0);
       await press(expected, testInfo);
     } else if (title.startsWith('Footwork')) await tapStep(page, testInfo, 'in');

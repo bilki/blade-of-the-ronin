@@ -20,11 +20,16 @@ button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .game-frame { width: 100%; height: 100%; background: #000; }
 .game-frame canvas { width: 100% !important; height: 100% !important; image-rendering: pixelated; display: block; }
 
-/* The headline sits top-left and stops where the top-right buttons start, so it never runs under them. */
-.hud { flex: 1; min-width: 0; pointer-events: none; color: #fff; text-align: left; padding-top: 0.5cqh;
-  font-size: clamp(11px, 2.8cqw, 24px); text-shadow: 0 1px 3px #000, 0 0 6px #000; }
-.hud-message { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-.hud-initiative { opacity: 0.85; font-size: 0.72em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Words over the canvas's status bar (the game draws the bars, track and intent box). Placed in scene percentages. */
+.hud-text { position: absolute; inset: 0; pointer-events: none; color: #f1e6d2; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+.hud-text > div { position: absolute; white-space: nowrap; }
+.hud-name { font-weight: 700; color: #f2c14e; font-size: clamp(10px, 2.2cqw, 18px); }
+.hud-name.left { transform: translate(0, 0); }
+.hud-name.right { transform: translate(-100%, 0); }
+.hud-track-hint { transform: translate(-100%, -55%); font-size: clamp(8px, 1.5cqw, 12px); opacity: 0.7; }
+.hud-caption { transform: translate(-50%, 0); text-align: center; max-width: 64cqw; }
+.hud-message { overflow: hidden; text-overflow: ellipsis; font-weight: 700; color: #fff; font-size: clamp(11px, 2.7cqw, 22px); }
+.hud-initiative { opacity: 0.85; font-size: clamp(9px, 1.9cqw, 15px); overflow: hidden; text-overflow: ellipsis; }
 
 /* Labels float above the fighter an event happened to, then fade. */
 .labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -41,29 +46,47 @@ button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 }
 
 /* The duel log: every event, newest first. */
-.log-panel { position: absolute; top: 12cqh; right: 1.5cqw; width: min(60cqw, 420px); max-height: 62cqh; overflow-y: auto; z-index: 5;
+.log-panel { position: absolute; top: 34cqh; right: 1.5cqw; width: min(60cqw, 420px); max-height: 62cqh; overflow-y: auto; z-index: 5;
   background: rgba(20, 17, 15, 0.92); border: 1px solid rgba(201, 183, 156, 0.4); padding: 1cqh 1.5cqw; text-align: left; cursor: pointer;
   font-size: clamp(10px, 2cqw, 15px); scrollbar-width: thin; }
 .log-title { color: #f2c14e; margin-bottom: 0.6cqh; }
 .log-line { margin: 0.4cqh 0; color: #f1e6d2; }
-.overlay button.small.active { background: rgba(242, 193, 78, 0.85); color: #14110f; border-color: #f2c14e; }
 
-/* Controls drawn over the canvas. The containers ignore the pointer so only the buttons catch taps. */
-.overlay { position: absolute; left: 0; right: 0; display: flex; gap: 1.5cqw; padding: 0 1.5cqw; box-sizing: border-box; pointer-events: none; }
-.overlay-top { top: 1.5cqh; justify-content: space-between; align-items: flex-start; }
-.top-buttons { display: flex; gap: 1.5cqw; flex: none; }
-.overlay-bottom { bottom: 2cqh; justify-content: space-between; align-items: flex-end; }
-.overlay-bottom.standoff { justify-content: center; }
-.cluster { display: flex; gap: 1.2cqw; justify-content: flex-end; }
-.cluster-column { display: flex; flex-direction: column; align-items: flex-end; gap: 1cqh; }
-.overlay button.tech { background: rgba(74, 163, 162, 0.55); border-color: rgba(74, 163, 162, 0.9); }
-.overlay button.tech:disabled { background: rgba(20, 17, 15, 0.6); }
-.overlay button { pointer-events: auto; font: inherit; font-size: clamp(11px, 2.4cqw, 20px); min-height: 40px; padding: 0 1.8cqw;
-  color: #f1e6d2; background: rgba(20, 17, 15, 0.72); border: 1px solid rgba(201, 183, 156, 0.4); cursor: pointer; }
-.overlay button.primary { background: rgba(164, 22, 26, 0.85); border-color: rgba(255, 255, 255, 0.4); }
-.overlay button.stance.active { background: rgba(242, 193, 78, 0.85); color: #14110f; border-color: #f2c14e; }
-.overlay button.small { min-height: 36px; font-size: clamp(10px, 2.1cqw, 16px); padding: 0 2cqw; }
-.overlay button:disabled { opacity: 0.4; cursor: default; }
+/* Controls in the side gutters. On a phone wider than 16:9 they sit beside the canvas; where there is no room
+   (16:9 or narrower) the same gutters lie over the canvas edges. */
+.stage { position: relative; }
+.gutter { position: absolute; top: 0; bottom: 0; z-index: 4; box-sizing: border-box; padding: 6px 5px;
+  width: max(clamp(60px, 9cqw, 104px), calc((100cqw - min(100cqw, 100cqh * 16 / 9)) / 2));
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; pointer-events: none; }
+.gutter-left { left: 0; }
+.gutter-right { right: 0; }
+.gutter > * { pointer-events: auto; }
+.gutter-label { font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; opacity: 0.65; text-align: center; pointer-events: none; }
+.combat-controls { display: flex; flex-direction: column; gap: 6px; }
+.gutter button { font: inherit; color: #f1e6d2; background: #2b2420; border: 2px solid #5c4a1f; box-shadow: inset 0 -3px 0 #14110f;
+  width: 100%; min-height: 46px; padding: 2px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+.gutter button:disabled { opacity: 0.38; cursor: default; }
+.gutter button.primary { background: #a4161a; border-color: #e06a4a; }
+.ctl-big { font-weight: 700; font-size: clamp(12px, 1.8cqw, 17px); }
+.ctl-small { font-size: clamp(9px, 1.3cqw, 12px); opacity: 0.8; }
+.gutter button.tech { background: rgba(74, 163, 162, 0.55); border-color: rgba(74, 163, 162, 0.9); font-size: 12px; }
+.stance-widget { gap: 0; border: 2px solid #5c4a1f; }
+.stance-widget button { border: 0; border-bottom: 1px solid #14110f; box-shadow: none; min-height: 44px; font-weight: 700; }
+.stance-widget button:last-child { border-bottom: 0; }
+.stance-widget button.active { background: #f2c14e; color: #14110f; }
+.stance-widget button.beats { box-shadow: inset 0 0 0 2px #f2c14e; }
+.gutter .menu-button { margin-bottom: auto; align-self: center; width: 46px; min-height: 40px; height: 40px; gap: 4px; }
+.menu-button span { display: block; width: 18px; height: 2px; background: #f1e6d2; }
+.menu-button.open { background: #f2c14e; }
+.menu-button.open span { background: #14110f; }
+.gutter button.expected { border-color: #f2c14e; box-shadow: 0 0 0 2px #f2c14e; animation: expected-pulse 1.1s ease-in-out infinite; }
+
+/* Pause menu */
+.pause { position: absolute; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.6); display: flex; align-items: center; justify-content: center; }
+.pause-box { display: flex; flex-direction: column; gap: 6px; min-width: min(46cqw, 260px); padding: 10px 14px; background: #1f1a16; border: 1px solid #f2c14e; }
+.pause-title { margin: 0 0 4px; color: #f2c14e; letter-spacing: 0.2em; text-transform: uppercase; font-size: 14px; }
+.pause-box button { min-height: 40px; padding: 6px 12px; background: #2b2420; border: 1px solid #5c4a1f; font-size: 14px; }
+.pause-box button.primary { background: #a4161a; border-color: #e06a4a; }
 
 button { font: inherit; padding: 12px 18px; min-height: 44px; background: #a4161a; color: #fff; border: 0; cursor: pointer; }
 
@@ -179,12 +202,11 @@ button { font: inherit; padding: 12px 18px; min-height: 44px; background: #a4161
 .tutorial-body { margin: 0 0 6px; font-size: clamp(11px, 2.2cqw, 15px); }
 .tutorial-hint { margin: 0; font-size: clamp(10px, 1.8cqw, 12px); opacity: 0.6; text-align: right; }
 /* Guided tutorial: the lesson panel above the duel's bottom buttons. */
-.lesson { position: absolute; bottom: 17cqh; left: 8cqw; right: 8cqw; z-index: 6; display: flex; align-items: center; gap: 1.5cqw;
+.lesson { position: absolute; bottom: 3cqh; left: 11cqw; right: 11cqw; z-index: 6; display: flex; align-items: center; gap: 1.5cqw;
   background: rgba(31,26,22,0.92); border: 1px solid #f2c14e; padding: 0.8cqh 1.5cqw; text-align: left; font-size: clamp(10px, 2.1cqw, 16px); color: #f1e6d2; }
 .lesson-text { flex: 1; }
 .lesson-title { color: #f2c14e; }
 .lesson button.lesson-next { flex: none; min-height: 36px; padding: 0 2.5cqw; font-size: inherit; }
-.overlay button.expected { border-color: #f2c14e; box-shadow: 0 0 0 2px #f2c14e; animation: expected-pulse 1.1s ease-in-out infinite; }
 @keyframes expected-pulse { 50% { box-shadow: 0 0 0 4px rgba(242, 193, 78, 0.35); } }
 
 /* Title screen: a regular start or the tutorial. */

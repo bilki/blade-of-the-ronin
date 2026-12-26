@@ -190,6 +190,14 @@ export async function tapStep(page: Page, testInfo: TestInfo, step: 'in' | 'out'
   await tapScene(page, testInfo, zone.x + zone.width / 2, zone.y + zone.height / 2);
 }
 
+/** Opens the pause menu and presses one of its items. */
+export async function fromMenu(page: Page, testInfo: TestInfo, item: string | RegExp | Locator): Promise<void> {
+  await press(button(page, 'Menu'), testInfo);
+  const target = typeof item === 'string' || item instanceof RegExp ? page.locator('.pause-box').getByRole('button', { name: item, exact: typeof item === 'string' }) : item;
+  await press(target, testInfo);
+  await expect(page.locator('.pause')).toHaveCount(0);
+}
+
 /** The button that keeps the committed action, shown while the player reads the tell. */
 export const holdButton = (page: Page) => button(page, /^Hold: /);
 

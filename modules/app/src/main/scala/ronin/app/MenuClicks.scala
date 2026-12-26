@@ -25,7 +25,7 @@ object MenuClicks:
     target match
       case el: dom.Element =>
         Option(el.closest("button")).exists(b =>
-          !b.hasAttribute("disabled") && !b.hasAttribute(Silent) && b.closest(".overlay-bottom") == null
+          !b.hasAttribute("disabled") && !b.hasAttribute(Silent) && b.closest(".combat-controls") == null
         )
       case _ => false
 

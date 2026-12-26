@@ -6,7 +6,6 @@ import ronin.rules.FighterId
 import ronin.rules.HitLocation
 import ronin.rules.Stance
 import ronin.rules.StrikeResult
-import ronin.rules.TellKind
 
 /** Draws the duel with placeholder boxes. */
 object DuelScene:
@@ -44,8 +43,9 @@ object DuelScene:
         stepArrows(model) ++
         fighter(model, FighterId.Player, seconds) ++
         fighter(model, FighterId.Opponent, seconds) ++
-        tell(model, seconds) ++
-        effects(model)
+        strikeLine(model, seconds) ++
+        effects(model) ++
+        Hud.render(model.shown, seconds)
     )
 
   /** A sprite drawn with one box per run of same-coloured pixels in a row. */
@@ -84,22 +84,6 @@ object DuelScene:
       box(0, GroundY + 40, 480, 40, Palette.grassDark)
     )
 
-  private def woundColor(level: Int): RGBA = level match
-    case 0 => Palette.steel.withAlpha(0.3)
-    case 1 => Spark
-    case _ => Palette.wound
-
-  /** A tiny paper doll showing the wound level of head, arms, torso and legs. */
-  private def doll(cx: Int, y: Int, wounds: ronin.rules.Wounds): List[SceneNode] =
-    List(
-      box(cx - 3, y, 6, 5, woundColor(wounds.head)),
-      box(cx - 4, y + 7, 8, 10, woundColor(wounds.torso)),
-      box(cx - 8, y + 7, 3, 10, woundColor(wounds.arms)),
-      box(cx + 5, y + 7, 3, 10, woundColor(wounds.arms)),
-      box(cx - 4, y + 19, 3, 10, woundColor(wounds.legs)),
-      box(cx + 1, y + 19, 3, 10, woundColor(wounds.legs))
-    )
-
   private def fighter(model: Model, id: FighterId, seconds: Double): List[SceneNode] =
     val f     = model.shown.fighter(id)
     val x     = bodyX(f.position)
@@ -128,64 +112,26 @@ object DuelScene:
       if f.guarding then
         List(box(if dir > 0 then front + 8 else front - 11, lineY(f.stance) - 8, 3, 16, Palette.steel))
       else Nil
-    val health = (0 until f.maxHealth).toList.map { i =>
-      box(x - 4 + i * 8, BodyTop - 40, 6, 6, if i < f.health then Palette.steel else Palette.ink)
-    }
-    val balance = (0 until f.maxBalance).toList.map { i =>
-      box(x - 4 + i * 8, BodyTop - 32, 6, 3, if i < f.balance then Palette.balance else Palette.ink)
-    }
-    // Armour: one bronze pip per hit it can still absorb, dark once cut through.
-    val armour = (0 until f.armour.absorbs).toList.map { i =>
-      box(x - 4 + i * 8, BodyTop - 27, 6, 2, if i < f.armourLeft then Palette.armour else Palette.ink)
-    }
     // Off balance: a flashing mark beside the head.
     val offBalance =
       if f.offBalance && !model.shown.isOver then
         val alpha = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(seconds * 14))
-        List(box(x + BodyW / 2 - 1, BodyTop - 50, 3, 7, Spark.withAlpha(alpha)), box(x + BodyW / 2 - 1, BodyTop - 41 + 11, 3, 3, Spark.withAlpha(alpha)))
+        List(box(x + BodyW / 2 - 1, BodyTop - 26, 3, 7, Spark.withAlpha(alpha)), box(x + BodyW / 2 - 1, BodyTop - 17, 3, 3, Spark.withAlpha(alpha)))
       else Nil
-    body ++ blade ++ guard ++ health ++ balance ++ armour ++ doll(x + BodyW / 2, BodyTop - 76, f.wounds) ++ offBalance
+    body ++ blade ++ guard ++ offBalance
 
-  /** The tell the player got of the opponent's committed action, shown while the player decides whether to react. A
-    * tell can be wrong (see `Tells.read`). Strikes show the line they would attack, so the player can answer in kind.
+  /** While the player reads a strike tell, a crimson line along the attacked height, as long as the weapon reaches.
+    * The intent box over the opponent (`Hud`) says what the tell is.
     */
-  private def tell(model: Model, seconds: Double): List[SceneNode] =
+  private def strikeLine(model: Model, seconds: Double): List[SceneNode] =
     val duel  = model.shown
     val opp   = duel.opponent
-    val front = frontX(opp.position, FighterId.Opponent)
     val pulse = 0.5 + 0.5 * Math.sin(seconds * 12)
-    val ly    = lineY(opp.stance)
-    def dots(alpha: Double, y: Int): List[SceneNode] =
-      List(-22, -17, -12).map(dx => box(front + dx, y, 3, 3, Palette.mist.withAlpha(alpha)))
-    duel.pending.map(_.tell).toList.flatMap {
-      // Still recovering from the last action: a steady mark in front of the chest. This is never misread.
-      case t if t.recovering => dots(0.8, BodyTop + 14)
-      // Something is coming that the player has not learned to read: a dim, formless mark.
-      case t if !t.readableBy(duel.player) => dots(0.25 + 0.25 * pulse, ly - 2)
-      // A feint the player saw through: the strike line, in grey.
-      case t if t.feint =>
-        val reachPx = opp.weapon.reach * CellWidth
-        List(box(front - reachPx, ly - 1, reachPx, 3, Palette.mist.withAlpha(0.2 + 0.2 * pulse)), box(front - 14, ly - 5, 10, 10, Palette.mist))
-      case t =>
-        t.kind.toList.flatMap {
-          case TellKind.Strike => strikeTell(front, ly, opp.weapon.reach, pulse)
-          case TellKind.Guard  => List(box(front - 12, ly - 9, 4, 18, Palette.steel.withAlpha(0.4 + 0.5 * pulse)))
-          case TellKind.Movement =>
-            // Shifting feet: the tell does not say which way.
-            val feet = BodyTop + BodyH - 4
-            val x    = bodyX(opp.position)
-            List(box(x - 8, feet, 4, 4, Spark.withAlpha(0.4 + 0.5 * pulse)), box(x + BodyW + 4, feet, 4, 4, Spark.withAlpha(0.4 + 0.5 * pulse)))
-          case TellKind.Stance => List(box(bodyX(opp.position) + 3, BodyTop - 104, 10, 4, Spark.withAlpha(0.4 + 0.5 * pulse)))
-        }
+    duel.pending.map(_.tell).filter(t => t.looksLikeStrike && t.readableBy(duel.player)).toList.flatMap { t =>
+      val reachPx = opp.weapon.reach * CellWidth
+      val front   = frontX(opp.position, FighterId.Opponent)
+      List(box(front - reachPx, lineY(t.line) - 1, reachPx, 3, Palette.crimson.withAlpha(0.25 + 0.3 * pulse)))
     }
-
-  /** A crimson line along the attacked height, as long as the weapon reaches, with a marker at the start. */
-  private def strikeTell(front: Int, ly: Int, reach: Int, pulse: Double): List[SceneNode] =
-    val reachPx = reach * CellWidth
-    List(
-      box(front - reachPx, ly - 1, reachPx, 3, Palette.crimson.withAlpha(0.25 + 0.3 * pulse)),
-      box(front - 14, ly - 5, 10, 10, if pulse > 0.5 then Palette.crimson else Palette.steel)
-    )
 
   private def effects(model: Model): List[SceneNode] =
     model.effect.toList.flatMap { effect =>
