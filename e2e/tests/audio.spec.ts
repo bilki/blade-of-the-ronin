@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
-  act, button, stepZone, tapStep, waitForTurn, clickLength, counts, dismissHint, openGame, press, recordAudio, settle, startDuel,
+  act, button, holdButton, stepZone, tapStep, waitForTurn, clickLength, counts, dismissHint, openGame, press, recordAudio, settle, startDuel,
 } from './helpers';
 
 test.beforeEach(async ({ page }) => {
@@ -31,10 +31,12 @@ test('menu buttons click, combat controls and tutorial hints do not', async ({ p
     await press(button(page, 'Mid'), testInfo);
     await expect(button(page, 'Strike')).toBeEnabled();
   });
-  await check('Strike', false, () => act(page, testInfo, 'Strike'));
-  await check('step arrow', false, async () => {
+  await check('Strike, then Hold', false, () => act(page, testInfo, 'Strike'));
+  await check('Guard, then a reaction', false, () => act(page, testInfo, 'Guard', 'Step back'));
+  await check('step arrow, then Hold', false, async () => {
     // Either direction will do: duels are random, and the opponent may already be adjacent.
     await tapStep(page, testInfo, (await stepZone(page, 'in')) ? 'in' : 'out');
+    await press(holdButton(page), testInfo);
     await waitForTurn(page);
   });
   await check('New, in the duel header', true, () => press(button(page, 'New'), testInfo));

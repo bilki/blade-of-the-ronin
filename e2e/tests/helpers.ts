@@ -184,10 +184,26 @@ export async function tapStep(page: Page, testInfo: TestInfo, step: 'in' | 'out'
   await tapScene(page, testInfo, zone.x + zone.width / 2, zone.y + zone.height / 2);
 }
 
-/** One player action, then wait for its playback to finish. */
-export async function act(page: Page, testInfo: TestInfo, action: 'Strike' | 'Guard' | 'Step in'): Promise<void> {
+/** The button that keeps the committed action, shown while the player reads the tell. */
+export const holdButton = (page: Page) => button(page, /^Hold: /);
+
+/** Commits an action in secret. Returns once the tell is showing and the player may hold or react. */
+export async function commit(page: Page, testInfo: TestInfo, action: 'Strike' | 'Guard' | 'Feint' | 'Step in'): Promise<void> {
   if (action === 'Step in') await tapStep(page, testInfo, 'in');
   else await press(button(page, action), testInfo);
+  await expect(holdButton(page)).toBeEnabled();
+}
+
+/** One round: commit an action, then hold it or react with Guard or Step back, and wait for the playback to finish. */
+export async function act(
+  page: Page,
+  testInfo: TestInfo,
+  action: 'Strike' | 'Guard' | 'Feint' | 'Step in',
+  reaction?: 'Guard' | 'Step back'
+): Promise<void> {
+  await commit(page, testInfo, action);
+  if (reaction) await press(button(page, new RegExp(`^${reaction} \\+\\d+$`)), testInfo);
+  else await press(holdButton(page), testInfo);
   await waitForTurn(page);
 }
 

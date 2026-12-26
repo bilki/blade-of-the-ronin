@@ -113,11 +113,12 @@ object Narration:
     else if duel.isOver then "New: fight again · Kit: change your loadout"
     else
       val foe = foeName(duel)
-      val step = duel.pending match
-        case Some(p) if p.tell.recovering => s"You chose ${actionName(p.playerAction)} · hold or react"
-        case Some(p)                      => s"You chose ${actionName(p.playerAction)} · you read right ${p.tell.accuracy}%"
-        case None                         => "Choose your action"
-      s"$step · initiative you ${duel.player.nextActAt}, $foe ${duel.opponent.nextActAt}"
+      val clocks = s"you ${duel.player.nextActAt}, $foe ${duel.opponent.nextActAt}"
+      duel.pending match
+        case Some(p) if p.reactions.isEmpty && duel.player.offBalance => s"Off balance: no reaction · $clocks"
+        case Some(p) if p.tell.recovering => s"${actionName(p.playerAction)} chosen · $clocks"
+        case Some(p)                      => s"${actionName(p.playerAction)} chosen · read ${p.tell.accuracy}% · $clocks"
+        case None                         => s"Choose your action · initiative $clocks"
 
   /** A short name for an action, as on its button. */
   def actionName(action: Action): String = action match

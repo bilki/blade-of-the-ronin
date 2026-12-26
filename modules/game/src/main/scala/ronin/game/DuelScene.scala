@@ -158,8 +158,8 @@ object DuelScene:
     def dots(alpha: Double, y: Int): List[SceneNode] =
       List(-22, -17, -12).map(dx => box(front + dx, y, 3, 3, Palette.mist.withAlpha(alpha)))
     duel.pending.map(_.tell).toList.flatMap {
-      // Still recovering from the last action: a steady, dim mark at the feet. This is never misread.
-      case t if t.recovering => dots(0.45, BodyTop + BodyH - 4)
+      // Still recovering from the last action: a steady mark in front of the chest. This is never misread.
+      case t if t.recovering => dots(0.8, BodyTop + 14)
       // Something is coming that the player has not learned to read: a dim, formless mark.
       case t if !t.readableBy(duel.player) => dots(0.25 + 0.25 * pulse, ly - 2)
       // A feint the player saw through: the strike line, in grey.
