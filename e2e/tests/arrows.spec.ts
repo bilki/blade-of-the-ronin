@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { button, openGame, press, startDuel, stepZone, tapScene, tapStep, waitForTurn, dismissHint } from './helpers';
+import { button, holdButton, openGame, press, startDuel, stepZone, tapScene, tapStep, waitForTurn, dismissHint } from './helpers';
 
 test('the brush arrows appear after the standoff, at the fighter\'s feet', async ({ page }, testInfo) => {
   await openGame(page);
@@ -22,10 +22,12 @@ test('tapping the arrow in front steps forward, behind steps back', async ({ pag
   const start = (await stepZone(page, 'in'))!;
 
   await tapStep(page, testInfo, 'in');
+  await press(holdButton(page), testInfo);
   await waitForTurn(page);
   await expect.poll(async () => (await stepZone(page, 'in'))?.x).toBe(start.x + 48);
 
   await tapStep(page, testInfo, 'out');
+  await press(holdButton(page), testInfo);
   await waitForTurn(page);
   await expect.poll(async () => (await stepZone(page, 'in'))?.x).toBe(start.x);
 });

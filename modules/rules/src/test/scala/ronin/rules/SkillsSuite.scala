@@ -290,14 +290,6 @@ class SkillWebSuite extends munit.FunSuite:
 
 class TellVisibilitySuite extends munit.FunSuite:
 
-  private def duelWith(plan: Action, tells: Set[TellKind]): Duel =
-    val base = Duel.initial(1L)
-    base.copy(
-      player = base.player.copy(readableTells = tells),
-      standoff = false,
-      plan = plan
-    )
-
   test("tell kinds follow the action") {
     assertEquals(TellKind.of(Strike), Some(TellKind.Strike))
     assertEquals(TellKind.of(UseTechnique(Techniques.PowerStrike)), Some(TellKind.Strike))
@@ -308,36 +300,62 @@ class TellVisibilitySuite extends munit.FunSuite:
     assertEquals(TellKind.of(StepOut), Some(TellKind.Movement))
     assertEquals(TellKind.of(SetStance(Low)), Some(TellKind.Stance))
     assertEquals(TellKind.of(Wait), None)
+    assertEquals(TellKind.of(Feint), Some(TellKind.Strike))
   }
 
-  test("an unreadable plan is hidden, a readable one is visible") {
-    val strikesOnly = Set(TellKind.Strike)
-    assertEquals(duelWith(Strike, strikesOnly).visiblePlan, Some(Strike))
-    assert(!duelWith(Strike, strikesOnly).planHidden)
-    assertEquals(duelWith(Guard, strikesOnly).visiblePlan, None)
-    assert(duelWith(Guard, strikesOnly).planHidden)
-    assertEquals(duelWith(Guard, strikesOnly + TellKind.Guard).visiblePlan, Some(Guard))
-    assert(!duelWith(Guard, strikesOnly + TellKind.Guard).planHidden)
-  }
+  private def reader(focus: Int): Fighter = Duel.initial(1L).player.copy(stats = Stats.Default.updated(StatKind.Focus, focus))
 
-  test("waiting gives nothing away, and neither the standoff nor the end of the duel shows a plan") {
-    assertEquals(duelWith(Wait, Set.empty).visiblePlan, None)
-    assert(!duelWith(Wait, Set.empty).planHidden)
-    val standoff = duelWith(Strike, TellKind.values.toSet).copy(standoff = true)
-    assertEquals((standoff.visiblePlan, standoff.planHidden), (None, false))
-    val over = duelWith(Strike, TellKind.values.toSet).copy(winner = Some(Player))
-    assertEquals((over.visiblePlan, over.planHidden), (None, false))
-  }
-
-  test("each kind is hidden until its own skill is earned") {
-    TellKind.values.filter(_ != TellKind.Strike).foreach { kind =>
-      val action = kind match
-        case TellKind.Guard    => Guard
-        case TellKind.Movement => StepIn
-        case _                 => SetStance(High)
-      assert(duelWith(action, Set(TellKind.Strike)).planHidden, kind.toString)
-      assertEquals(duelWith(action, Set(TellKind.Strike, kind)).visiblePlan, Some(action), kind.toString)
+  /** Share of `n` reads of `action` by a reader with `focus` that satisfy `p`. */
+  private def share(action: Action, focus: Int, n: Int = 4000)(p: Tell => Boolean): Double =
+    var rng  = Rng(7L)
+    var hits = 0
+    (1 to n).foreach { _ =>
+      val (tell, next) = Tells.read(action, Mid, reader(focus), rng)
+      rng = next
+      if p(tell) then hits += 1
     }
+    hits.toDouble / n
+
+  test("read accuracy grows with focus and is clamped") {
+    assertEquals(Derived.readAccuracy(Stats.Default), 65)
+    assertEquals(Derived.readAccuracy(Stats.Default.updated(StatKind.Focus, 5)), 85)
+    assertEquals(Derived.readAccuracy(Stats.Default.updated(StatKind.Focus, 1)), 45)
+    assert(Derived.readAccuracy(Stats.Default.updated(StatKind.Focus, 20)) <= 95)
+    assert(Derived.readAccuracy(Stats.Default.updated(StatKind.Focus, -20)) >= 5)
+  }
+
+  test("tells are right about as often as the reader's accuracy, and misreads show another kind") {
+    List(1, 3, 5).foreach { focus =>
+      val right = share(Guard, focus)(_.kind.contains(TellKind.Guard))
+      val want  = Derived.readAccuracy(Stats.Default.updated(StatKind.Focus, focus)) / 100.0
+      assert(math.abs(right - want) < 0.03, s"focus $focus: $right vs $want")
+    }
+    assertEquals(share(Strike, 3)(t => t.feint), 0.0)
+  }
+
+  test("a feint reads as a strike unless the reader sees through it") {
+    val seen = share(Feint, 3)(_.feint)
+    val want = (Derived.readAccuracy(Stats.Default) - Tells.FeintMask) / 100.0
+    assert(math.abs(seen - want) < 0.03, s"$seen vs $want")
+    val asStrike = share(Feint, 3)(_.looksLikeStrike)
+    assert(math.abs(asStrike - (0.65 - want)) < 0.03, s"$asStrike")
+    assert(share(Feint, 3)(t => t.feint && t.looksLikeStrike) == 0.0)
+  }
+
+  test("a tell carries the line the action comes from") {
+    val (tell, _) = Tells.read(Strike, High, reader(3), Rng(1L))
+    assertEquals(tell.line, High)
+  }
+
+  test("each kind is readable only once its skill is earned; waiting and seen feints always are") {
+    val strikesOnly = reader(3).copy(readableTells = Set(TellKind.Strike))
+    TellKind.values.filter(_ != TellKind.Strike).foreach { kind =>
+      val tell = Tell(Some(kind), feint = false, Mid, 65)
+      assert(!tell.readableBy(strikesOnly), kind.toString)
+      assert(tell.readableBy(strikesOnly.copy(readableTells = Set(TellKind.Strike, kind))), kind.toString)
+    }
+    assert(Tell(None, feint = false, Mid, 65).readableBy(strikesOnly))
+    assert(Tell(Some(TellKind.Strike), feint = true, Mid, 65).readableBy(strikesOnly.copy(readableTells = Set.empty)))
   }
 
 class NewTechniquesSuite extends munit.FunSuite:

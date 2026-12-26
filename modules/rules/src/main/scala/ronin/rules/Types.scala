@@ -29,6 +29,7 @@ object TellKind:
     case Action.SetStance(_)                     => Some(Stance)
     case Action.UseTechnique(id) if Techniques.isStrike(id) => Some(Strike)
     case Action.UseTechnique(_)                  => Some(Guard)
+    case Action.Feint                            => Some(Strike)
     case Action.Wait                             => None
 
 enum Action derives CanEqual:
@@ -37,6 +38,9 @@ enum Action derives CanEqual:
 
   /** A technique from the fighter's loadout, by id. See `Techniques`. */
   case UseTechnique(id: String)
+
+  /** Shows a strike without making it, to lure a reaction. */
+  case Feint
 
 /** Where a hit lands. The stance line decides it: High aims at the head, Mid at the torso, Low at the legs. A High or Mid strike sometimes catches the arms instead. */
 enum HitLocation derives CanEqual:
@@ -93,6 +97,19 @@ enum DuelEvent derives CanEqual:
   case Moved(who: FighterId, to: Int)
   case Guarded(who: FighterId)
   case Waited(who: FighterId)
+  case Feinted(who: FighterId)
+
+  /** The fighter changed its committed action, after reading a tell. */
+  case Reacted(who: FighterId, to: Action)
+
+  /** The fighter reacted to a feint and lost balance. */
+  case Lured(who: FighterId)
+
+  /** The fighter was still recovering from its last action and sat the round out. */
+  case Recovering(who: FighterId)
+
+  /** The other fighter's strike landed first, so this fighter's strike never happened. */
+  case Interrupted(who: FighterId)
   case TechniqueUsed(who: FighterId, id: String)
 
   /** A riposte guard parried: the fighter acts sooner. */

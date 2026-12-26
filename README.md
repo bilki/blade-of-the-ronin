@@ -8,8 +8,8 @@ Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) a
 ## The game in short
 
 - One-on-one duels, side-on view, short and decisive.
-- Turn order is **initiative based**: fast actions let you act sooner.
-- A duel has a standoff, stance choice, strikes and counters. Enemies show **tells** that you learn to read, and your skills decide how readable they are.
+- Both fighters choose each round **in secret**. You then see a **tell** of the opponent's choice, which can be wrong, and may switch to a defensive move. **Initiative** decides whose strike lands first.
+- A duel has a standoff, stance choice, strikes, feints and counters. Focus decides how well you read tells, agility how cheaply you react.
 - Hits land on body locations (head, arms, torso, legs). Wounds carry through the duel.
 - Combat uses consistent physical rules (reach, weapon weight, leverage, footing, distance) with a small amount of randomness.
 - Deep character customisation: distribute base points, then equip weapons and armour that modify stats and unlock techniques.
@@ -20,7 +20,7 @@ Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) a
 
 **Loadout screen.** Start from a preset (Ronin, Kensei, Ashigaru, Shinobi), then adjust: spend 12 points on four attributes (1 to 5 each), and choose a weapon and armour. Every point changes a number on screen. "Choose opponent" opens the opponent screen, and "Kit" in the duel returns here. The "Lethal" switch is explained below.
 
-Initiative is counted in ticks, 10 per beat: a katana strike costs 30, a step or a guard 20. Lower costs act sooner.
+Initiative is counted in ticks, 10 per beat: a katana strike costs 30, a step or a guard 20. Cheaper actions strike sooner and buy extra rounds.
 
 | Attribute | Each point above 3 (below 3 is the opposite) |
 | --- | --- |
@@ -47,7 +47,7 @@ A hit to a covered part does 1 less damage; a hit it stops completely is a glanc
 
 Each card also shows how your current build meets that opponent: how many ordinary hits each of you needs from each stance, armour included, and how fast each of you strikes.
 
-**Controls.** Tap the brush arrows on the ground at your fighter's feet to step back (behind you) or forward (in front). They are dimmed while you cannot step. The three stance buttons are at the bottom left and Guard and Strike at the bottom right. "New" starts another duel against the same opponent, "Kit" returns to your loadout, and "Full" toggles fullscreen.
+**Controls.** Tap the brush arrows on the ground at your fighter's feet to step back (behind you) or forward (in front). They are dimmed while you cannot step. The three stance buttons are at the bottom left and Feint, Guard and Strike at the bottom right. After you choose, the bottom right shows Hold and the reactions you can afford. "New" starts another duel against the same opponent, "Kit" returns to your loadout, and "Full" toggles fullscreen.
 
 **Standoff.** The opponent's stance is visible. Pick your opening stance. Stances form a cycle: **High beats Mid, Mid beats Low, Low beats High**. If your stance beats theirs, you start ahead in initiative.
 
@@ -67,6 +67,7 @@ A weapon two weight classes heavier than the guarding weapon breaks the guard. A
 - **High / Mid / Low:** change stance. 10 ticks. Your strike and guard use the line of your stance.
 - **Guard:** blocks strikes until your next action. 20 ticks, adjusted by focus.
 - **Strike:** hits if the opponent is within reach. The weapon's strike cost, adjusted by strength.
+- **Feint:** 10 ticks. It looks like a strike. An opponent who reacts to it loses 1 balance.
 
 **Strike resolution** (attacker vs a guarding defender):
 - Same stance: **parry**. The strike is stopped and the attacker loses 20 ticks (more against a focused defender), which opens a counter.
@@ -87,13 +88,20 @@ A weapon two weight classes heavier than the guarding weapon breaks the guard. A
 
 **Lethality (optional).** The "Lethal" switch on the loadout screen makes a clean hit to the head or torso end the duel at once.
 
-**Initiative.** Every action has a cost. The fighter with the lowest "next action" number acts next, and the cost is added after each action. The HUD shows both numbers.
+**Rounds.** Each round:
+1. You choose an action. The opponent has already chosen, in secret.
+2. You see a tell of its choice. Your read is right 65% of the time, 10% more or less per point of focus above or below 3; the HUD shows the number. A misread shows some other action. A feint looks like a strike unless you see through it, which is 40% less likely.
+3. Hold your action, or switch to **Guard** or **Step back** for extra ticks (15, 3 fewer per point of agility above 3, plus armour). Off balance you cannot react. The opponent may react to its own tell of your choice too.
+4. Steps, guards, stance changes and feints happen first. Then strikes, in the order they land: clock plus strike cost. A strike that does damage stops the other's strike.
 
-**Reading the opponent.** The opponent plans its next action as soon as it finishes the previous one. What you can see of that plan depends on what you have learned (with the skill web off, you can read everything except the dim dots, which only appear when it is on):
-- A crimson line and marker at head, chest or knee height: a strike on that line. Match its stance and guard to parry, or step out of reach so it whiffs. You can always read strikes.
+**Initiative.** Every action's cost is added to your clock; the HUD shows both. A round reaches 20 ticks past the earlier clock: a fighter further behind is still recovering and sits the round out. So a tanto fighter can take two steps while a naginata recovers from one swing.
+
+**Reading the opponent.** What a tell can show depends on what you have learned (with the skill web off, you can read everything except the dim dots, which only appear when it is on):
+- A crimson line and marker at head, chest or knee height: a strike on that line. Match its stance and guard to parry, or step out of reach so it whiffs. You can always read strikes. Grey instead of crimson: a feint you saw through.
 - A pale bar: it is about to guard. Learned with *Read the guard*.
-- Small yellow marks: it is about to step (*Read the footwork*) or change stance (*Read the stance*).
-- Three dim dots: it is preparing something you have not learned to read yet.
+- Small yellow marks: it is about to step, either way (*Read the footwork*), or change stance (*Read the stance*).
+- Three steady grey dots at the chest: it is recovering and does nothing this round. Always read right.
+- Three dim, pulsing dots: it is preparing something you have not learned to read yet.
 
 ## Hidden features
 
@@ -171,11 +179,11 @@ If sound misbehaves on a device, open the game with `?debug=audio`. A status lin
 
 ## Balance report
 
-`BALANCE_REPORT=1 sbt "rules/testOnly ronin.rules.tools.BalanceReportSuite"` plays thousands of simulated duels and prints win rates for every weapon and armour pair, for attribute spreads, and for each attribute raised to 5 against each one lowered to 1, against all three opponents. It uses two player styles: one that reads and answers tells, one that only walks in and strikes. It takes a few seconds and is skipped in normal test runs. Run it after changing the data files.
+`BALANCE_REPORT=1 sbt "rules/testOnly ronin.rules.tools.BalanceReportSuite"` plays thousands of simulated duels and prints win rates for every weapon and armour pair, for attribute spreads, and for each attribute raised to 5 against each one lowered to 1, against all three opponents. It uses three player styles: one that reacts to strike tells, one that only walks in and strikes, and one that feints half the time. It takes a few seconds and is skipped in normal test runs. Run it after changing the data files.
 
 ## Editing game data
 
-Weapons, armour, techniques, the skill web and opponents live in `assets/data/*.json`. The build embeds them, so after editing a file run `sbt test` (it checks that the files parse and are consistent) and rebuild. New weapons and armour need no code. A new technique also needs its effect in `Duel.scala` and an id in `Techniques`. Skill nodes need no code: each has a grid position, parents, a mastery trigger (`tells`, `weapon:<id>`, `stance:<High|Mid|Low>` or `technique:<id>`) and one effect (`unlockTechnique`, `revealTell`, `bonusPoints` or `bonusSlots`). Parents must come before their children in the file. An opponent in `opponents.json` is a loadout (stats, weapon, armour, techniques) plus how it fights: `behaviour` has weight tables for `closing` (you are out of its reach), `inReach`, and optionally `crowded` (you are closer than `preferredRange`), `afterStrike` and `afterGuard`. Weights are relative, and the keys are `strike`, `guard`, `wait`, `stepIn`, `stepOut`, `stance` and `technique`. The tests check that every opponent has a valid loadout and only plans legal actions.
+Weapons, armour, techniques, the skill web and opponents live in `assets/data/*.json`. The build embeds them, so after editing a file run `sbt test` (it checks that the files parse and are consistent) and rebuild. New weapons and armour need no code. A new technique also needs its effect in `Duel.scala` and an id in `Techniques`. Skill nodes need no code: each has a grid position, parents, a mastery trigger (`tells`, `weapon:<id>`, `stance:<High|Mid|Low>` or `technique:<id>`) and one effect (`unlockTechnique`, `revealTell`, `bonusPoints` or `bonusSlots`). Parents must come before their children in the file. An opponent in `opponents.json` is a loadout (stats, weapon, armour, techniques) plus how it fights: `behaviour` has weight tables for `closing` (you are out of its reach), `inReach`, and optionally `crowded` (you are closer than `preferredRange`), `afterStrike` and `afterGuard`. Weights are relative, and the keys are `strike`, `guard`, `wait`, `stepIn`, `stepOut`, `stance`, `feint` and `technique`. `reactChance` (0 to 100) is how often it reacts to a strike tell. The tests check that every opponent has a valid loadout and only plans legal actions.
 
 ## Running locally
 

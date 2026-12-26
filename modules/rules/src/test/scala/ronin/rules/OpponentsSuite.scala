@@ -167,8 +167,8 @@ class OpponentAiSuite extends munit.FunSuite:
   }
 
   test("a counter-style opponent changes to the stance that beats the player's") {
-    // Kenji counters. Against a High player the beating stance is Low.
-    val d = fight(kenji, 7, 8, playerStance = High).copy(opponent = fight(kenji, 7, 8).opponent.copy(stance = Mid))
+    // Kenji counters. Against a High player the beating stance is Low. (At distance 2: closer, he would rather step back.)
+    val d = fight(kenji, 6, 8, playerStance = High).copy(opponent = fight(kenji, 6, 8).opponent.copy(stance = Mid))
     val stances = planned(d, 1 to 400).collect { case SetStance(s) => s }.toSet
     assertEquals(stances, Set(Low))
   }
@@ -180,7 +180,7 @@ class OpponentAiSuite extends munit.FunSuite:
   }
 
   test("an opponent already in the countering stance does not plan a pointless stance change") {
-    val d = fight(kenji, 7, 8, playerStance = Mid).copy(opponent = fight(kenji, 7, 8).opponent.copy(stance = High)) // High beats Mid
+    val d = fight(kenji, 6, 8, playerStance = Mid).copy(opponent = fight(kenji, 6, 8).opponent.copy(stance = High)) // High beats Mid
     assert(!planned(d, 1 to 400).exists { case SetStance(_) => true; case _ => false })
   }
 
@@ -189,9 +189,9 @@ class OpponentAiSuite extends munit.FunSuite:
     assert(planned(fight(akane, 6, 8), 1 to 400).contains(UseTechnique(Techniques.Lunge)))
     assert(!planned(fight(akane, 4, 8), 1 to 400).contains(UseTechnique(Techniques.Lunge)))
     // Kenji's riposte needs Mid or Low.
-    val high = fight(kenji, 7, 8).copy(opponent = fight(kenji, 7, 8).opponent.copy(stance = High))
+    val high = fight(kenji, 6, 8).copy(opponent = fight(kenji, 6, 8).opponent.copy(stance = High))
     assert(!planned(high, 1 to 400).contains(UseTechnique(Techniques.Riposte)))
-    assert(planned(fight(kenji, 7, 8), 1 to 600).contains(UseTechnique(Techniques.Riposte)))
+    assert(planned(fight(kenji, 6, 8), 1 to 600).contains(UseTechnique(Techniques.Riposte)))
   }
 
   test("an opponent without techniques plans none") {
@@ -199,10 +199,11 @@ class OpponentAiSuite extends munit.FunSuite:
     assert(!planned(stripped, 1 to 400).exists { case UseTechnique(_) => true; case _ => false })
   }
 
-  test("habits: Kenji answers a guard with a strike, Akane chains strikes, Hanzo backs away when crowded") {
+  test("habits: Kenji answers a guard with a strike, Akane chains strikes, Hanzo backs away when crowded, Kenji keeps a sword's length") {
     def share(actions: List[Action], pick: Action => Boolean): Double = actions.count(pick).toDouble / actions.size
     val isStrike: Action => Boolean = { case Strike | UseTechnique(_) => true; case _ => false }
-    assert(share(planned(fight(kenji, 7, 8, last = Guard), 1 to 600), isStrike) > share(planned(fight(kenji, 7, 8), 1 to 600), isStrike) + 0.2)
+    assert(share(planned(fight(kenji, 6, 8, last = Guard), 1 to 600), isStrike) > share(planned(fight(kenji, 6, 8), 1 to 600), isStrike) + 0.2)
+    assert(share(planned(fight(kenji, 7, 8), 1 to 600), _ == StepOut) > 0.3) // Kenji keeps a sword's length
     assert(share(planned(fight(akane, 7, 8, last = Strike), 1 to 600), isStrike) > 0.5)
     assert(share(planned(fight(hanzo, 6, 8), 1 to 600), _ == StepOut) > 0.4) // distance 2 with room behind
   }
@@ -239,7 +240,7 @@ class OpponentsInDuelSuite extends munit.FunSuite:
     def techniquesPerDuel: Double = techniques.toDouble / duels
     def winRate: Double          = playerWins.toDouble / duels
 
-  /** Plays duels against `a` with a player who approaches and answers visible strikes, and tallies what the opponent did. */
+  /** Plays duels against `a` with the reader bot (approaches, strikes, reacts to strike tells), and tallies what the opponent did. */
   private def observe(a: Archetype, duels: Int): Observed =
     var strikes, guards, stepsIn, stepsOut, waits, techniques, wins = 0
     var distances = List.empty[Int]
@@ -249,13 +250,7 @@ class OpponentsInDuelSuite extends munit.FunSuite:
       var frames         = first
       var steps          = 0
       while !d.isOver && steps < 300 do
-        val wanted =
-          if !d.inReach(Player) then StepIn
-          else if d.visiblePlan.contains(Strike) && d.player.stance != d.opponent.stance then SetStance(d.opponent.stance)
-          else if d.visiblePlan.contains(Strike) then Guard
-          else Strike
-        val chosen         = if d.legalActions(Player).contains(wanted) then wanted else Wait
-        val (next, played) = Duel.playerAct(d, chosen).fold(e => fail(e), identity)
+        val (next, played) = tools.BalanceReport.roundFrames(d, tools.BalanceReport.reader)
         frames = frames ++ played
         d = next
         steps += 1
@@ -285,11 +280,12 @@ class OpponentsInDuelSuite extends munit.FunSuite:
   test("Akane strikes the most, closes the fastest and fights adjacent") {
     assert(akane.strikeShare > kenji.strikeShare && akane.strikeShare > hanzo.strikeShare, s"$akane")
     assert(akane.stepInsPerDuel > kenji.stepInsPerDuel && akane.stepInsPerDuel > hanzo.stepInsPerDuel, s"$akane")
-    assertEquals(akane.distanceAtStrike, 1.0)
+    // A player who steps back as she strikes can leave her short, so not quite always adjacent.
+    assert(akane.distanceAtStrike < 1.1, s"$akane")
   }
 
   test("Hanzo keeps his distance: he steps back most and strikes from further away") {
-    assert(hanzo.stepOutsPerDuel > kenji.stepOutsPerDuel * 3, s"$hanzo $kenji")
+    assert(hanzo.stepOutsPerDuel > kenji.stepOutsPerDuel * 1.5, s"$hanzo $kenji")
     assert(hanzo.stepOutsPerDuel > akane.stepOutsPerDuel * 3, s"$hanzo $akane")
     assert(hanzo.distanceAtStrike > akane.distanceAtStrike + 0.5, s"$hanzo")
     assert(hanzo.distanceAtStrike > kenji.distanceAtStrike, s"$hanzo $kenji")

@@ -75,9 +75,12 @@ object StepArrows:
   /** The arrows are shown from the end of the standoff until the duel is over. */
   def shown(duel: Duel): Boolean = !duel.standoff && !duel.isOver
 
-  /** True when pressing the arrow would do something now: it is the player's turn, nothing is playing back, and the step is legal. */
+  /** True when pressing the arrow would do something now: the player is choosing an action for a new round, nothing is
+    * playing back, and the step is legal. While the player reacts to a tell, the arrows are off: stepping back is a
+    * reaction button then.
+    */
   def enabled(duel: Duel, playing: Boolean, side: Side): Boolean =
-    shown(duel) && !playing && duel.actor.contains(FighterId.Player) && duel.legalActions(FighterId.Player).contains(side.action)
+    shown(duel) && !playing && duel.playerCanAct && duel.legalActions(FighterId.Player).contains(side.action)
 
   /** The step a tap at (x, y) in scene pixels asks for, if it hit an enabled arrow. */
   def actionAt(duel: Duel, playing: Boolean, x: Double, y: Double): Option[Action] =

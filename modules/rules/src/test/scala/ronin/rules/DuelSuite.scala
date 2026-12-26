@@ -34,6 +34,11 @@ class DuelSuite extends munit.FunSuite:
       plan = Wait
     )
 
+  /** One round with fixed final actions, skipping the random tells. */
+  private def round(d: Duel, player: Action, opponent: Action, playerReacted: Boolean = false, opponentReacted: Boolean = false): (Duel, List[DuelEvent]) =
+    val (next, frames) = d.playRound(player, playerReacted, opponent, opponentReacted)
+    (next, frames.map(_.event))
+
   private def withPlayer(d: Duel)(f: Fighter => Fighter): Duel   = d.copy(player = f(d.player))
   private def withOpponent(d: Duel)(f: Fighter => Fighter): Duel = d.copy(opponent = f(d.opponent))
 
@@ -366,8 +371,9 @@ class DuelSuite extends munit.FunSuite:
     assertEquals(won.opponent.nextActAt, Balance.StandoffEdge)
     val (lost, lostFrames) = open(Mid, High)
     assertEquals(lostFrames.head.event, StandoffEnded(Mid, High, Some(Opponent)))
-    assertEquals(lost.actor, Some(Player))
-    assert(lost.player.nextActAt >= Balance.StandoffEdge)
+    assertEquals(lost.actor, Some(Opponent))
+    assertEquals(lost.player.nextActAt, Balance.StandoffEdge)
+    assert(won.playerCanAct && lost.playerCanAct)
     assertEquals(open(Low, Low)._2.head.event, StandoffEnded(Low, Low, None))
     assert(!won.standoff && !lost.standoff)
   }
@@ -382,14 +388,16 @@ class DuelSuite extends munit.FunSuite:
 
   test("the opponent carries out its plan on its turn") {
     val d = duel(playerAt = 6, opponentAt = 8, playerClock = 0, opponentClock = 1).copy(plan = Strike)
-    val (_, frames) = Duel.playerAct(d, Wait).fold(fail(_), identity)
-    assert(frames.exists { case Frame(Struck(Opponent, _), _) => true; case _ => false })
+    val committed = Duel.commit(d, Wait).fold(fail(_), identity)
+    assertEquals(committed.pending.map(_.opponentAction), Some(Strike))
   }
 
   test("an illegal plan falls back to waiting") {
     val d = duel(playerAt = 5, opponentAt = 6, playerClock = 0, opponentClock = 1).copy(plan = StepIn)
-    val (after, frames) = Duel.playerAct(d, Wait).fold(fail(_), identity)
-    assert(frames.exists(_.event == Waited(Opponent)))
+    val committed = Duel.commit(d, Wait).fold(fail(_), identity)
+    assertEquals(committed.pending.map(_.opponentAction), Some(Wait))
+    val (after, events) = round(d, Wait, StepIn)
+    assert(events.contains(Waited(Opponent)))
     assertEquals(after.opponent.position, 6)
   }
 
@@ -426,15 +434,15 @@ class DuelSuite extends munit.FunSuite:
   }
 
   test("stepping out of reach makes a planned strike whiff") {
-    val d = duel(playerAt = 6, opponentAt = 8, playerClock = 0, opponentClock = 1).copy(plan = Strike)
-    val (_, frames) = Duel.playerAct(d, StepOut).fold(fail(_), identity)
-    assert(frames.exists(_.event == Struck(Opponent, StrikeResult.Whiff)))
+    val d = duel(playerAt = 6, opponentAt = 8, playerClock = 0, opponentClock = 1)
+    val (_, events) = round(d, StepOut, Strike)
+    assert(events.contains(Struck(Opponent, StrikeResult.Whiff)))
   }
 
   test("guarding the same stance against a planned strike parries it") {
-    val d = duel(playerAt = 6, opponentAt = 8, playerClock = 0, opponentClock = 1).copy(plan = Strike)
-    val (after, frames) = Duel.playerAct(d, Guard).fold(fail(_), identity)
-    assert(frames.exists(_.event == Struck(Opponent, StrikeResult.Parried)))
+    val d = duel(playerAt = 6, opponentAt = 8, playerClock = 0, opponentClock = 1)
+    val (after, events) = round(d, Guard, Strike)
+    assert(events.contains(Struck(Opponent, StrikeResult.Parried)))
     assertEquals(after.player.health, FullHealth)
   }
 
@@ -448,19 +456,22 @@ class DuelSuite extends munit.FunSuite:
     assertEquals(run(7L), run(7L))
   }
 
-  test("start plays the opponent's turns until the player can act") {
+  test("start leaves the player ready to commit, with the opponent's first action already chosen") {
     (1L to 20L).foreach { seed =>
-      assertEquals(Duel.start(seed)._1.actor, Some(Player), s"seed $seed")
+      val d = Duel.start(seed)._1
+      assert(d.playerCanAct && d.pending.isEmpty, s"seed $seed")
     }
   }
 
-  test("playerAct rejects illegal actions and out-of-turn calls") {
+  test("commit rejects illegal actions and a second commit; react needs a commit") {
     val (d, _) = Duel.start(3L)
     assert(Duel.playerAct(d, Wait).isRight)
     assert(Duel.playerAct(d.copy(player = d.player.copy(position = 0)), StepOut).isLeft)
     assert(Duel.playerAct(d, SetStance(d.player.stance)).isLeft)
-    val oppTurn = d.copy(player = d.player.copy(nextActAt = d.opponent.nextActAt + 10))
-    assert(Duel.playerAct(oppTurn, Wait).isLeft)
+    val committed = Duel.commit(d, Wait).fold(fail(_), identity)
+    assert(!committed.playerCanAct)
+    assert(Duel.commit(committed, Wait).isLeft)
+    assert(Duel.react(d, None).isLeft)
     assert(Duel.playerAct(Duel.initial(1L), Wait).isLeft)
   }
 
@@ -471,24 +482,19 @@ class DuelSuite extends munit.FunSuite:
     assert(frames.nonEmpty)
   }
 
-  test("a player who reads the tells and answers them beats the opponent most of the time") {
-    // Policy: approach, guard in the opponent's stance when it plans a strike, otherwise strike. Katana against random weapons.
-    val results = (1L to 60L).map { seed =>
+  test("reading tells and reacting to them beats walking in and striking") {
+    import tools.BalanceReport.{brawler, reader}
+    def wins(bot: tools.BalanceReport.Bot): Int = (1L to 120L).count { seed =>
       var d     = Duel.start(seed)._1
       var steps = 0
       while !d.isOver && steps < 400 do
-        val action =
-          if !d.inReach(Player) then StepIn
-          else if d.plan == Strike && d.player.stance != d.opponent.stance then SetStance(d.opponent.stance)
-          else if d.plan == Strike then Guard
-          else Strike
-        d = Duel.playerAct(d, if d.legalActions(Player).contains(action) then action else Wait).fold(err => fail(err), _._1)
+        d = tools.BalanceReport.round(d, bot)
         steps += 1
       assert(d.isOver, s"seed $seed did not finish")
-      d.winner
+      d.winner.contains(Player)
     }
-    val wins = results.count(_ == Some(Player))
-    assert(wins >= 36, s"reading tells should win most duels, won $wins of 60")
+    val (read, brawl) = (wins(reader), wins(brawler))
+    assert(read > brawl + 12, s"reader won $read of 120, brawler $brawl")
   }
 
   test("random play always terminates with a winner, with and without the lethality rule") {

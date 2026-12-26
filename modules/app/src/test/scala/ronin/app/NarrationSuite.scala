@@ -55,13 +55,48 @@ class NarrationSuite extends munit.FunSuite:
     assertEquals(Narration.headline(Nil, duel), "")
   }
 
-  test("the second line says whose move it is, or what to do") {
+  test("the second line says what to do now, and the initiative") {
     val mine = duel.copy(player = duel.player.copy(nextActAt = 2), opponent = duel.opponent.copy(nextActAt = 5))
-    assertEquals(Narration.subline(mine), "Your move · initiative you 2, Kenji 5")
-    val theirs = duel.copy(player = duel.player.copy(nextActAt = 7), opponent = duel.opponent.copy(nextActAt = 5))
-    assert(Narration.subline(theirs).startsWith("Kenji's move"))
+    assertEquals(Narration.subline(mine), "Choose your action · initiative you 2, Kenji 5")
+    val tell      = Tell(Some(TellKind.Strike), feint = false, Stance.High, 65)
+    val reacting  = mine.copy(pending = Some(Pending(Action.Strike, Action.Wait, tell, None, List(Action.Guard))))
+    assertEquals(Narration.subline(reacting), "Strike chosen · read 65% · you 2, Kenji 5")
+    val off = reacting.copy(player = reacting.player.copy(balance = 0), pending = reacting.pending.map(_.copy(reactions = Nil)))
+    assertEquals(Narration.subline(off), "Off balance: no reaction · you 2, Kenji 5")
     assertEquals(Narration.subline(duel.copy(standoff = true)), Narration.StandoffHint)
     assert(Narration.subline(duel.copy(winner = Some(Player))).contains("New"))
+  }
+
+  test("the tell headline says what the tell shows, short enough for a phone") {
+    def p(t: Tell) = Pending(Action.Wait, Action.Wait, t, None, Nil)
+    val reader     = duel.copy(player = duel.player.copy(readableTells = TellKind.values.toSet))
+    val base       = Tell(Some(TellKind.Strike), feint = false, Stance.Low, 65)
+    val cases = List(
+      base                                    -> "Kenji readies a Low cut",
+      base.copy(feint = true)                 -> "Kenji is feinting!",
+      base.copy(kind = Some(TellKind.Guard))  -> "Kenji readies a guard",
+      base.copy(kind = Some(TellKind.Movement)) -> "Kenji's feet shift",
+      base.copy(kind = Some(TellKind.Stance)) -> "Kenji shifts stance",
+      base.copy(kind = None)                  -> "Kenji seems to wait",
+      Tells.recovering(Stance.Mid)            -> "Kenji is recovering"
+    )
+    cases.foreach((t, expected) => assertEquals(Narration.tellHeadline(p(t), reader), expected))
+    val strikesOnly = duel.copy(player = duel.player.copy(readableTells = Set(TellKind.Strike)))
+    assertEquals(Narration.tellHeadline(p(base.copy(kind = Some(TellKind.Guard))), strikesOnly), "You cannot read Kenji")
+    for a <- Catalog.default.archetypes; (t, _) <- cases do
+      val h = Narration.tellHeadline(p(t), reader.copy(archetype = a))
+      assert(h.length <= 30, s"too long for a phone: $h")
+  }
+
+  test("the new round events get headlines, labels and log lines") {
+    assertEquals(Narration.headline(List(Feinted(Opponent), Lured(Player)), duel), "Kenji's feint drew you out")
+    assertEquals(Narration.headline(List(hit(Opponent), Interrupted(Player)), duel), "Kenji cuts your legs")
+    assertEquals(Narration.headline(List(Interrupted(Opponent)), duel), "You cut first")
+    assertEquals(Narration.labels(Lured(Player), duel), List(Label(Player, "Lured", Tone.Bad)))
+    assertEquals(Narration.labels(Reacted(Player, Action.StepOut), duel), List(Label(Player, "Step back", Tone.Neutral)))
+    assertEquals(Narration.labels(Interrupted(Opponent), duel), List(Label(Opponent, "Too late", Tone.Good)))
+    List(Feinted(Player), Reacted(Opponent, Action.Guard), Lured(Opponent), Interrupted(Player), Recovering(Opponent))
+      .foreach(e => assert(Narration.describe(e, duel).endsWith("."), e.toString))
   }
 
   test("labels go over the fighter the event happened to, coloured by whether it is good for the player") {

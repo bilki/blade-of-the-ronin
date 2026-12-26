@@ -33,7 +33,13 @@ object Tutorial:
     Step(
       Screen.Duel,
       "In the fight",
-      "Guard and Strike are at the bottom right. Tap the brush arrows at your feet to step back or forward. Watch for the red line before the opponent strikes.",
+      "Choose in secret: Feint, Guard or Strike at the bottom right, or the brush arrows at your feet to step. Your opponent chooses too.",
+      true
+    ),
+    Step(
+      Screen.Duel,
+      "Read and react",
+      "Now you see a tell of their move. A red line means a strike, but tells can be wrong. Hold, or switch to Guard or Step back for a few ticks.",
       true
     )
   )

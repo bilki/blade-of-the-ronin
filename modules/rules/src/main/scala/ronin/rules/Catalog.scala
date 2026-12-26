@@ -146,7 +146,7 @@ object Catalog:
       val n = v.obj.get(key).map(_.num.toInt).getOrElse(0)
       require(n >= 0, s"weight '$key' must not be negative")
       n
-    Weights(w("strike"), w("guard"), w("wait"), w("stepIn"), w("stepOut"), w("stance"), w("technique"))
+    Weights(w("strike"), w("guard"), w("wait"), w("stepIn"), w("stepOut"), w("stance"), w("technique"), w("feint"))
 
   private def archetype(catalog: Catalog, v: ujson.Value): Archetype =
     val id        = v("id").str
@@ -162,7 +162,8 @@ object Catalog:
       stanceStyle = v("style").str match
         case "random"  => StanceStyle.Random
         case "counter" => StanceStyle.Counter
-        case other     => throw IllegalArgumentException(s"$where: unknown style '$other'")
+        case other     => throw IllegalArgumentException(s"$where: unknown style '$other'"),
+      reactChance = v.obj.get("reactChance").map(_.num.toInt).getOrElse(0)
     )
     val loadout = Loadout(
       stats = statMods(v("stats")),
@@ -175,6 +176,7 @@ object Catalog:
     require(problems.isEmpty, s"$where: invalid loadout: ${problems.mkString("; ")}")
     require(ai.closing.total > 0 && ai.inReach.total > 0, s"$where: the closing and inReach tables need some weight")
     require(ai.preferredRange >= 1, s"$where: preferredRange must be at least 1")
+    require(ai.reactChance >= 0 && ai.reactChance <= 100, s"$where: reactChance must be 0 to 100")
     val openings = v("openingStances").arr.toList.map(s => stance(s.str))
     require(openings.nonEmpty, s"$where: needs an opening stance")
     val difficulty = v("difficulty").num.toInt

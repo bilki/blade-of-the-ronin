@@ -31,6 +31,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
   /** The actions offered as labelled buttons, in order. Stances and techniques have their own buttons, and steps are the brush arrows drawn in the game at the player's feet. */
   private val controls: List[(Action, String)] = List(
+    Action.Feint  -> "Feint",
     Action.Guard  -> "Guard",
     Action.Strike -> "Strike"
   )
@@ -199,9 +200,28 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         case _ => (model, Cmd.None)
 
     case Msg.PlayerChose(action) =>
+      // Commit in secret. Nothing is played yet: the player sees the tell and may react.
       model.duel match
-        case Some(duel) if !model.busy && !duel.standoff =>
-          Duel.playerAct(duel, action) match
+        case Some(duel) if !model.busy && duel.playerCanAct =>
+          Duel.commit(duel, action) match
+            case Right(committed) =>
+              val headline = committed.pending.fold("")(Narration.tellHeadline(_, committed))
+              (
+                model.copy(
+                  duel = Some(committed),
+                  message = headline,
+                  tutorialStep = model.tutorialStep.map(_ + 1).filter(_ < Tutorial.steps.length)
+                ),
+                bridge.publish(GameMsg.Show(committed, Nil))
+              )
+            case Left(error) =>
+              (model.copy(message = error), Cmd.None)
+        case _ => (model, Cmd.None)
+
+    case Msg.PlayerReacted(reaction) =>
+      model.duel match
+        case Some(duel) if !model.busy && duel.pending.isDefined =>
+          Duel.react(duel, reaction) match
             case Right((next, frames)) =>
               val (progressed, unlocked) = recordProgress(model, frames)
               val advanced = narrate(progressed, next, frames, unlocked).copy(
@@ -261,8 +281,23 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       (model.copy(mastery = mastery, loadout = loadout), note)
 
   private def actionButton(model: Model, action: Action, label: String, extraClass: String = ""): Html[Msg] =
-    val legal = model.duel.exists(_.legalActions(FighterId.Player).contains(action))
+    val legal = model.duel.exists(d => d.playerCanAct && d.legalActions(FighterId.Player).contains(action))
     button(`class` := extraClass, onClick(Msg.PlayerChose(action)), disabled(model.busy || !legal))(label)
+
+  /** After committing: hold the chosen action, or switch to Guard or Step back for the extra ticks shown. Off balance,
+    * only holding is possible.
+    */
+  private def reactionButtons(model: Model, duel: Duel, p: ronin.rules.Pending): List[Html[Msg]] =
+    val extra = duel.reactionTicks(FighterId.Player)
+    val switches = p.reactions.map { a =>
+      button(`class` := "react", title := s"Switch to ${Narration.actionName(a)}: costs $extra extra ticks", onClick(Msg.PlayerReacted(Some(a))), disabled(model.busy))(
+        s"${Narration.actionName(a)} +$extra"
+      )
+    }
+    val hold = button(`class` := "primary", title := "Keep the action you chose", onClick(Msg.PlayerReacted(None)), disabled(model.busy))(
+      s"Hold: ${Narration.actionName(p.playerAction)}"
+    )
+    switches :+ hold
 
   private def stanceButton(model: Model, duel: Duel, stance: Stance): Html[Msg] =
     val label = Narration.stanceName(stance)
@@ -272,7 +307,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       // The current stance: shown highlighted, nothing to do.
       button(`class` := "stance active", onClick(Msg.NoOp))(label)
     else
-      button(`class` := "stance", onClick(Msg.PlayerChose(Action.SetStance(stance))), disabled(model.busy || duel.isOver))(label)
+      button(`class` := "stance", onClick(Msg.PlayerChose(Action.SetStance(stance))), disabled(model.busy || !duel.playerCanAct))(label)
 
   /** One button per technique in the loadout. Disabled when the stance or situation does not allow it right now. */
   private def techniqueButtons(model: Model, duel: Duel): List[Html[Msg]] =
@@ -283,7 +318,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         `class` := "tech",
         title := t.description,
         onClick(Msg.PlayerChose(action)),
-        disabled(model.busy || !legal)
+        disabled(model.busy || !legal || !duel.playerCanAct)
       )(t.name)
     }
 
@@ -293,10 +328,15 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     val duel     = model.duel
     val standoff = duel.exists(_.standoff)
     val stances  = duel.toList.flatMap(d => Stance.values.toList.map(stanceButton(model, d, _)))
+    val pending = duel.flatMap(d => d.pending.map(p => (d, p)))
     val actions =
       if standoff then Nil
-      else controls.map((a, label) => actionButton(model, a, label, if a == Action.Strike then "primary" else ""))
-    val techniques = if standoff || !model.features.techniques then Nil else duel.toList.flatMap(techniqueButtons(model, _))
+      else
+        pending match
+          case Some((d, p)) => reactionButtons(model, d, p)
+          case None         => controls.map((a, label) => actionButton(model, a, label, if a == Action.Strike then "primary" else ""))
+    val techniques =
+      if standoff || pending.isDefined || !model.features.techniques then Nil else duel.toList.flatMap(techniqueButtons(model, _))
     List(
       div(`class` := "overlay overlay-top")(
         div(`class` := "hud")(
