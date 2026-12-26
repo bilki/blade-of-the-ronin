@@ -8,7 +8,7 @@ import ronin.rules.Stance.*
 class CatalogSuite extends munit.FunSuite:
 
   private val validWeapons    = """[{"id":"w","name":"W","description":"d","reach":1,"strikeCost":2,"damage":1,"weight":1}]"""
-  private val validArmour     = """[{"id":"a","name":"A","description":"d","protection":0,"mods":{}}]"""
+  private val validArmour     = """[{"id":"a","name":"A","description":"d","covers":[],"absorbs":0,"encumbrance":0,"mods":{}}]"""
   private val validTechniques = """[{"id":"riposte","name":"R","description":"d","costModifier":0,"startsUnlocked":true,"requirements":[]}]"""
   private val validOpponents  = """[{"id":"o","name":"O","title":"T","difficulty":1,"color":"ffffff","description":"d","tips":"t","stats":{"strength":3,"agility":3,"focus":3,"endurance":3},"weapon":"w","armour":"a","techniques":[],"openingStances":["Mid"],"style":"random","preferredRange":1,"behaviour":{"closing":{"stepIn":1},"inReach":{"strike":1}}}]"""
   private val validSkills     = """[{"id":"s","name":"S","description":"d","col":0,"row":0,"parents":[],"trigger":{"track":"tells","uses":1},"effect":{"type":"bonusPoints","value":1}}]"""
@@ -19,7 +19,7 @@ class CatalogSuite extends munit.FunSuite:
     assertEquals(catalog.armours.map(_.id), List("none", "leather", "lamellar"))
     assertEquals(catalog.techniques.map(_.id).toSet, Techniques.known.toSet)
     assertEquals(catalog.skills.size, 10)
-    assertEquals(catalog.archetypes.map(_.id), List("kenji", "hanzo", "akane"))
+    assertEquals(catalog.archetypes.map(_.id), List("kenji", "akane", "hanzo")) // in difficulty order
   }
 
   test("every technique the rules implement is described in the data") {
@@ -31,7 +31,7 @@ class CatalogSuite extends munit.FunSuite:
       assert(w.reach >= 1 && w.strikeCost >= 1 && w.damage >= 1 && w.weight >= 1, w.name)
       assert(w.name.nonEmpty && w.description.nonEmpty, w.id)
     }
-    Catalog.default.armours.foreach(a => assert(a.protection >= 0 && a.name.nonEmpty, a.id))
+    Catalog.default.armours.foreach(a => assert(a.name.nonEmpty, a.id))
   }
 
   test("requirements are read from the data") {
@@ -45,8 +45,13 @@ class CatalogSuite extends munit.FunSuite:
 
   test("armour modifiers are read, with missing keys as zero") {
     assertEquals(Armours.None.mods, Stats.Zero)
-    assertEquals(Armours.Leather.mods, Stats(0, -1, 0, 0))
-    assertEquals(Armours.Lamellar.mods, Stats(1, -2, 0, 0))
+    // Armour no longer changes attributes: its price is encumbrance, a visible cost in ticks on every action.
+    assertEquals(Armours.Leather.mods, Stats.Zero)
+    assertEquals(Armours.Lamellar.mods, Stats.Zero)
+    assertEquals((Armours.None.covers, Armours.None.absorbs, Armours.None.encumbrance), (Set.empty[HitLocation], 0, 0))
+    assertEquals((Armours.Leather.covers, Armours.Leather.absorbs, Armours.Leather.encumbrance), (Set(HitLocation.Torso), 1, 3))
+    assertEquals(Armours.Lamellar.covers, Set(HitLocation.Torso, HitLocation.Arms, HitLocation.Legs))
+    assertEquals((Armours.Lamellar.absorbs, Armours.Lamellar.encumbrance), (2, 10))
   }
 
   test("a small valid catalog parses") {
@@ -110,11 +115,12 @@ class StatsSuite extends munit.FunSuite:
   }
 
   test("endurance sets max health") {
-    assertEquals(Seq(1, 2, 3, 4, 5).map(e => Derived.maxHealth(Stats(3, 3, 3, e))), Seq(2, 3, 3, 3, 4))
+    assertEquals(Seq(1, 2, 3, 4, 5).map(e => Derived.maxHealth(Stats(3, 3, 3, e))), Seq(3, 3, 3, 3, 4))
+    assertEquals(Seq(1, 2, 3, 4, 5).map(e => Derived.maxBalance(Stats(3, 3, 3, e))), Seq(1, 2, 3, 4, 5))
   }
 
   test("agility sets the cost of a step") {
-    assertEquals(Seq(1, 2, 3, 4, 5, 6).map(a => Derived.stepCost(Stats(3, a, 3, 3))), Seq(3, 2, 2, 2, 1, 1))
+    assertEquals(Seq(1, 2, 3, 4, 5, 6).map(a => Derived.stepCost(Stats(3, a, 3, 3))), Seq(26, 23, 20, 17, 14, 11))
   }
 
   test("focus sets the clean hit bonus") {
@@ -122,9 +128,10 @@ class StatsSuite extends munit.FunSuite:
   }
 
   test("strength sets strike speed, focus sets guard speed and parry stagger") {
-    assertEquals(Seq(1, 2, 3, 4, 5).map(v => Derived.strikeCostModifier(Stats(v, 3, 3, 3))), Seq(1, 0, 0, 0, -1))
-    assertEquals(Seq(1, 2, 3, 4, 5).map(v => Derived.guardCostModifier(Stats(3, 3, v, 3))), Seq(1, 0, 0, 0, -1))
-    assertEquals(Seq(1, 2, 3, 4, 5).map(v => Derived.parryStaggerModifier(Stats(3, 3, v, 3))), Seq(-1, 0, 0, 0, 1))
+    // Every point changes the number, in ticks.
+    assertEquals(Seq(1, 2, 3, 4, 5).map(v => Derived.strikeCostModifier(Stats(v, 3, 3, 3))), Seq(4, 2, 0, -2, -4))
+    assertEquals(Seq(1, 2, 3, 4, 5).map(v => Derived.guardCostModifier(Stats(3, 3, v, 3))), Seq(4, 2, 0, -2, -4))
+    assertEquals(Seq(1, 2, 3, 4, 5).map(v => Derived.parryStaggerModifier(Stats(3, 3, v, 3))), Seq(-6, -3, 0, 3, 6))
   }
 
   test("strength sets leverage") {
@@ -148,17 +155,18 @@ class LoadoutSuite extends munit.FunSuite:
     assertEquals(Loadout.Default.problems, Nil)
   }
 
-  test("armour modifiers change the effective stats, which never drop below one") {
-    assertEquals(loadout(armour = Armours.Lamellar).effectiveStats, Stats(4, 1, 3, 3))
-    assertEquals(loadout(stats = Stats(3, 1, 3, 3), armour = Armours.Lamellar).effectiveStats.agility, 1)
+  test("armour leaves the attributes alone") {
+    Armours.all.foreach(a => assertEquals(loadout(armour = a).effectiveStats, Stats.Default, a.id))
   }
 
   test("a fighter is built from the loadout") {
     val f = Fighter.from(loadout(stats = Stats(3, 3, 3, 5), armour = Armours.Leather, techniques = List(riposte)), 2, Low)
     assertEquals(f.maxHealth, 4)
     assertEquals(f.health, 4)
-    assertEquals(f.stats.agility, 2)
+    assertEquals(f.stats.agility, 3)
     assertEquals(f.armour, Armours.Leather)
+    assertEquals(f.armourLeft, Armours.Leather.absorbs)
+    assertEquals((f.balance, f.maxBalance), (5, 5))
     assertEquals(f.techniques, List(riposte))
     assertEquals(f.stance, Low)
     assertEquals(f.position, 2)
@@ -168,8 +176,8 @@ class LoadoutSuite extends munit.FunSuite:
     assertEquals(loadout().selectable().map(_.id).toSet, Set(Techniques.PowerStrike, Techniques.Riposte))
     assertEquals(loadout(weapon = Weapons.Tanto).selectable().map(_.id).toSet, Set(Techniques.Riposte))
     assertEquals(loadout(stats = Stats(3, 4, 3, 2)).selectable().map(_.id).toSet, Set(Techniques.PowerStrike, Techniques.Lunge, Techniques.Riposte))
-    // Heavy armour takes agility away again.
-    assertEquals(loadout(stats = Stats(3, 4, 3, 2), armour = Armours.Lamellar).selectable().map(_.id).toSet, Set(Techniques.PowerStrike, Techniques.Riposte))
+    // Armour does not change attributes, so it does not lock techniques out.
+    assertEquals(loadout(stats = Stats(3, 4, 3, 2), armour = Armours.Lamellar).selectable().map(_.id).toSet, Set(Techniques.PowerStrike, Techniques.Lunge, Techniques.Riposte))
   }
 
   test("the loadout limit is enforced") {
@@ -230,7 +238,8 @@ class StatsInDuelSuite extends munit.FunSuite:
     assertEquals(tough.opponent.maxHealth, 4)
     assertEquals(tough.opponent.health, 4)
     val frail = fight(withStats(Stats.Default), opponent = withStats(Stats(3, 3, 3, 1)))
-    assertEquals(frail.opponent.maxHealth, 2)
+    assertEquals(frail.opponent.maxHealth, 3)
+    assertEquals(frail.opponent.maxBalance, 1)
     // A clean head hit with the heaviest bonus still cannot kill a frail fighter in one blow.
     (1L to 200L).foreach { seed =>
       val (after, _) = act(frail.copy(rng = Rng(seed), player = frail.player.copy(stance = High), opponent = frail.opponent.copy(stance = Mid)), Strike)
@@ -241,10 +250,10 @@ class StatsInDuelSuite extends munit.FunSuite:
   test("agility makes steps cheaper or dearer") {
     def stepCost(stats: Stats, armour: Armour = Armours.None): Int =
       act(fight(withStats(stats, armour), playerAt = 1, opponentAt = 8), StepIn)._1.player.nextActAt
-    assertEquals(stepCost(Stats(3, 5, 3, 1)), 1)
-    assertEquals(stepCost(Stats.Default), 2)
-    assertEquals(stepCost(Stats(3, 1, 3, 5)), 3)
-    assertEquals(stepCost(Stats.Default, Armours.Lamellar), 3) // heavy armour brings agility down to 1
+    assertEquals(stepCost(Stats(3, 5, 3, 1)), 14)
+    assertEquals(stepCost(Stats.Default), 20)
+    assertEquals(stepCost(Stats(3, 1, 3, 5)), 26)
+    assertEquals(stepCost(Stats.Default, Armours.Lamellar), 30) // heavy armour adds its encumbrance
   }
 
   test("the more agile fighter wins ties at the start") {
@@ -273,26 +282,28 @@ class StatsInDuelSuite extends munit.FunSuite:
     assert(cleanCount(3) > cleanCount(1))
   }
 
-  test("strength changes the cost of strikes, focus the cost of guards, and no action costs less than 1") {
-    def fighter(stats: Stats, weapon: Weapon = Weapons.Katana) = Fighter.from(withStats(stats, weapon = weapon), 4, Mid)
-    assertEquals(Balance.cost(fighter(Stats(5, 3, 3, 1)), Strike), Weapons.Katana.strikeCost - 1)
-    assertEquals(Balance.cost(fighter(Stats(1, 3, 3, 5)), Strike), Weapons.Katana.strikeCost + 1)
-    assertEquals(Balance.cost(fighter(Stats(3, 3, 5, 1)), Guard), 1)
-    assertEquals(Balance.cost(fighter(Stats(3, 3, 1, 5)), Guard), 3)
-    // A tanto (cost 2) in strong hands costs 1, and nothing goes below 1.
-    assertEquals(Balance.cost(fighter(Stats(5, 3, 3, 1), Weapons.Tanto), Strike), 1)
+  test("strength changes the cost of strikes, focus the cost of guards, armour adds to both, and nothing costs less than half a beat") {
+    def fighter(stats: Stats, weapon: Weapon = Weapons.Katana, armour: Armour = Armours.None) = Fighter.from(withStats(stats, armour, weapon), 4, Mid)
+    val katana = Weapons.Katana.strikeCost * Balance.Tick
+    assertEquals(Balance.cost(fighter(Stats(5, 3, 3, 1)), Strike), katana - 4)
+    assertEquals(Balance.cost(fighter(Stats(1, 3, 3, 5)), Strike), katana + 4)
+    assertEquals(Balance.cost(fighter(Stats(3, 3, 5, 1)), Guard), 16)
+    assertEquals(Balance.cost(fighter(Stats(3, 3, 1, 5)), Guard), 24)
+    assertEquals(Balance.cost(fighter(Stats.Default, armour = Armours.Lamellar), Strike), katana + Armours.Lamellar.encumbrance)
+    assertEquals(Balance.cost(fighter(Stats.Default, armour = Armours.Lamellar), Guard), 20 + Armours.Lamellar.encumbrance)
+    assertEquals(Balance.cost(fighter(Stats(5, 3, 3, 1), Weapons.Tanto), Strike), Weapons.Tanto.strikeCost * Balance.Tick - 4)
     for stats <- List(Stats(5, 5, 1, 1), Stats(1, 1, 5, 5), Stats(5, 1, 5, 1)); action <- List(Strike, Guard, StepIn, StepOut, Wait, SetStance(High)) do
-      assert(Balance.cost(fighter(stats, Weapons.Tanto), action) >= 1, s"$stats $action")
+      assert(Balance.cost(fighter(stats, Weapons.Tanto), action) >= Balance.Tick / 2, s"$stats $action")
   }
 
   test("a focused defender's parry staggers the attacker more") {
     def staggerAgainst(defenderFocus: Int): Int =
       val d       = fight(Loadout.Default, opponent = withStats(Stats(3, 3, defenderFocus, 6 - defenderFocus).copy(endurance = 3).copy(strength = 3)))
       val guarded = d.copy(opponent = d.opponent.copy(guarding = true))
-      act(guarded, Strike)._1.player.nextActAt - Weapons.Katana.strikeCost
+      act(guarded, Strike)._1.player.nextActAt - Weapons.Katana.strikeCost * Balance.Tick
     assertEquals(staggerAgainst(3), Balance.ParryStagger)
-    assertEquals(staggerAgainst(5), Balance.ParryStagger + 1)
-    assertEquals(staggerAgainst(1), Balance.ParryStagger - 1)
+    assertEquals(staggerAgainst(5), Balance.ParryStagger + 6)
+    assertEquals(staggerAgainst(1), Balance.ParryStagger - 6)
   }
 
   test("strength lends leverage that breaks a guard") {
@@ -305,15 +316,6 @@ class StatsInDuelSuite extends munit.FunSuite:
   }
 
   // --- armour ---------------------------------------------------------------
-
-  test("armour protection lowers the chance of clean hits") {
-    def cleanCount(armour: Armour): Int =
-      (1L to 400L).count { seed =>
-        hit(act(fight(Loadout.Default, opponent = withStats(Stats.Default, armour)).copy(rng = Rng(seed)), Strike)._2).exists(_.clean)
-      }
-    assert(cleanCount(Armours.None) > cleanCount(Armours.Leather))
-    assert(cleanCount(Armours.Leather) > cleanCount(Armours.Lamellar))
-  }
 
   test("armour does not help an off-balance fighter") {
     val d = fight(Loadout.Default, opponent = withStats(Stats.Default, Armours.Lamellar))
@@ -342,7 +344,7 @@ class StatsInDuelSuite extends munit.FunSuite:
     val player = withStats(Stats.Default, techniques = List(tech(Techniques.PowerStrike)))
     val d      = fight(player)
     val (afterPower, powerEvents) = act(d, UseTechnique(Techniques.PowerStrike))
-    assertEquals(afterPower.player.nextActAt, Weapons.Katana.strikeCost + 2)
+    assertEquals(afterPower.player.nextActAt, (Weapons.Katana.strikeCost + 2) * Balance.Tick)
     assertEquals(powerEvents.head, TechniqueUsed(Player, Techniques.PowerStrike))
     // Same seed: one more damage than a plain strike, unless the cap applies.
     (1L to 100L).foreach { seed =>
@@ -365,7 +367,7 @@ class StatsInDuelSuite extends munit.FunSuite:
     assertEquals(events.take(2), List(TechniqueUsed(Player, Techniques.Lunge), Moved(Player, 4)))
     assert(hit(events).isDefined)
     assertEquals(after.player.position, 4)
-    assertEquals(after.player.nextActAt, Weapons.Katana.strikeCost + 1)
+    assertEquals(after.player.nextActAt, (Weapons.Katana.strikeCost + 1) * Balance.Tick)
   }
 
   test("lunge from too far away still whiffs, and from point blank it does not move") {
@@ -386,13 +388,13 @@ class StatsInDuelSuite extends munit.FunSuite:
     val (guarded, ev1) = act(d, UseTechnique(Techniques.Riposte))
     assert(guarded.player.guarding && guarded.player.riposting)
     assertEquals(ev1, List(TechniqueUsed(Player, Techniques.Riposte), Guarded(Player)))
-    assertEquals(guarded.player.nextActAt, 2)
+    assertEquals(guarded.player.nextActAt, 2 * Balance.Tick) // a guard costs 2 beats
     val (after, events) = act(guarded.copy(plan = Strike), Strike) // the opponent (clock 1) acts now
     assertEquals(guarded.actor, Some(Opponent))
     assert(events.contains(Struck(Opponent, StrikeResult.Parried)))
     assert(events.contains(Riposted(Player)))
     // The defender's next turn moves up by the bonus but never to before now (1).
-    assertEquals(after.player.nextActAt, math.max(1, 2 - Balance.RiposteBonus))
+    assertEquals(after.player.nextActAt, math.max(1, 2 * Balance.Tick - Balance.RiposteBonus))
     assertEquals(after.actor, Some(Player))
   }
 
@@ -407,7 +409,7 @@ class StatsInDuelSuite extends munit.FunSuite:
 
   test("a riposte lasts only until the next action") {
     val defender = withStats(Stats.Default, techniques = List(tech(Techniques.Riposte)))
-    val d        = fight(defender, opponentClock = 5)
+    val d        = fight(defender, opponentClock = 5 * Balance.Tick) // far enough ahead that the player acts twice
     val (r, _)   = act(d, UseTechnique(Techniques.Riposte))
     assert(r.player.riposting)
     assert(!act(r, Wait)._1.player.riposting)
@@ -427,4 +429,106 @@ class StatsInDuelSuite extends munit.FunSuite:
         steps += 1
       assert(d.isOver, s"seed $seed")
     }
+  }
+
+class ArmourSuite extends munit.FunSuite:
+
+  private def fight(target: Armour, attackerStance: Stance, armourLeft: Option[Int] = None): Duel =
+    val d   = Duel.initial(1L)
+    val opp = Fighter.from(Loadout(Stats.Default, Weapons.Katana, target, Nil), 6, Stance.Mid)
+    d.copy(
+      player = Fighter.from(Loadout.Default, 4, attackerStance),
+      opponent = armourLeft.fold(opp)(n => opp.copy(armourLeft = n)).copy(nextActAt = 100),
+      tieWinner = FighterId.Player,
+      standoff = false,
+      plan = Action.Wait
+    )
+
+  private def hits(d: Duel): List[(StrikeResult.Hit, Duel)] =
+    (1L to 300L).toList.flatMap { seed =>
+      val (after, events) = d.copy(rng = Rng(seed)).act(Action.Strike).fold(e => fail(e), identity)
+      events.collectFirst { case DuelEvent.Struck(_, h: StrikeResult.Hit) => (h, after) }
+    }
+
+  test("a covered hit does 1 less damage and wears the armour down; an absorbed hit leaves no wound") {
+    val torsoHits = hits(fight(Armours.Leather, Stance.Mid)).filter(_._1.location == HitLocation.Torso)
+    assert(torsoHits.nonEmpty)
+    torsoHits.foreach { (h, after) =>
+      val expected = Weapons.Katana.damage + (if h.clean then 1 else 0) - Balance.ArmourAbsorbs
+      assertEquals(h.damage, expected)
+      assertEquals(after.opponent.armourLeft, Armours.Leather.absorbs - 1)
+      assertEquals(after.opponent.wounds.torso, if expected == 0 then 0 else 1)
+    }
+  }
+
+  test("an uncovered part is hit in full and the armour is untouched") {
+    val armHits = hits(fight(Armours.Leather, Stance.Mid)).filter(_._1.location == HitLocation.Arms)
+    assert(armHits.nonEmpty)
+    armHits.foreach { (h, after) =>
+      assertEquals(h.damage, Weapons.Katana.damage + (if h.clean then 1 else 0))
+      assertEquals(after.opponent.armourLeft, Armours.Leather.absorbs)
+    }
+    // Lamellar leaves only the head open.
+    hits(fight(Armours.Lamellar, Stance.High)).filter(_._1.location == HitLocation.Head).foreach((_, after) => assertEquals(after.opponent.armourLeft, 2))
+  }
+
+  test("armour that has been cut through no longer protects") {
+    hits(fight(Armours.Lamellar, Stance.Low, armourLeft = Some(0))).foreach { (h, after) =>
+      assertEquals(h.damage, Weapons.Katana.damage + (if h.clean then 1 else 0))
+      assertEquals(after.opponent.wounds.legs, 1)
+    }
+  }
+
+  test("the lethality rule does not go through armour") {
+    val lethal = fight(Armours.Leather, Stance.Mid).copy(rules = Ruleset(lethalVitalHits = true))
+    hits(lethal).filter((h, _) => h.location == HitLocation.Torso && h.clean).foreach((_, after) => assert(!after.isOver))
+  }
+
+  test("unknown body parts in the data are rejected, and covers and absorbs go together") {
+    val w = """[{"id":"w","name":"W","description":"d","reach":1,"strikeCost":2,"damage":1,"weight":1}]"""
+    val t = """[{"id":"riposte","name":"R","description":"d","costModifier":0,"startsUnlocked":true,"requirements":[]}]"""
+    val k = """[{"id":"s","name":"S","description":"d","col":0,"row":0,"parents":[],"trigger":{"track":"tells","uses":1},"effect":{"type":"bonusPoints","value":1}}]"""
+    val o = """[{"id":"o","name":"O","title":"T","difficulty":1,"color":"ffffff","description":"d","tips":"t","stats":{"strength":3,"agility":3,"focus":3,"endurance":3},"weapon":"w","armour":"a","techniques":[],"openingStances":["Mid"],"style":"random","preferredRange":1,"behaviour":{"closing":{"stepIn":1},"inReach":{"strike":1}}}]"""
+    def armour(covers: String, absorbs: Int) = s"""[{"id":"a","name":"A","description":"d","covers":$covers,"absorbs":$absorbs,"encumbrance":0,"mods":{}}]"""
+    assert(intercept[IllegalArgumentException](Catalog.parse(w, armour("""["tail"]""", 1), t, k, o)).getMessage.contains("tail"))
+    assert(intercept[IllegalArgumentException](Catalog.parse(w, armour("""["torso"]""", 0), t, k, o)).getMessage.contains("both"))
+  }
+
+class MatchupSuite extends munit.FunSuite:
+
+  private def build(stats: Stats = Stats.Default, weapon: Weapon = Weapons.Katana, armour: Armour = Armours.None) =
+    Loadout(stats, weapon, armour, Nil)
+
+  test("hits to win follow damage, the head bonus, armour and the one-hit cap") {
+    val plain = build()
+    // Katana against no armour: 1 per hit on torso and legs (3 hits), 2 on the head but capped below full health (2 hits).
+    assertEquals(Matchup.hitsByStance(plain, plain), List(Stance.High -> 2, Stance.Mid -> 3, Stance.Low -> 3))
+    // Leather: the first torso hit is a glance.
+    assertEquals(Matchup.hitsToWin(plain, build(armour = Armours.Leather), Stance.Mid), 4)
+    // Lamellar: two glances on torso and legs, the head is open.
+    assertEquals(Matchup.hitsByStance(plain, build(armour = Armours.Lamellar)), List(Stance.High -> 2, Stance.Mid -> 5, Stance.Low -> 5))
+    // A tough target (health 4).
+    assertEquals(Matchup.hitsToWin(plain, build(stats = Stats(3, 3, 1, 5)), Stance.Mid), 4)
+  }
+
+  test("tick costs on the screens match the duel's costs") {
+    val heavy = build(Stats(5, 1, 3, 3), Weapons.Naginata, Armours.Lamellar)
+    val f     = Fighter.from(heavy, 0, Stance.Mid)
+    assertEquals(Matchup.strikeTicks(heavy), Balance.cost(f, Action.Strike))
+    assertEquals(Matchup.guardTicks(heavy), Balance.cost(f, Action.Guard))
+    assertEquals(Matchup.stepTicks(heavy), Balance.cost(f, Action.StepIn))
+    assertEquals(Matchup.strikeTicks(heavy), 50 - 4 + 10)
+  }
+
+  test("presets are valid, spend every point, and differ from each other") {
+    val all = Presets.all
+    assertEquals(all.map(_.id), List("ronin", "kensei", "ashigaru", "shinobi"))
+    all.foreach { p =>
+      assertEquals(p.loadout.stats.total, Stats.Pool, p.id)
+      assert(Stats.isValid(p.loadout.stats), p.id)
+      assert(p.name.nonEmpty && p.description.nonEmpty, p.id)
+    }
+    assertEquals(all.map(p => (p.loadout.stats, p.loadout.weapon, p.loadout.armour)).distinct.size, all.size)
+    assertEquals(Presets.matching(Loadout.Default).map(_.id), Some("ronin"))
+    assertEquals(Presets.matching(Loadout.Default.copy(weapon = Weapons.Tanto)), None)
   }

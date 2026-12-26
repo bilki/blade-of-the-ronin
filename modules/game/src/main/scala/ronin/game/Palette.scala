@@ -16,3 +16,4 @@ object Palette:
   val spark: RGBA      = RGBA.fromHexString("f2c14e")
   val balance: RGBA    = RGBA.fromHexString("4aa3a2")
   val wound: RGBA      = RGBA.fromHexString("ff4d4d")
+  val armour: RGBA     = RGBA.fromHexString("b07a3c")

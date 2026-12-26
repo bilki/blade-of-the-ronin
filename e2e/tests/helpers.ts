@@ -94,8 +94,29 @@ export async function openUntouched(page: Page): Promise<void> {
 
 /** Opens the game and waits until it is ready on the loadout screen, with the first tutorial hint still showing. */
 export async function openGame(page: Page): Promise<void> {
+  const log: string[] = [];
+  page.on('console', m => log.push(`${m.type()}: ${m.text().slice(0, 160)}`));
+  page.on('requestfailed', r => log.push(`request failed: ${r.url()} ${r.failure()?.errorText ?? ''}`));
+  page.on('pageerror', e => log.push(`page error: ${e.message}`));
   await page.goto('/');
-  await waitUntilReady(page);
+  try {
+    await waitUntilReady(page);
+  } catch (e) {
+    const state = await page.evaluate(async () => {
+      const t0 = performance.now();
+      await new Promise(r => setTimeout(r, 50));
+      return {
+        visibility: document.visibilityState,
+        container: !!document.getElementById('game-container'),
+        canvases: document.querySelectorAll('canvas').length,
+        timer50msTook: Math.round(performance.now() - t0),
+        uptimeMs: Math.round(performance.now()),
+      };
+    }).catch(err => ({ evaluateFailed: String(err) }));
+    log.push(`state: ${JSON.stringify(state)}`);
+    const relevant = log.filter(l => /state:|Indigo\] Start|rror|failed/.test(l) || !/shader|compiled|GL Driver|^log: *$|settings|Viewpoint|Framerate|Clear color|Magnification|Resize|Rendering|Anti|batch|Multiplied|Auto-Load|Disable|Click Time|Atlas|atlas/.test(l));
+    throw new Error(`the game did not start. Page log:\n${relevant.join('\n')}\n\n${(e as Error).message}`);
+  }
 }
 
 /** Waits until the game has started and the loadout screen shows its first tutorial hint. */

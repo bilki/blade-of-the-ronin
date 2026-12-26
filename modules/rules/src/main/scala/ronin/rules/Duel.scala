@@ -110,7 +110,7 @@ final case class Duel(
       case Guard | Wait | SetStance(_) => 1
       case UseTechnique(id) if !Techniques.isStrike(id) => 1
       case _                           => 0
-    val recovered = math.min(Balance.MaxBalance, math.max(me.balance, 1) + calm)
+    val recovered = math.min(me.maxBalance, math.max(me.balance, 1) + calm)
     // Acting drops the actor's guard, and the action's cost pushes back their next turn.
     val paid = me.copy(guarding = false, riposting = false, unbreakable = false, nextActAt = now + Balance.cost(me, action), balance = recovered)
     val base = copy(tieWinner = nextTieWinner).withFighter(id, paid)
@@ -169,8 +169,7 @@ final case class Duel(
       val raw =
         Balance.cleanHitChance(att.stance, target.stance) +
           Balance.HeadWoundCleanBonus * target.wounds.head +
-          Derived.cleanHitBonus(att.stats) -
-          Balance.ProtectionCleanReduction * target.armour.protection
+          Derived.cleanHitBonus(att.stats)
       math.max(0, math.min(95, raw))
 
   /** Resolves a strike by `attacker`. `now` is the time at which the attacker acted. The attacker has already paid for the action. */
@@ -179,7 +178,7 @@ final case class Duel(
     val target = fighter(attacker.other)
     if !inReach(attacker) then
       // A missed swing carries the attacker off line: heavier weapons recover slower, and balance suffers.
-      val overextended   = att.copy(nextActAt = att.nextActAt + att.weapon.weight - 1)
+      val overextended   = att.copy(nextActAt = att.nextActAt + (att.weapon.weight - 1) * Balance.Tick)
       val (next, broken) = withFighter(attacker, overextended).loseBalance(attacker, 1)
       (next, Struck(attacker, StrikeResult.Whiff) :: broken)
     else
@@ -203,14 +202,12 @@ final case class Duel(
     val (rng2, cleanRoll)    = rng1.nextInt(100)
     val location             = locationFor(att.stance, locationRoll)
     val clean                = cleanRoll < cleanChance(att, target)
-    val bonus                = if clean || location == HitLocation.Head then 1 else 0
-    val raw                  = att.weapon.damage + bonus + options.bonusDamage
-    // No single ordinary hit can take a fighter from full health to zero.
-    val capped = math.min(raw, target.maxHealth - 1)
-    val vital  = clean && (location == HitLocation.Head || location == HitLocation.Torso)
-    // With the lethality rule on, a clean hit to the head or torso ends the duel.
-    val damage = if rules.lethalVitalHits && vital then target.health else math.min(capped, target.health)
-    val hurt   = target.copy(health = target.health - damage, wounds = target.wounds.add(location))
+    val damage               = Duel.damage(att, target, location, clean, options.bonusDamage, rules)
+    // Armour that absorbs a hit completely also stops the wound.
+    val wounds = if damage > 0 then target.wounds.add(location) else target.wounds
+    // Each hit armour takes wears it down, until it is cut through.
+    val armour = if target.armoured(location) then target.armourLeft - 1 else target.armourLeft
+    val hurt   = target.copy(health = target.health - damage, wounds = wounds, armourLeft = armour)
     val hit    = Struck(attacker, StrikeResult.Hit(damage, location, clean))
     val struck = copy(rng = rng2).withFighter(attacker.other, hurt)
     // A hit to the legs knocks the target off their footing, and a sweep does so on any hit.
@@ -227,6 +224,20 @@ private object StrikeOptions:
   val Plain: StrikeOptions = StrikeOptions()
 
 object Duel:
+
+  /** The damage a landed hit does, after armour, the one-hit cap and the lethality rule.
+    *
+    * A clean hit or a hit to the head does 1 more. Armour that has not been cut through takes `Balance.ArmourAbsorbs` off a hit to a part it covers. No
+    * single ordinary hit can take a fighter from full health to zero. With the lethality rule on, a clean hit to an
+    * uncovered head or torso ends the duel.
+    */
+  def damage(att: Fighter, target: Fighter, location: HitLocation, clean: Boolean, bonusDamage: Int, rules: Ruleset): Int =
+    val bonus    = if clean || location == HitLocation.Head then 1 else 0
+    val absorbed = if target.armoured(location) then Balance.ArmourAbsorbs else 0
+    val raw      = math.max(0, att.weapon.damage + bonus + bonusDamage - absorbed)
+    val capped   = math.min(raw, target.maxHealth - 1)
+    val vital    = clean && (location == HitLocation.Head || location == HitLocation.Torso) && absorbed == 0
+    if rules.lethalVitalHits && vital then target.health else math.min(capped, target.health)
 
   /** A fresh duel in the standoff against `archetype`. The opponent's opening stance is drawn from its habits and is visible.
     * The fighter with more agility wins ties, otherwise a coin decides.

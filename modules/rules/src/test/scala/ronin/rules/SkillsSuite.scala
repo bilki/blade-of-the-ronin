@@ -8,7 +8,7 @@ import ronin.rules.Stance.*
 class SkillDataSuite extends munit.FunSuite:
 
   private val weapons    = """[{"id":"w","name":"W","description":"d","reach":1,"strikeCost":2,"damage":1,"weight":1}]"""
-  private val armour     = """[{"id":"a","name":"A","description":"d","protection":0,"mods":{}}]"""
+  private val armour     = """[{"id":"a","name":"A","description":"d","covers":[],"absorbs":0,"encumbrance":0,"mods":{}}]"""
   private val opponents  = """[{"id":"o","name":"O","title":"T","difficulty":1,"color":"ffffff","description":"d","tips":"t","stats":{"strength":3,"agility":3,"focus":3,"endurance":3},"weapon":"w","armour":"a","techniques":[],"openingStances":["Mid"],"style":"random","preferredRange":1,"behaviour":{"closing":{"stepIn":1},"inReach":{"strike":1}}}]"""
   private val techniques = """[{"id":"riposte","name":"R","description":"d","costModifier":0,"startsUnlocked":false,"requirements":[]}]"""
 
@@ -376,7 +376,7 @@ class NewTechniquesSuite extends munit.FunSuite:
     val d = fight(p, playerStance = Low)
     val (plain, _)  = act(d, Strike)
     val (swept, events) = act(d, UseTechnique(Techniques.Sweep))
-    assertEquals(swept.player.nextActAt, Weapons.Katana.strikeCost + 1)
+    assertEquals(swept.player.nextActAt, (Weapons.Katana.strikeCost + 1) * Balance.Tick)
     assertEquals(plain.opponent.balance, Balance.MaxBalance - 1) // a leg hit alone
     assertEquals(swept.opponent.balance, Balance.MaxBalance - 2)
     assertEquals(events.head, TechniqueUsed(Player, Techniques.Sweep))
@@ -427,7 +427,7 @@ class NewTechniquesSuite extends munit.FunSuite:
     val p = loadout(techniques = List(Techniques.IronGuard))
     val d = fight(p)
     val (g, events) = act(d, UseTechnique(Techniques.IronGuard))
-    assertEquals(g.player.nextActAt, 2 + 1)
+    assertEquals(g.player.nextActAt, (2 + 1) * Balance.Tick)
     assertEquals(events, List(TechniqueUsed(Player, Techniques.IronGuard), Guarded(Player)))
     assert(g.player.guarding && g.player.unbreakable)
     val next = g.copy(player = g.player.copy(nextActAt = 0))

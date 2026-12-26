@@ -80,6 +80,10 @@ object BalanceReport:
       for w <- catalog.weapons; a <- catalog.armours do
         val rs = foes.map(f => play(Loadout(Stats.Default, w, a, Nil), f, policy))
         println(f"  ${w.name}%-9s ${a.name}%-16s ${rs.map(r => pct(r.winRate)).mkString("  ")}   avg ${pct(rs.map(_.winRate).sum / rs.size)}  actions ${rs.map(_.playerActions).sum / rs.size}%4.1f")
+      println(s"=== $styleName, presets")
+      for preset <- Presets.all do
+        val rs = foes.map(f => play(preset.loadout.copy(perks = Perks.Start), f, policy))
+        println(f"  ${preset.name}%-26s ${rs.map(r => pct(r.winRate)).mkString("  ")}   avg ${pct(rs.map(_.winRate).sum / rs.size)}")
       println(s"=== $styleName, katana, no armour: attribute spreads")
       for (name, stats) <- builds do
         val rs = foes.map(f => play(Loadout(stats, Weapons.Katana, Armours.None, Nil), f, policy))

@@ -3,7 +3,10 @@ package ronin.app
 import ronin.rules.Armour
 import ronin.rules.Catalog
 import ronin.rules.Derived
+import ronin.rules.HitLocation
 import ronin.rules.Loadout
+import ronin.rules.Matchup
+import ronin.rules.Presets
 import ronin.rules.StatKind
 import ronin.rules.Stats
 import ronin.rules.TechniqueDef
@@ -16,38 +19,48 @@ object LoadoutView:
 
   private def signed(n: Int): String = if n > 0 then s"+$n" else n.toString
 
-  /** What the attribute does at its current value. Modifiers of zero are left out to keep the line short. */
-  private def statEffect(kind: StatKind, effective: Stats): String =
-    def mod(label: String, value: Int): Option[String] = Option.when(value != 0)(s"$label ${signed(value)}")
-    val parts = kind match
+  private def ticks(n: Int): String = s"$n ticks"
+
+  /** What the attribute does at its current value, as the numbers it sets. Every point changes at least one of them. */
+  private def statEffect(kind: StatKind, loadout: Loadout): String =
+    val s = loadout.effectiveStats
+    kind match
       case StatKind.Strength =>
-        List(mod("Strike cost", Derived.strikeCostModifier(effective)), mod("Leverage", Derived.weightBonus(effective))).flatten
-      case StatKind.Agility => List(s"Step cost ${Derived.stepCost(effective)}")
-      case StatKind.Focus =>
-        List(
-          mod("Guard cost", Derived.guardCostModifier(effective)),
-          Some(s"Clean hits ${signed(Derived.cleanHitBonus(effective))}%")
-        ).flatten
-      case StatKind.Endurance => List(s"Health ${Derived.maxHealth(effective)}")
-    if parts.isEmpty then "No effect at this value" else parts.mkString(" · ")
+        val leverage = Derived.weightBonus(s)
+        (s"Strike ${ticks(Matchup.strikeTicks(loadout))}" :: Option.when(leverage != 0)(s"Leverage ${signed(leverage)}").toList).mkString(" · ")
+      case StatKind.Agility   => s"Step ${ticks(Matchup.stepTicks(loadout))}"
+      case StatKind.Focus     => s"Guard ${ticks(Matchup.guardTicks(loadout))} · Clean hits ${signed(Derived.cleanHitBonus(s))}%"
+      case StatKind.Endurance => s"Balance ${Derived.maxBalance(s)} · Health ${Derived.maxHealth(s)}"
 
   private def statRow(loadout: Loadout, kind: StatKind): Html[Msg] =
-    val base      = loadout.stats.of(kind)
-    val effective = loadout.effectiveStats
-    val mod       = effective.of(kind) - base
-    val left      = LoadoutEditing.pointsLeft(loadout)
+    val base = loadout.stats.of(kind)
+    val left = LoadoutEditing.pointsLeft(loadout)
     div(`class` := "stat-row")(
       div(`class` := "stat-name")(
         span(`class` := "label")(kind.label),
-        span(`class` := "effect")(
-          s"${statEffect(kind, effective)}" + (if mod != 0 then s" (armour ${signed(mod)})" else "")
-        )
+        span(`class` := "effect")(statEffect(kind, loadout))
       ),
       div(`class` := "stat-controls")(
-        button(`class` := "step", onClick(Msg.AdjustStat(kind, -1)), disabled(base <= Stats.Min))("-"),
+        button(`class` := "step", attribute("aria-label", s"Lower ${kind.label}"), onClick(Msg.AdjustStat(kind, -1)), disabled(base <= Stats.Min))("-"),
         span(`class` := "value")(base.toString),
-        button(`class` := "step", onClick(Msg.AdjustStat(kind, 1)), disabled(base >= Stats.Max || left <= 0))("+")
+        button(`class` := "step", attribute("aria-label", s"Raise ${kind.label}"), onClick(Msg.AdjustStat(kind, 1)), disabled(base >= Stats.Max || left <= 0))("+")
       )
+    )
+
+  private def presetBar(model: Model): Html[Msg] =
+    val current = Presets.matching(model.loadout)
+    div(`class` := "presets")(
+      span(`class` := "presets-label")("Start from"),
+      div(`class` := "presets-buttons")(
+        Presets.all.map { p =>
+          button(
+            `class` := (if current.exists(_.id == p.id) then "preset selected" else "preset"),
+            title := p.description,
+            onClick(Msg.SelectPreset(p))
+          )(p.name)
+        }
+      ),
+      span(`class` := "presets-current")(current.fold("Custom")(_.description))
     )
 
   private def statsPanel(model: Model): Html[Msg] =
@@ -55,7 +68,7 @@ object LoadoutView:
     val left    = LoadoutEditing.pointsLeft(loadout)
     div(`class` := "panel")(
       h2("Attributes"),
-      p(`class` := "hint")(s"Points left: $left"),
+      p(`class` := "hint")(s"Points left: $left · lower costs act sooner"),
       div(StatKind.values.toList.map(statRow(loadout, _)))
     )
 
@@ -67,14 +80,15 @@ object LoadoutView:
     )
 
   private def weaponChoice(loadout: Loadout, w: Weapon): Html[Msg] =
-    choice(loadout.weapon.id == w.id, Msg.SelectWeapon(w), w.name, s"Reach ${w.reach} · Strike cost ${w.strikeCost} · Weight ${w.weight}", w.description)
+    val strike = Matchup.strikeTicks(loadout.copy(weapon = w))
+    choice(loadout.weapon.id == w.id, Msg.SelectWeapon(w), w.name, s"Reach ${w.reach} · Strike ${ticks(strike)} · Damage ${w.damage} · Weight ${w.weight}", w.description)
 
   private def armourChoice(loadout: Loadout, a: Armour): Html[Msg] =
-    val mods = StatKind.values.toList.flatMap { k =>
-      val m = a.mods.of(k)
-      if m == 0 then None else Some(s"${k.label} ${signed(m)}")
-    }
-    val detail = (s"Protection ${a.protection}" :: mods).mkString(" · ")
+    val detail =
+      if !a.isWorn then "Covers nothing · no extra ticks"
+      else
+        val parts = List(HitLocation.Head, HitLocation.Torso, HitLocation.Arms, HitLocation.Legs).filter(a.protects).map(_.toString.toLowerCase).mkString(", ")
+        s"Covers $parts · stops ${a.absorbs} hit${if a.absorbs == 1 then "" else "s"} · +${a.encumbrance} ticks per action"
     choice(loadout.armour.id == a.id, Msg.SelectArmour(a), a.name, detail, a.description)
 
   private def equipmentPanel(model: Model): Html[Msg] =
@@ -115,10 +129,12 @@ object LoadoutView:
 
   def view(model: Model): Html[Msg] =
     div(`class` := "loadout")(
+      presetBar(model),
       div(`class` := (if model.features.techniques then "panels" else "panels two"))(
         List(statsPanel(model), equipmentPanel(model)) ++ (if model.features.techniques then List(techniquesPanel(model)) else Nil)
       ),
       div(`class` := "footer")(
+        model.startError.toList.map(reason => p(`class` := "start-error")(s"The game could not start: $reason")) ++
         (if model.features.skillWeb then
            List(button(`class` := "secondary", title := "What you have learned and what is still to learn", onClick(Msg.OpenSkills))("Skill web"))
          else Nil) ++ List(

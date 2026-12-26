@@ -3,21 +3,33 @@
     "id": "none",
     "name": "Unarmoured",
     "description": "Nothing to slow you down, nothing to turn a blade.",
-    "protection": 0,
+    "covers": [],
+    "absorbs": 0,
+    "encumbrance": 0,
     "mods": {}
   },
   {
     "id": "leather",
     "name": "Leather cuirass",
-    "description": "Hits against you are 20% less likely to be clean. Slightly restricts movement.",
-    "protection": 1,
-    "mods": { "agility": -1 }
+    "description": "Light. The first hit to the torso glances off, then it is cut through.",
+    "covers": [
+      "torso"
+    ],
+    "absorbs": 1,
+    "encumbrance": 3,
+    "mods": {}
   },
   {
     "id": "lamellar",
     "name": "Lamellar armour",
-    "description": "Hits against you are 40% less likely to be clean. Heavy: lends strength, costs agility.",
-    "protection": 2,
-    "mods": { "strength": 1, "agility": -2 }
+    "description": "Heavy. The first two hits to the torso, arms or legs glance off, then it is cut through. Only the head is open.",
+    "covers": [
+      "torso",
+      "arms",
+      "legs"
+    ],
+    "absorbs": 2,
+    "encumbrance": 10,
+    "mods": {}
   }
 ]

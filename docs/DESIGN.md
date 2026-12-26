@@ -72,6 +72,16 @@ Measured with `BalanceReportSuite`: 300 to 400 simulated duels per cell, default
 - **Opponents.** Hanzo now wears leather and strikes more in reach. Katana, no armour, win % against Kenji / Hanzo / Akane: reader 95.8 / 92.8 / 68.5, brawler 69.5 / 61.3 / 42.0. A strength 5 Hanzo was tried and dropped: his naginata then broke a katana's guard every time, which made him harder than Akane for careful players (57%) and trivial for brawlers (92%).
 - **Left as is, on purpose.** Tanto against Hanzo stays a hard counter (reader 32%, 4% in lamellar). The opponent card warns about it and the player chooses the loadout knowing the opponent. Hanzo's difficulty against a reader is listed as an open question.
 
+## Loadout rework (after the fun review)
+Problems reported: points that changed nothing, armour that did not matter, and no clear reason for either.
+
+- **Why points did nothing.** Initiative costs were whole numbers from 1 to 5, so an attribute could only change a cost at its extremes. Initiative is now counted in ticks, 10 per beat, and every attribute point moves a cost: strength 2 ticks off a strike, agility 3 off a step, focus 2 off a guard and 3 onto the stagger of its parries (plus 15% clean-hit chance). Endurance gives one balance pip per point, and 4 health at 5. Health never drops below 3.
+- **Armour.** It used to lower the chance of clean hits, which off-balance and stance advantage overrode. Now it covers body parts: a hit there does 1 less damage, a fully absorbed hit is a glance with no wound, and each hit wears it down (leather stops 1, lamellar 2). Its price is encumbrance, extra ticks on every strike, guard and step (3 and 10), instead of hidden attribute penalties. A first version without wear made lamellar win 98% for the careful bot; covering fewer parts or costing agility did not fix that, because duels are mostly strikes and guards. Wear plus encumbrance did.
+- **Measured** (`BalanceReportSuite`, 300 to 400 duels per cell). Katana, average win % over the three opponents: careful bot 92.4 unarmoured, 91.8 leather, 89.3 lamellar; brawler 58.4, 60.6, 62.9. Armour now trades speed for safety: it helps a fighter who takes hits and slows one who doesn't. Presets, careful / brawler: Ronin 92 / 58, Kensei 97 / 75, Ashigaru 91 / 72, Shinobi 84 / 77.
+- **Attributes.** Agility is still the weakest for the careful bot, which rarely steps; its main role arrives with the reaction window in the next duel change. Strength was the strongest at 3 ticks per point and was lowered to 2.
+- **Opponent difficulty** was re-measured. Armour now punishes a fighter who always strikes the same line, which made Hanzo (leather, outranges you) the hardest for two of three bot styles, so the stars are now Kenji 1, Akane 2, Hanzo 3. A test checks that the stars match the measured order. Akane has endurance 3 (balance 3) and focus 2.
+- **Presets** (`assets/data/presets.json`) are starting builds that spend all 12 points; editing one shows "Custom". Opponent cards show plain matchup numbers computed by the duel's own damage and cost rules (`Matchup`).
+
 ## Physics-flavoured rules
 Pixel art limits what is worth simulating, so the goal is consistent rules, not a numeric physics engine:
 - Distance axis (side-on), reach per weapon, footwork to close or open spacing.

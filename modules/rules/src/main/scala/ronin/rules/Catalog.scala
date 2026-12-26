@@ -6,7 +6,8 @@ final class Catalog(
     val armours: List[Armour],
     val techniques: List[TechniqueDef],
     val skills: List[SkillNode],
-    val archetypes: List[Archetype]
+    val archetypes: List[Archetype],
+    val presets: List[Preset] = Nil
 ):
 
   def weapon(id: String): Weapon =
@@ -27,9 +28,16 @@ final class Catalog(
 object Catalog:
 
   /** The catalog shipped with the game. Parsing errors surface immediately and are covered by tests. */
-  lazy val default: Catalog = parse(EmbeddedData.weapons, EmbeddedData.armour, EmbeddedData.techniques, EmbeddedData.skills, EmbeddedData.opponents)
+  lazy val default: Catalog = parse(EmbeddedData.weapons, EmbeddedData.armour, EmbeddedData.techniques, EmbeddedData.skills, EmbeddedData.opponents, EmbeddedData.presets)
 
-  def parse(weaponsJson: String, armourJson: String, techniquesJson: String, skillsJson: String, opponentsJson: String): Catalog =
+  def parse(
+      weaponsJson: String,
+      armourJson: String,
+      techniquesJson: String,
+      skillsJson: String,
+      opponentsJson: String,
+      presetsJson: String = "[]"
+  ): Catalog =
     val weapons    = entries("weapons", weaponsJson)(weapon)
     val armours    = entries("armour", armourJson)(armour)
     val techniques = entries("techniques", techniquesJson)(technique)
@@ -46,7 +54,10 @@ object Catalog:
     val partial   = Catalog(weapons, armours, techniques, skills, Nil)
     val opponents = entries("opponents", opponentsJson)(archetype(partial, _))
     check("opponents", opponents.map(_.id))
-    val catalog = Catalog(weapons, armours, techniques, skills, opponents)
+    val presets = entries("presets", presetsJson)(preset(partial, _))
+    val presetIds = presets.map(_.id)
+    require(presetIds.distinct.size == presetIds.size, "presets: duplicate id")
+    val catalog = Catalog(weapons, armours, techniques, skills, opponents, presets)
     validateSkills(catalog)
     catalog
 
@@ -75,7 +86,12 @@ object Catalog:
     Stats(mod("strength"), mod("agility"), mod("focus"), mod("endurance"))
 
   private def armour(v: ujson.Value): Armour =
-    Armour(v("id").str, v("name").str, v("description").str, positive(v, "protection"), statMods(v("mods")))
+    val covers = v("covers").arr.toList.map { c =>
+      HitLocation.values.find(_.toString.equalsIgnoreCase(c.str)).getOrElse(throw IllegalArgumentException(s"unknown body part '${c.str}'"))
+    }
+    val absorbs = positive(v, "absorbs")
+    require(covers.isEmpty == (absorbs == 0), s"armour '${v("id").str}': covers and absorbs must both be empty or both be set")
+    Armour(v("id").str, v("name").str, v("description").str, covers.toSet, absorbs, positive(v, "encumbrance"), statMods(v("mods")))
 
   private def stat(name: String): StatKind =
     StatKind.values.find(_.toString.equalsIgnoreCase(name)).getOrElse(throw IllegalArgumentException(s"unknown stat '$name'"))
@@ -166,6 +182,15 @@ object Catalog:
     val color = v("color").str
     require(color.matches("[0-9a-fA-F]{6}"), s"$where: color must be six hex digits")
     Archetype(id, v("name").str, v("title").str, v("description").str, v("tips").str, difficulty, color, loadout, openings, ai)
+
+  private def preset(catalog: Catalog, v: ujson.Value): Preset =
+    val id      = v("id").str
+    // Perks are given explicitly: the default would read Catalog.default, which is being built right now.
+    val loadout = Loadout(statMods(v("stats")), catalog.weapon(v("weapon").str), catalog.armour(v("armour").str), Nil, Perks.open(catalog))
+    val problems = loadout.problems
+    require(problems.isEmpty, s"preset '$id': ${problems.mkString("; ")}")
+    require(loadout.stats.total == Stats.Pool, s"preset '$id': must spend all ${Stats.Pool} attribute points")
+    Preset(id, v("name").str, v("description").str, loadout)
 
   /** Cross-references that the individual parsers cannot check. */
   private def validateSkills(catalog: Catalog): Unit =

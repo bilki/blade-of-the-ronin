@@ -35,3 +35,18 @@ test('the licence and third-party notices ship with the site', async ({ request 
     expect((await response.text()).length, file).toBeGreaterThan(100);
   }
 });
+
+// The app used to start Indigo on a fixed 50 ms timer. When the first render came later than that timer, the game
+// container did not exist yet, Indigo threw "Missing Element", and the game stayed at "Loading..." forever. Here the
+// first animation frames, which Tyrian renders on, are held back for 1.5 s while timers keep running.
+test('the game starts even when the first render is slow', async ({ page }) => {
+  await page.addInitScript(() => {
+    const raf = window.requestAnimationFrame.bind(window);
+    let held = 0;
+    window.requestAnimationFrame = cb => {
+      if (held++ < 3) return setTimeout(() => raf(cb), 1500) as unknown as number;
+      return raf(cb);
+    };
+  });
+  await openGame(page);
+});

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { act, clickLength, counts, dismissHint, openUntouched, realContexts, recordAudio, startDuel, waitUntilReady } from './helpers';
+import { act, stepZone, clickLength, counts, dismissHint, openUntouched, realContexts, recordAudio, startDuel, waitUntilReady } from './helpers';
 
 // Autoplay bugs only show up if nothing counts as a user gesture before the game creates its audio. Playwright's trace
 // recorder takes page snapshots by running scripts in the page, which Chrome treats as a gesture, so tracing is off here.
@@ -21,7 +21,8 @@ test('one shared audio context that runs from the first tap, and battle sounds s
   await expect.poll(async () => (await realContexts(page)).states, 'the first tap resumes it').toEqual(['running']);
 
   await startDuel(page, testInfo, 'Kenji');
-  for (let i = 0; i < 4; i++) await act(page, testInfo, i % 2 ? 'Step in' : 'Strike');
+  // Step in when the arrow can be used: duels are random, and the opponent may already be adjacent.
+  for (let i = 0; i < 4; i++) await act(page, testInfo, i % 2 && (await stepZone(page, 'in')) ? 'Step in' : 'Strike');
   const clickMs = await clickLength(page);
   const c = await counts(page, clickMs);
   expect(c.battle, 'battle sounds').toBeGreaterThan(0);

@@ -67,12 +67,12 @@ class DuelSuite extends munit.FunSuite:
 
   test("an action's cost delays the next turn") {
     val (after, _) = act(duel(), Strike)
-    assertEquals(after.player.nextActAt, Weapons.Katana.strikeCost)
+    assertEquals(after.player.nextActAt, Weapons.Katana.strikeCost * Balance.Tick)
     assertEquals(after.actor, Some(Opponent))
   }
 
   test("a fast action lets the same fighter act again before a slow one") {
-    val (afterGuard, _) = act(duel(opponentClock = 3), Guard)
+    val (afterGuard, _) = act(duel(opponentClock = 3 * Balance.Tick), Guard) // a guard costs 2 beats
     assertEquals(afterGuard.actor, Some(Player))
   }
 
@@ -109,7 +109,7 @@ class DuelSuite extends munit.FunSuite:
 
   test("strike cost depends on the weapon, and heavier weapons recover more slowly") {
     val costs = Weapons.all.map(w => w -> act(duel(playerWeapon = w), Strike)._1.player.nextActAt).toMap
-    Weapons.all.foreach(w => assertEquals(costs(w), w.strikeCost, w.name))
+    Weapons.all.foreach(w => assertEquals(costs(w), w.strikeCost * Balance.Tick, w.name))
     assert(costs(Weapons.Tanto) < costs(Weapons.Katana))
     assert(costs(Weapons.Katana) < costs(Weapons.Naginata))
   }
@@ -118,7 +118,7 @@ class DuelSuite extends munit.FunSuite:
     Weapons.all.foreach { w =>
       val d          = duel(playerAt = 0, opponentAt = 9, playerWeapon = w)
       val (after, _) = act(d, Strike)
-      assertEquals(after.player.nextActAt, w.strikeCost + w.weight - 1, w.name)
+      assertEquals(after.player.nextActAt, (w.strikeCost + w.weight - 1) * Balance.Tick, w.name)
       assertEquals(after.player.balance, Balance.MaxBalance - 1, w.name)
     }
   }
@@ -155,17 +155,18 @@ class DuelSuite extends munit.FunSuite:
 
   test("wounds raise action costs: arms for strikes, legs for steps, torso for guard") {
     val wounded = duel().player.copy(wounds = Wounds(head = 0, arms = 2, torso = 1, legs = 1))
-    assertEquals(Balance.cost(wounded, Strike), Weapons.Katana.strikeCost + 2)
-    assertEquals(Balance.cost(wounded, StepIn), 3)
-    assertEquals(Balance.cost(wounded, StepOut), 3)
-    assertEquals(Balance.cost(wounded, Guard), 3)
-    assertEquals(Balance.cost(wounded, Wait), 2)
-    assertEquals(Balance.cost(wounded, SetStance(High)), 1)
+    // Each wound level costs one beat on the actions it hinders.
+    assertEquals(Balance.cost(wounded, Strike), (Weapons.Katana.strikeCost + 2) * Balance.Tick)
+    assertEquals(Balance.cost(wounded, StepIn), 3 * Balance.Tick)
+    assertEquals(Balance.cost(wounded, StepOut), 3 * Balance.Tick)
+    assertEquals(Balance.cost(wounded, Guard), 3 * Balance.Tick)
+    assertEquals(Balance.cost(wounded, Wait), 2 * Balance.Tick)
+    assertEquals(Balance.cost(wounded, SetStance(High)), 1 * Balance.Tick)
   }
 
   test("wounds are charged when acting") {
     val d = withPlayer(duel())(_.copy(wounds = Wounds(0, 1, 0, 0)))
-    assertEquals(act(d, Strike)._1.player.nextActAt, Weapons.Katana.strikeCost + 1)
+    assertEquals(act(d, Strike)._1.player.nextActAt, (Weapons.Katana.strikeCost + 1) * Balance.Tick)
   }
 
   test("head wounds make hits against the fighter clean more often") {
@@ -287,7 +288,7 @@ class DuelSuite extends munit.FunSuite:
     val (after, events) = act(d, SetStance(High))
     assertEquals(after.player.stance, High)
     assertEquals(events, List(StanceChanged(Player, High)))
-    assertEquals(after.player.nextActAt, 1)
+    assertEquals(after.player.nextActAt, Balance.Tick)
     assert(d.act(SetStance(Mid)).isLeft)
   }
 
@@ -296,14 +297,14 @@ class DuelSuite extends munit.FunSuite:
     val (after, events) = act(guarded, Strike)
     assertEquals(events.head, Struck(Player, StrikeResult.Parried))
     assertEquals(after.opponent.health, FullHealth)
-    assertEquals(after.player.nextActAt, Weapons.Katana.strikeCost + Balance.ParryStagger)
+    assertEquals(after.player.nextActAt, Weapons.Katana.strikeCost * Balance.Tick + Balance.ParryStagger)
   }
 
   test("a guard blocks a weaker stance without staggering") {
     val guarded         = withOpponent(duel(playerStance = Low, opponentStance = Mid))(_.copy(guarding = true))
     val (after, events) = act(guarded, Strike)
     assertEquals(events, List(Struck(Player, StrikeResult.Blocked)))
-    assertEquals(after.player.nextActAt, Weapons.Katana.strikeCost)
+    assertEquals(after.player.nextActAt, Weapons.Katana.strikeCost * Balance.Tick)
   }
 
   test("a stronger stance breaks through a guard") {

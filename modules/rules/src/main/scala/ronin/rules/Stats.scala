@@ -43,31 +43,36 @@ object Stats:
 /** What the stats do in a duel. They are applied to the stats after equipment modifiers. */
 object Derived:
 
-  def maxHealth(stats: Stats): Int =
-    if stats.endurance >= 5 then 4 else if stats.endurance >= 2 then 3 else 2
-
-  /** Initiative cost of a step. */
-  def stepCost(stats: Stats): Int =
-    if stats.agility >= 5 then 1 else if stats.agility >= 2 then 2 else 3
-
-  /** Percentage points added to the chance that your hits are clean. */
-  def cleanHitBonus(stats: Stats): Int = (stats.focus - 3) * FocusCleanPerPoint
+  /** Every attribute point above or below 3 moves the matching initiative cost by this many ticks (see `Balance.Tick`). */
+  val StrengthTicksPerPoint: Int = 2
+  val AgilityTicksPerPoint: Int  = 3
+  val FocusGuardTicksPerPoint: Int  = 2
+  val FocusParryTicksPerPoint: Int  = 3
 
   /** Percentage points of clean-hit chance per point of focus above or below 3. */
   val FocusCleanPerPoint: Int = 15
 
-  /** Added to the initiative cost of a strike: a strong arm recovers sooner, a weak one later. */
-  def strikeCostModifier(stats: Stats): Int =
-    if stats.strength >= 5 then -1 else if stats.strength <= 1 then 1 else 0
+  /** Health: 3, or 4 for the very toughest. */
+  def maxHealth(stats: Stats): Int = if stats.endurance >= 5 then 4 else 3
 
-  /** Added to the initiative a parried attacker loses, from the defender's focus: a focused parry punishes harder. */
-  def parryStaggerModifier(stats: Stats): Int =
-    if stats.focus >= 5 then 1 else if stats.focus <= 1 then -1 else 0
+  /** Balance pips: one per point of endurance. */
+  def maxBalance(stats: Stats): Int = math.max(1, stats.endurance)
 
-  /** Added to the initiative cost of a guard: a focused fighter reads the line sooner. */
-  def guardCostModifier(stats: Stats): Int =
-    if stats.focus >= 5 then -1 else if stats.focus <= 1 then 1 else 0
+  /** Initiative cost of a step, in ticks. */
+  def stepCost(stats: Stats): Int = 2 * Balance.Tick - AgilityTicksPerPoint * (stats.agility - 3)
 
-  /** Added to your weapon's weight when comparing it with a guard. */
+  /** Percentage points added to the chance that your hits are clean. */
+  def cleanHitBonus(stats: Stats): Int = (stats.focus - 3) * FocusCleanPerPoint
+
+  /** Added to the initiative cost of a strike, in ticks: a strong arm recovers sooner, a weak one later. */
+  def strikeCostModifier(stats: Stats): Int = -StrengthTicksPerPoint * (stats.strength - 3)
+
+  /** Added to the initiative a parried attacker loses, in ticks, from the defender's focus: a focused parry punishes harder. */
+  def parryStaggerModifier(stats: Stats): Int = FocusParryTicksPerPoint * (stats.focus - 3)
+
+  /** Added to the initiative cost of a guard, in ticks: a focused fighter reads the line sooner. */
+  def guardCostModifier(stats: Stats): Int = -FocusGuardTicksPerPoint * (stats.focus - 3)
+
+  /** Added to your weapon's weight when comparing it with a guard. Only the strongest and weakest arms make a difference. */
   def weightBonus(stats: Stats): Int =
     if stats.strength >= 5 then 1 else if stats.strength <= 1 then -1 else 0

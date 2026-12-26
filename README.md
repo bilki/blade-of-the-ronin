@@ -18,32 +18,34 @@ Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) a
 
 ## How to play
 
-**Loadout screen.** The game opens on your character. Spend 12 points on four attributes (1 to 5 each), and choose a weapon and armour. "Choose opponent" opens the opponent screen, and "Kit" in the duel returns to the loadout screen. The "Lethal" switch is explained below.
+**Loadout screen.** Start from a preset (Ronin, Kensei, Ashigaru, Shinobi), then adjust: spend 12 points on four attributes (1 to 5 each), and choose a weapon and armour. Every point changes a number on screen. "Choose opponent" opens the opponent screen, and "Kit" in the duel returns here. The "Lethal" switch is explained below.
 
-| Attribute | Effect (after armour modifiers) |
+Initiative is counted in ticks, 10 per beat: a katana strike costs 30, a step or a guard 20. Lower costs act sooner.
+
+| Attribute | Each point above 3 (below 3 is the opposite) |
 | --- | --- |
-| Strength | 5: strikes cost 1 less initiative and your weapon counts as one weight class heavier against guards. 1: strikes cost 1 more and it counts one lighter. |
-| Agility | 5: steps cost 1 initiative. 1: steps cost 3. Otherwise 2. The more agile fighter wins ties at the start. |
-| Focus | Your hits are 15% more likely to be clean per point above 3 (less below 3). 5: guards cost 1 less and your parries stagger the attacker 1 more. 1: the opposite. |
-| Endurance | 5: 4 health. 2 to 4: 3 health. 1: 2 health. |
+| Strength | Strikes cost 2 ticks less. At 5 your weapon counts as one weight class heavier against guards, at 1 one lighter. |
+| Agility | Steps cost 3 ticks less. The more agile fighter wins ties at the start. |
+| Focus | Guards cost 2 ticks less, your parries stagger the attacker 3 ticks more, and your hits are 15% more likely to be clean. |
+| Endurance | One balance pip per point (1 to 5). Endurance 5 also gives 4 health instead of 3. |
 
-No action ever costs less than 1 initiative.
+| Armour | Covers | Stops | Cost |
+| --- | --- | --- | --- |
+| Unarmoured | nothing | | none |
+| Leather cuirass | torso | 1 hit | +3 ticks on every strike, guard and step |
+| Lamellar armour | torso, arms, legs | 2 hits | +10 ticks on every strike, guard and step |
 
-| Armour | Protection | Modifiers |
-| --- | --- | --- |
-| Unarmoured | 0 | none |
-| Leather cuirass | 1 | Agility -1 |
-| Lamellar armour | 2 | Strength +1, Agility -2 |
-
-Each point of protection makes hits against you 20% less likely to be clean. It does not help when you are off balance.
+A hit to a covered part does 1 less damage; a hit it stops completely is a glance and leaves no wound. Each hit wears the armour down, and once it has stopped its hits it is cut through. The bronze pips under a fighter's balance show what is left. Aim at an open part (High stance hits the head) to go around it.
 
 **Opponents.** Pick who to face. Each has its own stats, weapon, armour and habits, and the cards say what to expect.
 
 | Opponent | Difficulty | Kit | Style |
 | --- | --- | --- | --- |
 | Kenji the Patient | 1 | Katana, leather cuirass | Counter-fighter. Waits for you, guards a lot, and strikes right after a guard. Counters your stance. |
-| Hanzo of the Long Reach | 2 | Naginata, leather cuirass | Fights at the edge of his reach (3 cells) and backs away when you close in. His strikes are slow to recover from. |
-| Akane the Gale | 3 | Tanto, very agile | Closes at once and chains strikes. Fragile. |
+| Akane the Gale | 2 | Tanto, very agile | Closes at once and chains quick strikes. |
+| Hanzo of the Long Reach | 3 | Naginata, leather cuirass | Fights at the edge of his reach (3 cells) and backs away when you close in. His strikes are slow to recover from. |
+
+Each card also shows how your current build meets that opponent: how many ordinary hits each of you needs from each stance, armour included, and how fast each of you strikes.
 
 **Controls.** Tap the brush arrows on the ground at your fighter's feet to step back (behind you) or forward (in front). They are dimmed while you cannot step. The three stance buttons are at the bottom left and Guard and Strike at the bottom right. "New" starts another duel against the same opponent, "Kit" returns to your loadout, and "Full" toggles fullscreen.
 
@@ -55,33 +57,33 @@ Each point of protection makes hits against you 20% less likely to be clean. It 
 
 | Weapon | Reach | Strike cost | Weight | Notes |
 | --- | --- | --- | --- | --- |
-| Katana | 2 | 3 | 2 | Balanced. |
-| Tanto | 1 | 2 | 1 | Fast, but outranged. A naginata breaks its guard. |
-| Naginata | 3 | 5 | 3 | Outranges everything and breaks the guard of light weapons, but is slow to recover. |
+| Katana | 2 | 30 ticks | 2 | Balanced. |
+| Tanto | 1 | 20 ticks | 1 | Fast, but outranged. A naginata breaks its guard. |
+| Naginata | 3 | 50 ticks | 3 | Outranges everything and breaks the guard of light weapons, but is slow to recover. |
 
-A weapon two weight classes heavier than the guarding weapon breaks the guard. A missed swing costs `weight - 1` extra initiative.
+A weapon two weight classes heavier than the guarding weapon breaks the guard. A missed swing costs `weight - 1` extra beats (10 ticks each).
 
-- **Step in / Step out:** move one cell. Cost 2.
-- **High / Mid / Low:** change stance. Cost 1. Your strike and guard use the line of your stance.
-- **Guard:** blocks strikes until your next action. Cost 2.
-- **Strike:** hits if the opponent is within reach. Cost 3.
+- **Step in / Step out:** move one cell. 20 ticks, adjusted by agility.
+- **High / Mid / Low:** change stance. 10 ticks. Your strike and guard use the line of your stance.
+- **Guard:** blocks strikes until your next action. 20 ticks, adjusted by focus.
+- **Strike:** hits if the opponent is within reach. The weapon's strike cost, adjusted by strength.
 
 **Strike resolution** (attacker vs a guarding defender):
-- Same stance: **parry**. The strike is stopped and the attacker loses 2 initiative, which opens a counter.
+- Same stance: **parry**. The strike is stopped and the attacker loses 20 ticks (more against a focused defender), which opens a counter.
 - Attacker's stance is weaker: **blocked**.
 - Attacker's stance is stronger: the guard is broken and the strike hits.
-- Without a guard it hits. A hit is "clean" (+1 damage) 50% of the time with a stance advantage, 25% when even and 10% at a disadvantage. A hit to the head also does +1 damage. No single ordinary hit can take a fighter from full health to zero.
+- Without a guard it hits. A hit is "clean" (+1 damage) 50% of the time with a stance advantage, 25% when even and 10% at a disadvantage. A hit to the head also does +1 damage. Armour takes 1 off a hit to a part it covers. No single ordinary hit can take a fighter from full health to zero.
 
 **Hit locations and wounds.** A strike lands where its stance line points: High at the head, Mid at the torso, Low at the legs. A High or Mid strike catches the arms 30% of the time instead. Each hit adds a wound level (up to 2) at that location for the rest of the duel. The small figure above each fighter shows the wounds (yellow is level 1, red is level 2).
 
 | Wound | Effect per level |
 | --- | --- |
-| Arms | Strikes cost 1 more initiative |
-| Legs | Steps cost 1 more initiative |
-| Torso | Guard costs 1 more initiative |
+| Arms | Strikes cost 10 more ticks |
+| Legs | Steps cost 10 more ticks |
+| Torso | Guard costs 10 more ticks |
 | Head | Hits against you are 15% more likely to be clean |
 
-**Balance.** The teal pips under the health pips show balance (3 at most). You lose 1 when your strike whiffs, when it is parried, and when you are hit in the legs. Guarding, waiting and changing stance recover 1. At zero you are off balance: you cannot guard and every hit against you is clean, until you act.
+**Balance.** The teal pips under the health pips show balance (one pip per point of endurance). You lose 1 when your strike whiffs, when it is parried, and when you are hit in the legs. Guarding, waiting and changing stance recover 1. At zero you are off balance: you cannot guard and every hit against you is clean, until you act.
 
 **Lethality (optional).** The "Lethal" switch on the loadout screen makes a clean hit to the head or torso end the duel at once.
 
@@ -105,9 +107,9 @@ While the skill web is off you can already read every kind of enemy tell and eve
 
 | Technique | Needs | Effect |
 | --- | --- | --- |
-| Power strike | weapon weight 2 or more | A strike for +1 damage that counts as one weight class heavier against guards. Costs 2 more initiative. |
-| Lunge | Agility 4 or more | Step in one cell and strike in one motion. Costs 1 more initiative than a strike. |
-| Riposte | Mid or Low stance | A guard. If it parries, you act 2 initiative sooner. |
+| Power strike | weapon weight 2 or more | A strike for +1 damage that counts as one weight class heavier against guards. Costs 20 more ticks. |
+| Lunge | Agility 4 or more | Step in one cell and strike in one motion. Costs 10 more ticks than a strike. |
+| Riposte | Mid or Low stance | A guard. If it parries, you act 20 ticks sooner. |
 
 **Mastery and the skill web.** Nothing is bought. What you use gets better, and the skill web shows what that has unlocked. Open it from the loadout screen with "Skill web". Mastery is counted from what happens in duels:
 - **Weapon and stance:** each strike that reaches the opponent trains that weapon and stance. A guard that stops an enemy strike trains its stance.
@@ -129,8 +131,8 @@ A node is learned when its parents are learned and its mastery target is reached
 
 | New technique | Needs | Effect |
 | --- | --- | --- |
-| Sweep | Low stance | A strike that also costs the target 1 extra balance. Costs 1 more initiative. |
-| Iron guard | none | A guard that no stance or heavier weapon can break. Costs 1 more initiative. |
+| Sweep | Low stance | A strike that also costs the target 1 extra balance. Costs 10 more ticks. |
+| Iron guard | none | A guard that no stance or heavier weapon can break. Costs 10 more ticks. |
 
 ## Tech stack
 
