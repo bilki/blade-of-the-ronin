@@ -3,9 +3,8 @@ package ronin.app
 import tyrian.*
 import tyrian.Html.*
 
-/** Short in-game hints. Each hint is tied to a screen.
-  * On the loadout and opponent screens it is a full overlay, so the player must read it first.
-  * During the duel it is a non-blocking HUD banner that dismisses itself when the player first acts.
+/** Short hints on the loadout and opponent screens, shown once as a full overlay. The duel itself is taught by the
+  * guided tutorial (`Lessons`), started from the title screen.
   */
 object Tutorial:
 
@@ -23,24 +22,6 @@ object Tutorial:
       "Choose your opponent",
       "Each card says who they are and how they fight. The star rating shows difficulty. Press Duel to start.",
       false
-    ),
-    Step(
-      Screen.Duel,
-      "Standoff",
-      "Pick an opening stance with the three buttons at the bottom left. High beats Mid, Mid beats Low, Low beats High.",
-      true
-    ),
-    Step(
-      Screen.Duel,
-      "In the fight",
-      "Choose in secret: Feint, Guard or Strike at the bottom right, or the brush arrows at your feet to step. Your opponent chooses too.",
-      true
-    ),
-    Step(
-      Screen.Duel,
-      "Read and react",
-      "Now you see a tell of their move. A red line means a strike, but tells can be wrong. Hold, or switch to Guard or Step back for a few ticks.",
-      true
     )
   )
 
@@ -58,13 +39,3 @@ object Tutorial:
           )
         )
       case _ => Nil
-
-  /** A small HUD banner in the duel. Never blocks the buttons. The player dismisses it by playing any action. */
-  def hudView(model: Model): Option[Html[Msg]] =
-    model.tutorialStep.flatMap(steps.lift) match
-      case Some(step) if step.screen == model.screen && step.inCanvas =>
-        Some(div(`class` := "tutorial-hud")(
-          span(`class` := "tutorial-hud-title")(step.heading + "  "),
-          span(step.body)
-        ))
-      case _ => None

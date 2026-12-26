@@ -74,9 +74,14 @@ final case class Duel(
     val (a, b) = (strikeLandsAt(id, mine), strikeLandsAt(id.other, theirs))
     a < b || (a == b && tieWinner == id)
 
-  /** The defensive actions a fighter may switch to after committing `committed`. None while off balance. */
+  /** True when either fighter could strike the other: only then is there anything to react to. */
+  def close: Boolean = inReach(Player) || inReach(Opponent)
+
+  /** The defensive actions a fighter may switch to after committing `committed`. None when nobody is in reach, or when
+    * paying `Balance.ReactionBalance` would leave the fighter off balance.
+    */
   def reactionsFor(id: FighterId, committed: Action): List[Action] =
-    if fighter(id).offBalance then Nil
+    if !close || fighter(id).balance <= Balance.ReactionBalance then Nil
     else List(Guard, StepOut).filter(a => a != committed && legalActions(id).contains(a))
 
   /** The fighter who acts next in the single-action rules (`act`), or none during the standoff and once the duel is
@@ -219,6 +224,8 @@ final case class Duel(
     resting.toList.sortBy(everyone.indexOf).foreach(id => emit(List(Recovering(id))))
     order.filter(reacted).foreach { id =>
       advanceClock(id, d.reactionTicks(id))
+      val f = d.fighter(id)
+      d = d.withFighter(id, f.copy(balance = f.balance - Balance.ReactionBalance))
       emit(List(Reacted(id, chosen(id))))
     }
     def perform(id: FighterId): List[DuelEvent] =

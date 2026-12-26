@@ -15,7 +15,7 @@ import ronin.rules.TechniqueDef
 import ronin.rules.Weapon
 
 enum Screen derives CanEqual:
-  case Loadout, Opponents, Duel, Skills
+  case Title, Loadout, Opponents, Duel, Skills
 
 enum Msg:
   case LaunchGame
@@ -39,6 +39,12 @@ enum Msg:
   case SelectSkill(id: String)
   case Back
   case DismissTutorial
+
+  // Title screen and guided tutorial
+  case StartGame
+  case StartTutorial
+  case LessonNext
+  case SkipTutorial
 
   // Duel screen
   case NewDuel
@@ -90,6 +96,8 @@ final case class ShownLabel(id: Int, label: Narration.Label, x: Double, y: Doubl
   *   Which hidden features are switched on.
   * @param opponent
   *   Who the player is facing, or last faced.
+  * @param lesson
+  *   Where the player is in the guided tutorial, while it runs. See `Lessons`.
   */
 final case class Model(
     gameReady: Boolean,
@@ -111,5 +119,6 @@ final case class Model(
     tutorialStep: Option[Int],
     muted: Boolean,
     features: Features,
-    opponent: Archetype
+    opponent: Archetype,
+    lesson: Option[Lessons.State] = None
 )

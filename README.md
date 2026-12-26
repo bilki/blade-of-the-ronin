@@ -18,6 +18,8 @@ Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) a
 
 ## How to play
 
+**Title screen.** "Tutorial" is a guided bout with Sensei: each step says what to press and explains what happened, from the standoff to feints and recovering. It ends on the regular start. "Start" goes straight to the loadout screen.
+
 **Loadout screen.** Start from a preset (Ronin, Kensei, Ashigaru, Shinobi), then adjust: spend 12 points on four attributes (1 to 5 each), and choose a weapon and armour. Every point changes a number on screen. "Choose opponent" opens the opponent screen, and "Kit" in the duel returns here. The "Lethal" switch is explained below.
 
 Initiative is counted in ticks, 10 per beat: a katana strike costs 30, a step or a guard 20. Cheaper actions strike sooner and buy extra rounds.
@@ -91,7 +93,7 @@ A weapon two weight classes heavier than the guarding weapon breaks the guard. A
 **Rounds.** Each round:
 1. You choose an action. The opponent has already chosen, in secret.
 2. You see a tell of its choice. Your read is right 65% of the time, 10% more or less per point of focus above or below 3; the HUD shows the number. A misread shows some other action. A feint looks like a strike unless you see through it, which is 40% less likely.
-3. Hold your action, or switch to **Guard** or **Step back** for extra ticks (15, 3 fewer per point of agility above 3, plus armour). Off balance you cannot react. The opponent may react to its own tell of your choice too.
+3. Hold your action, or switch to **Guard** or **Step back** for extra ticks (15, 3 fewer per point of agility above 3, plus armour) and one balance pip (a guard wins it back at the end of the round). You can react only when someone is in reach and you have more than one pip, so endurance decides how often. Otherwise there is nothing to decide and the round plays at once. The opponent follows the same rules.
 4. Steps, guards, stance changes and feints happen first. Then strikes, in the order they land: clock plus strike cost. A strike that does damage stops the other's strike.
 
 **Initiative.** Every action's cost is added to your clock; the HUD shows both. A round reaches 20 ticks past the earlier clock: a fighter further behind is still recovering and sits the round out. So a tanto fighter can take two steps while a naginata recovers from one swing.

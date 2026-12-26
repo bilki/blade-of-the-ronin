@@ -159,12 +159,31 @@ class RoundSuite extends munit.FunSuite:
     assertEquals(after.player.balance, after.player.maxBalance)
   }
 
-  test("a feint lures a fighter who reacted to it, even one who guarded at full balance") {
+  test("a feint lures a fighter who reacted to it: the reaction's balance plus one more") {
     val (guarded, events) = round(duel(), Guard, Feint, playerReacted = true)
     assert(events.contains(Lured(Player)), events.toString)
-    assertEquals(guarded.player.balance, guarded.player.maxBalance - 1)
+    assertEquals(guarded.player.balance, guarded.player.maxBalance - 2)
     val (stepped, _) = round(duel(), StepOut, Feint, playerReacted = true)
-    assertEquals(stepped.player.balance, stepped.player.maxBalance - 1)
+    assertEquals(stepped.player.balance, stepped.player.maxBalance - 2)
+  }
+
+  test("reacting costs one balance; a guard still recovers it, a step back does not") {
+    val (guarded, _) = round(duel(), Guard, Wait, playerReacted = true)
+    assertEquals(guarded.player.balance, guarded.player.maxBalance)
+    val (stepped, _) = round(duel(), StepOut, Wait, playerReacted = true)
+    assertEquals(stepped.player.balance, stepped.player.maxBalance - Balance.ReactionBalance)
+  }
+
+  test("no reactions when nobody is in reach, or when reacting would leave the fighter off balance") {
+    val d = duel()
+    val far = d.copy(player = d.player.copy(position = 1))
+    assert(!far.close)
+    assertEquals(far.reactionsFor(Player, Strike), Nil)
+    assertEquals(d.copy(player = d.player.copy(balance = 1)).reactionsFor(Player, Strike), Nil)
+    assertEquals(d.copy(player = d.player.copy(balance = 2)).reactionsFor(Player, Strike), List(Guard, StepOut))
+    // Endurance 1 means one balance pip: such a fighter never reacts.
+    val frail = d.copy(player = fighter(5, 0, stats = Stats.Default.updated(StatKind.Endurance, 1)))
+    assertEquals(frail.reactionsFor(Player, Strike), Nil)
   }
 
   test("striking into a feint hits an unguarded opponent") {

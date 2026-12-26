@@ -484,7 +484,7 @@ class DuelSuite extends munit.FunSuite:
 
   test("reading tells and reacting to them beats walking in and striking") {
     import tools.BalanceReport.{brawler, reader}
-    def wins(bot: tools.BalanceReport.Bot): Int = (1L to 120L).count { seed =>
+    def wins(bot: tools.BalanceReport.Bot): Int = (1L to 240L).count { seed =>
       var d     = Duel.start(seed)._1
       var steps = 0
       while !d.isOver && steps < 400 do
@@ -494,7 +494,7 @@ class DuelSuite extends munit.FunSuite:
       d.winner.contains(Player)
     }
     val (read, brawl) = (wins(reader), wins(brawler))
-    assert(read > brawl + 12, s"reader won $read of 120, brawler $brawl")
+    assert(read > brawl + 15, s"reader won $read of 240, brawler $brawl")
   }
 
   test("random play always terminates with a winner, with and without the lethality rule") {

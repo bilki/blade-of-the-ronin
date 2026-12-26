@@ -51,7 +51,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         gameReady = false,
         startError = None,
         fullscreen = false,
-        screen = Screen.Loadout,
+        screen = Screen.Title,
         duel = None,
         busy = true,
         message = "Loading game...",
@@ -96,7 +96,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       (model.copy(gameReady = true), Cmd.None)
 
     case Msg.FromGame(GameMsg.PlaybackFinished) =>
-      (model.copy(busy = false, message = model.pending), Cmd.None)
+      val lesson = model.lesson.map(s => if s.phase == Lessons.Phase.Playing then s.copy(phase = Lessons.Phase.Done) else s)
+      (model.copy(busy = false, message = model.pending, lesson = lesson), Cmd.None)
 
     case Msg.FromGame(GameMsg.EventShown(event, duel)) =>
       val added = Narration.labels(event, duel).zipWithIndex.map { (label, i) =>
@@ -149,6 +150,39 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     case Msg.DismissTutorial =>
       (model.copy(tutorialStep = model.tutorialStep.map(_ + 1).filter(_ < Tutorial.steps.length)), Cmd.None)
 
+    // --- title screen and tutorial --------------------------------------------
+
+    case Msg.StartGame =>
+      (model.copy(screen = Screen.Loadout, lesson = None), Cmd.None)
+
+    case Msg.StartTutorial =>
+      if !model.gameReady then (model, Cmd.None)
+      else
+        val duel  = Lessons.initial(1L)
+        val state = Lessons.start
+        (
+          model.copy(
+            screen = Screen.Duel, duel = Some(duel), busy = false, lesson = Some(state),
+            message = Lessons.title(state.current), pending = "", labels = Nil,
+            log = Vector(Narration.opening(duel)), logOpen = false, opponent = Lessons.sensei
+          ),
+          bridge.publish(GameMsg.Show(duel, Nil))
+        )
+
+    case Msg.LessonNext =>
+      (model.lesson, model.duel) match
+        case (Some(state), Some(duel)) if !model.busy && (state.phase == Lessons.Phase.Done || state.current.isInstanceOf[Lessons.Page.Info]) =>
+          if state.isLast then update(model)(Msg.SkipTutorial)
+          else
+            val next  = Lessons.State(state.page + 1, Lessons.Phase.Choosing)
+            val ready = Lessons.enter(duel, next.current)
+            (model.copy(duel = Some(ready), lesson = Some(next), message = Lessons.title(next.current)), bridge.publish(GameMsg.Show(ready, Nil)))
+        case _ => (model, Cmd.None)
+
+    case Msg.SkipTutorial =>
+      // The tutorial leads to the regular start.
+      (model.copy(lesson = None, duel = None, screen = Screen.Loadout, opponent = Archetypes.default, logOpen = false), bridge.publish(GameMsg.Show(Duel.initial(0L), Nil)))
+
     case Msg.OpenOpponents =>
       if model.loadout.isValid then (model.copy(screen = Screen.Opponents), Cmd.None) else (model, Cmd.None)
 
@@ -157,7 +191,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       else (model, Cmd.None)
 
     case Msg.OpenLoadout =>
-      (model.copy(screen = Screen.Loadout), Cmd.None)
+      (model.copy(screen = Screen.Loadout, lesson = None), Cmd.None)
 
     case Msg.OpenSkills =>
       (model.copy(screen = Screen.Skills), Cmd.None)
@@ -180,20 +214,20 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
           pending = "",
           labels = Nil,
           log = Vector(Narration.opening(duel)),
-          logOpen = false
+          logOpen = false,
+          lesson = None
         ),
         bridge.publish(GameMsg.Show(duel, Nil))
       )
 
     case Msg.OpeningStance(stance) =>
       model.duel match
-        case Some(duel) if duel.standoff && !model.busy =>
+        case Some(duel) if duel.standoff && !model.busy && Lessons.allowsStance(model.lesson, stance) =>
           Duel.chooseOpeningStance(duel, stance) match
             case Right((next, frames)) =>
               val (progressed, unlocked) = recordProgress(model, frames)
               val prog2 = narrate(progressed, next, frames, unlocked).copy(
-                duel = Some(next), busy = true,
-                tutorialStep = progressed.tutorialStep.map(_ + 1).filter(_ < Tutorial.steps.length)
+                duel = Some(next), busy = true, lesson = model.lesson.map(_.copy(phase = Lessons.Phase.Playing))
               )
               (prog2, bridge.publish(GameMsg.Show(duel, frames)))
             case Left(error) => (model.copy(message = error), Cmd.None)
@@ -202,16 +236,18 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     case Msg.PlayerChose(action) =>
       // Commit in secret. Nothing is played yet: the player sees the tell and may react.
       model.duel match
-        case Some(duel) if !model.busy && duel.playerCanAct =>
-          Duel.commit(duel, action) match
+        case Some(duel) if !model.busy && duel.playerCanAct && Lessons.allowsCommit(model.lesson, action) =>
+          val committing = model.lesson.map(_.current) match
+            case Some(r: Lessons.Page.Round) => Right(Lessons.commit(duel, r))
+            case _                           => Duel.commit(duel, action)
+          committing match
+            // Out of reach, or too unsteady to react: nothing to decide, so the round plays at once.
+            case Right(committed) if committed.pending.exists(_.reactions.isEmpty) =>
+              resolveRound(model, committed, None)
             case Right(committed) =>
               val headline = committed.pending.fold("")(Narration.tellHeadline(_, committed))
               (
-                model.copy(
-                  duel = Some(committed),
-                  message = headline,
-                  tutorialStep = model.tutorialStep.map(_ + 1).filter(_ < Tutorial.steps.length)
-                ),
+                model.copy(duel = Some(committed), message = headline, lesson = model.lesson.map(_.copy(phase = Lessons.Phase.Reacting))),
                 bridge.publish(GameMsg.Show(committed, Nil))
               )
             case Left(error) =>
@@ -220,17 +256,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
     case Msg.PlayerReacted(reaction) =>
       model.duel match
-        case Some(duel) if !model.busy && duel.pending.isDefined =>
-          Duel.react(duel, reaction) match
-            case Right((next, frames)) =>
-              val (progressed, unlocked) = recordProgress(model, frames)
-              val advanced = narrate(progressed, next, frames, unlocked).copy(
-                duel = Some(next), busy = true,
-                tutorialStep = progressed.tutorialStep.map(_ + 1).filter(_ < Tutorial.steps.length)
-              )
-              (advanced, bridge.publish(GameMsg.Show(duel, frames)))
-            case Left(error) =>
-              (model.copy(message = error), Cmd.None)
+        case Some(duel) if !model.busy && duel.pending.isDefined && Lessons.allowsReaction(model.lesson, reaction) =>
+          resolveRound(model, duel, reaction)
         case _ => (model, Cmd.None)
 
     case Msg.CanvasTapped(x, y) =>
@@ -246,6 +273,19 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
     case Msg.FullscreenChanged(active) =>
       (model.copy(fullscreen = active), Cmd.None)
+
+  /** Plays the committed round with the player's hold (None) or reaction. */
+  private def resolveRound(model: Model, duel: Duel, reaction: Option[Action]): (Model, Cmd[IO, Msg]) =
+    Duel.react(duel, reaction) match
+      case Right((next, frames)) =>
+        // The tutorial's bouts do not count toward mastery.
+        val (progressed, unlocked) = if model.lesson.isDefined then (model, "") else recordProgress(model, frames)
+        val advanced = narrate(progressed, next, frames, unlocked).copy(
+          duel = Some(next), busy = true, lesson = model.lesson.map(_.copy(phase = Lessons.Phase.Playing))
+        )
+        (advanced, bridge.publish(GameMsg.Show(duel.copy(pending = None), frames)))
+      case Left(error) =>
+        (model.copy(message = error), Cmd.None)
 
   /** Where a fighter's first label starts, in scene pixels: just above the wound figure. Later ones stack upward. */
   private val LabelTop  = Layout.BodyTop - 82.0
@@ -280,9 +320,14 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         else s" Learned: ${learned.map(_.name).mkString(", ")}. It takes effect in your next duel."
       (model.copy(mastery = mastery, loadout = loadout), note)
 
+  /** In the tutorial, the one button the lesson asks for is marked, and the others are off. */
+  private def lessonClass(model: Model, allowed: Boolean, base: String): String =
+    if model.lesson.isDefined && allowed && !model.busy then s"$base expected".trim else base
+
   private def actionButton(model: Model, action: Action, label: String, extraClass: String = ""): Html[Msg] =
-    val legal = model.duel.exists(d => d.playerCanAct && d.legalActions(FighterId.Player).contains(action))
-    button(`class` := extraClass, onClick(Msg.PlayerChose(action)), disabled(model.busy || !legal))(label)
+    val legal   = model.duel.exists(d => d.playerCanAct && d.legalActions(FighterId.Player).contains(action))
+    val allowed = Lessons.allowsCommit(model.lesson, action)
+    button(`class` := lessonClass(model, allowed && legal, extraClass), onClick(Msg.PlayerChose(action)), disabled(model.busy || !legal || !allowed))(label)
 
   /** After committing: hold the chosen action, or switch to Guard or Step back for the extra ticks shown. Off balance,
     * only holding is possible.
@@ -290,11 +335,16 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
   private def reactionButtons(model: Model, duel: Duel, p: ronin.rules.Pending): List[Html[Msg]] =
     val extra = duel.reactionTicks(FighterId.Player)
     val switches = p.reactions.map { a =>
-      button(`class` := "react", title := s"Switch to ${Narration.actionName(a)}: costs $extra extra ticks", onClick(Msg.PlayerReacted(Some(a))), disabled(model.busy))(
-        s"${Narration.actionName(a)} +$extra"
-      )
+      val allowed = Lessons.allowsReaction(model.lesson, Some(a))
+      button(
+        `class` := lessonClass(model, allowed, "react"),
+        title := s"Switch to ${Narration.actionName(a)}: costs $extra extra ticks and a balance pip",
+        onClick(Msg.PlayerReacted(Some(a))),
+        disabled(model.busy || !allowed)
+      )(s"${Narration.actionName(a)} +$extra")
     }
-    val hold = button(`class` := "primary", title := "Keep the action you chose", onClick(Msg.PlayerReacted(None)), disabled(model.busy))(
+    val holdAllowed = Lessons.allowsReaction(model.lesson, None)
+    val hold = button(`class` := lessonClass(model, holdAllowed, "primary"), title := "Keep the action you chose", onClick(Msg.PlayerReacted(None)), disabled(model.busy || !holdAllowed))(
       s"Hold: ${Narration.actionName(p.playerAction)}"
     )
     switches :+ hold
@@ -302,12 +352,14 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
   private def stanceButton(model: Model, duel: Duel, stance: Stance): Html[Msg] =
     val label = Narration.stanceName(stance)
     if duel.standoff then
-      button(`class` := "stance", onClick(Msg.OpeningStance(stance)), disabled(model.busy))(label)
+      val allowed = Lessons.allowsStance(model.lesson, stance)
+      button(`class` := lessonClass(model, allowed, "stance"), onClick(Msg.OpeningStance(stance)), disabled(model.busy || !allowed))(label)
     else if duel.player.stance == stance then
       // The current stance: shown highlighted, nothing to do.
       button(`class` := "stance active", onClick(Msg.NoOp))(label)
     else
-      button(`class` := "stance", onClick(Msg.PlayerChose(Action.SetStance(stance))), disabled(model.busy || !duel.playerCanAct))(label)
+      val allowed = Lessons.allowsCommit(model.lesson, Action.SetStance(stance))
+      button(`class` := "stance", onClick(Msg.PlayerChose(Action.SetStance(stance))), disabled(model.busy || !duel.playerCanAct || !allowed))(label)
 
   /** One button per technique in the loadout. Disabled when the stance or situation does not allow it right now. */
   private def techniqueButtons(model: Model, duel: Duel): List[Html[Msg]] =
@@ -345,8 +397,15 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         ),
         div(`class` := "top-buttons")(List(
           button(`class` := (if model.logOpen then "small active" else "small"), title := "Everything that happened in this duel", onClick(Msg.ToggleLog))("Log"),
-          button(`class` := "small", title := "New duel with the same loadout", onClick(Msg.NewDuel))("New"),
-          button(`class` := "small", title := "Change your loadout", onClick(Msg.OpenLoadout))("Kit"),
+        ) ++ (
+          if model.lesson.isDefined then
+            List(button(`class` := "small", title := "Leave the tutorial and build your fighter", onClick(Msg.SkipTutorial))("Skip"))
+          else
+            List(
+              button(`class` := "small", title := "New duel with the same loadout", onClick(Msg.NewDuel))("New"),
+              button(`class` := "small", title := "Change your loadout", onClick(Msg.OpenLoadout))("Kit")
+            )
+        ) ++ List(
           button(`class` := "small", attribute(MenuClicks.Silent, "true"), title := (if model.muted then "Unmute" else "Mute"), onClick(Msg.ToggleMute))(if model.muted then "🔇" else "🔊")
         ) ++ (
           if Display.fullscreenSupported then
@@ -389,6 +448,39 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         )
       )
 
+  /** The tutorial's panel: what to do now, or what just happened with a Next button. Hidden while a round plays, so
+    * the labels over the fighters can be seen.
+    */
+  private def lessonView(model: Model): List[Html[Msg]] =
+    model.lesson.filter(_.phase != Lessons.Phase.Playing).toList.map { state =>
+      val waiting = state.phase == Lessons.Phase.Done || state.current.isInstanceOf[Lessons.Page.Info]
+      val step    = s"${state.page + 1}/${Lessons.pages.size}"
+      div(`class` := "lesson")(
+        List[Html[Msg]](
+          div(`class` := "lesson-text")(
+            span(`class` := "lesson-title")(s"${Lessons.title(state.current)} · $step  "),
+            span(Lessons.text(state))
+          )
+        ) ++ Option.when(waiting)(
+          button(`class` := "lesson-next", onClick(Msg.LessonNext), disabled(model.busy))(if state.isLast then "Begin" else "Next")
+        ).toList
+      )
+    }
+
+  /** The first screen: a regular start, or the guided tutorial. */
+  private def titleView(model: Model): Html[Msg] =
+    div(`class` := "title-screen")(
+      h1(`class` := "game-title")(GameInfo.title),
+      p(`class` := "title-tagline")("A duel is a choice made in secret."),
+      div(`class` := "title-buttons")(
+        // Silent: this is usually the first tap, and audio may still be resuming from it, so a click could be cut off.
+        button(`class` := "title-start", attribute(MenuClicks.Silent, "true"), onClick(Msg.StartGame))("Start"),
+        button(`class` := "title-tutorial", attribute(MenuClicks.Silent, "true"), onClick(Msg.StartTutorial), disabled(!model.gameReady))(
+          if model.gameReady then "Tutorial" else "Loading..."
+        )
+      )
+    )
+
   /** A tap on the canvas, converted from page pixels to scene pixels while the event is still current. */
   private val canvasTap: org.scalajs.dom.PointerEvent => Msg = e =>
     val rect   = e.currentTarget.asInstanceOf[org.scalajs.dom.Element].getBoundingClientRect()
@@ -415,13 +507,14 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
           List[Html[Msg]](
             div(id := GameContainerId, `class` := "game-frame", onEvent("pointerup", canvasTap))(),
             div(`class` := "labels")(model.labels.map(labelView)),
-          ) ++ overlay(model) ++ logView(model) ++ Tutorial.hudView(model).toList
+          ) ++ overlay(model) ++ logView(model) ++ lessonView(model)
         )
       )
     )
 
   def view(model: Model): Html[Msg] =
     div(`class` := (model.screen match
+      case Screen.Title     => "shell on-title"
       case Screen.Loadout   => "shell on-loadout"
       case Screen.Opponents => "shell on-opponents"
       case Screen.Duel      => "shell on-duel"
@@ -436,6 +529,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       ),
       // The duel view stays mounted while other screens are shown so the game does not restart.
       duelView(model),
+      titleView(model),
       LoadoutView.view(model),
       OpponentsView.view(model)
     ) ++ (if model.features.skillWeb then List(SkillsView.view(model)) else Nil) ++ Tutorial.overlayView(model))

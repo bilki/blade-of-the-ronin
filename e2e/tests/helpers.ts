@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 
 /** A sound that the page started: its length and the audio state at the moment it started. */
 export type Started = { ms: number; state: string };
@@ -119,10 +119,17 @@ export async function openGame(page: Page): Promise<void> {
   }
 }
 
-/** Waits until the game has started and the loadout screen shows its first tutorial hint. */
+/** Waits until the game has started on the title screen, then presses Start: the loadout screen shows its first hint. */
 export async function waitUntilReady(page: Page): Promise<void> {
+  await waitForTitle(page);
+  await press(button(page, 'Start'), test.info());
   await expect(page.locator('.loadout .footer button.begin')).toHaveText('Choose opponent', { timeout: 30_000 });
   await expect(page.locator('.tutorial')).toBeVisible();
+}
+
+/** Waits until the title screen offers the tutorial, which needs the game to have started. */
+export async function waitForTitle(page: Page): Promise<void> {
+  await expect(page.locator('.title-screen button.title-tutorial')).toHaveText('Tutorial', { timeout: 30_000 });
 }
 
 /** Dismisses the tutorial hint if one appears. A hint renders a moment after the screen changes, so wait briefly for it. */
@@ -150,8 +157,7 @@ export async function startDuel(page: Page, testInfo: TestInfo, opponent: string
 export async function waitForTurn(page: Page): Promise<void> {
   await expect(async () => {
     const over = /Victory|Defeat/.test((await page.locator('.hud-message').textContent()) ?? '');
-    const ready = await button(page, 'Strike').isEnabled();
-    expect(over || ready).toBe(true);
+    expect(over || (await strikeReady(page))).toBe(true);
   }).toPass();
 }
 
@@ -187,23 +193,43 @@ export async function tapStep(page: Page, testInfo: TestInfo, step: 'in' | 'out'
 /** The button that keeps the committed action, shown while the player reads the tell. */
 export const holdButton = (page: Page) => button(page, /^Hold: /);
 
-/** Commits an action in secret. Returns once the tell is showing and the player may hold or react. */
-export async function commit(page: Page, testInfo: TestInfo, action: 'Strike' | 'Guard' | 'Feint' | 'Step in'): Promise<void> {
-  if (action === 'Step in') await tapStep(page, testInfo, 'in');
-  else await press(button(page, action), testInfo);
-  await expect(holdButton(page)).toBeEnabled();
+/** True when the Strike button is there and can be pressed. */
+async function strikeReady(page: Page): Promise<boolean> {
+  const strike = button(page, 'Strike');
+  return (await strike.count()) > 0 && (await strike.isEnabled());
 }
 
-/** One round: commit an action, then hold it or react with Guard or Step back, and wait for the playback to finish. */
+/**
+ * Commits an action in secret. Returns true once the tell is showing and the player may hold or react, or false when
+ * there was nothing to react to (nobody in reach, or too little balance) and the round played at once.
+ */
+export async function commit(page: Page, testInfo: TestInfo, action: 'Strike' | 'Guard' | 'Feint' | 'Step in' | 'Step out'): Promise<boolean> {
+  if (action === 'Step in') await tapStep(page, testInfo, 'in');
+  else if (action === 'Step out') await tapStep(page, testInfo, 'out');
+  else await press(button(page, action), testInfo);
+  // Either way the Strike button stops being usable: it is replaced by Hold, or disabled while the round plays.
+  await expect.poll(() => strikeReady(page)).toBe(false);
+  let reacting = false;
+  await expect(async () => {
+    const hold = holdButton(page);
+    reacting = (await hold.count()) > 0 && (await hold.isEnabled());
+    expect(reacting || (await isOver(page)) || (await strikeReady(page))).toBe(true);
+  }).toPass();
+  return reacting;
+}
+
+/** One round: commit an action, then hold it or react with Guard or Step back when that is offered, and wait for the playback to finish. */
 export async function act(
   page: Page,
   testInfo: TestInfo,
-  action: 'Strike' | 'Guard' | 'Feint' | 'Step in',
+  action: 'Strike' | 'Guard' | 'Feint' | 'Step in' | 'Step out',
   reaction?: 'Guard' | 'Step back'
 ): Promise<void> {
-  await commit(page, testInfo, action);
-  if (reaction) await press(button(page, new RegExp(`^${reaction} \\+\\d+$`)), testInfo);
-  else await press(holdButton(page), testInfo);
+  if (await commit(page, testInfo, action)) {
+    const react = button(page, new RegExp(`^${reaction} \\+\\d+$`));
+    if (reaction && (await react.count()) > 0) await press(react, testInfo);
+    else await press(holdButton(page), testInfo);
+  }
   await waitForTurn(page);
 }
 
