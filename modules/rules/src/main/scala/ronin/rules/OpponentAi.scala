@@ -55,7 +55,9 @@ object OpponentAi:
       if w.technique <= 0 || usable.isEmpty then Nil
       else usable.map(t => Action.UseTechnique(t.id) -> (w.technique * Scale / usable.size))
 
-    strike ++ only(Action.Guard, w.guard) ++ only(Action.Wait, w.pause) ++ only(Action.StepIn, w.stepIn) ++
+    val feint = if duel.inReach(FighterId.Opponent) then only(Action.Feint, w.feint) else Nil
+
+    strike ++ feint ++ only(Action.Guard, w.guard) ++ only(Action.Wait, w.pause) ++ only(Action.StepIn, w.stepIn) ++
       only(Action.StepOut, w.stepOut) ++ stances ++ techniques
 
   def plan(duel: Duel): (Action, Rng) =
@@ -71,3 +73,23 @@ object OpponentAi:
         .collectFirst { case ((action, upTo), _) if roll < upTo => action }
         .getOrElse(Action.Wait)
       (picked, rng)
+
+  /** Whether the opponent changes its committed action after reading `tell` of the player's. It only reacts to what
+    * looks like a real strike that can reach it, and only as often as its `reactChance`. It guards if its guard would
+    * hold against the player's line, and steps back if it likes the distance or the guard would break.
+    */
+  def react(duel: Duel, tell: Tell, own: Action, rng: Rng): (Option[Action], Rng) =
+    val options    = duel.reactionsFor(FighterId.Opponent, own)
+    val threatened = tell.looksLikeStrike && duel.inReach(FighterId.Player)
+    if options.isEmpty || !threatened || TellKind.of(own).contains(TellKind.Guard) then (None, rng)
+    else
+      val (next, roll) = rng.nextInt(100)
+      if roll >= duel.archetype.ai.reactChance then (None, next)
+      else
+        val guardHolds = !duel.player.stance.beats(duel.opponent.stance)
+        val backAway   = options.contains(Action.StepOut) && (!guardHolds || duel.distance < duel.archetype.ai.preferredRange)
+        val choice =
+          if backAway then Some(Action.StepOut)
+          else if guardHolds && options.contains(Action.Guard) then Some(Action.Guard)
+          else None
+        (choice, next)

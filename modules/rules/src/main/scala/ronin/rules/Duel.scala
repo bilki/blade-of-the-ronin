@@ -1,6 +1,6 @@
 package ronin.rules
 
-import scala.annotation.tailrec
+import scala.collection.mutable.ListBuffer
 
 import ronin.rules.Action.*
 import ronin.rules.DuelEvent.*
@@ -17,11 +17,14 @@ import ronin.rules.FighterId.*
   * @param standoff
   *   True before the fight starts: the opponent's stance is visible and the player picks an opening stance.
   * @param plan
-  *   The opponent's next action, visible to the player as a tell.
+  *   The opponent's next action, chosen in secret at the start of each round. The player only sees a tell of it, after
+  *   committing.
   * @param archetype
   *   Who the player is facing: their kit and how they decide.
   * @param lastOpponentAction
   *   What the opponent did last. Some archetypes have habits that follow a strike or a guard.
+  * @param pending
+  *   The round in progress, between the player committing and the round being resolved.
   */
 final case class Duel(
     player: Fighter,
@@ -33,7 +36,8 @@ final case class Duel(
     standoff: Boolean,
     plan: Action,
     archetype: Archetype,
-    lastOpponentAction: Action
+    lastOpponentAction: Action,
+    pending: Option[Pending] = None
 ):
 
   def fighter(id: FighterId): Fighter = id match
@@ -50,16 +54,23 @@ final case class Duel(
 
   private def isTie: Boolean = player.nextActAt == opponent.nextActAt
 
-  /** The opponent's plan, as far as the player has learned to read it. */
-  def visiblePlan: Option[Action] =
-    if standoff || isOver then None
-    else TellKind.of(plan).filter(player.readableTells.contains).map(_ => plan)
+  /** True when the player can commit an action for a new round. */
+  def playerCanAct: Boolean = !isOver && !standoff && pending.isEmpty
 
-  /** True when the opponent is preparing something the player cannot yet read. */
-  def planHidden: Boolean =
-    !standoff && !isOver && TellKind.of(plan).exists(kind => !player.readableTells.contains(kind))
+  /** Ticks a fighter pays to change its committed action for a defensive one. */
+  def reactionTicks(id: FighterId): Int =
+    val f = fighter(id)
+    Derived.reactionTicks(f.stats) + f.armour.encumbrance
 
-  /** The fighter who acts next, or none during the standoff and once the duel is over. */
+  /** The defensive actions a fighter may switch to after committing `committed`. None while off balance. */
+  def reactionsFor(id: FighterId, committed: Action): List[Action] =
+    if fighter(id).offBalance then Nil
+    else List(Guard, StepOut).filter(a => a != committed && legalActions(id).contains(a))
+
+  /** The fighter who acts next in the single-action rules (`act`), or none during the standoff and once the duel is
+    * over. A duel is played in rounds (`Duel.commit`, `Duel.react`); this order is what the rounds use to decide who
+    * strikes first.
+    */
   def actor: Option[FighterId] =
     if isOver || standoff then None
     else if player.nextActAt < opponent.nextActAt then Some(Player)
@@ -80,7 +91,8 @@ final case class Duel(
         Option.when(canStepOut)(StepOut),
         Some(Strike),
         Some(Guard),
-        Some(Wait)
+        Some(Wait),
+        Some(Feint)
       ).flatten ++ Stance.values.toList.filter(_ != me.stance).map(SetStance(_)) ++ techniques
 
   /** Applies an action for whoever acts next. */
@@ -101,8 +113,11 @@ final case class Duel(
     case Player   => 1
     case Opponent => -1
 
-  private def resolve(id: FighterId, action: Action): (Duel, List[DuelEvent]) =
-    val nextTieWinner = if isTie then tieWinner.other else tieWinner
+  /** One action by one fighter. Inside a round (`inRound`), balance is settled at the end of the round and ties are
+    * decided by the round, so neither happens here.
+    */
+  private def resolve(id: FighterId, action: Action, inRound: Boolean = false): (Duel, List[DuelEvent]) =
+    val nextTieWinner = if isTie && !inRound then tieWinner.other else tieWinner
     val me            = fighter(id)
     val now           = me.nextActAt
     // An off-balance fighter regains footing by acting, and calm actions recover further.
@@ -110,7 +125,7 @@ final case class Duel(
       case Guard | Wait | SetStance(_) => 1
       case UseTechnique(id) if !Techniques.isStrike(id) => 1
       case _                           => 0
-    val recovered = math.min(me.maxBalance, math.max(me.balance, 1) + calm)
+    val recovered = if inRound then me.balance else math.min(me.maxBalance, math.max(me.balance, 1) + calm)
     // Acting drops the actor's guard, and the action's cost pushes back their next turn.
     val paid = me.copy(guarding = false, riposting = false, unbreakable = false, nextActAt = now + Balance.cost(me, action), balance = recovered)
     val base = copy(tieWinner = nextTieWinner).withFighter(id, paid)
@@ -124,6 +139,7 @@ final case class Duel(
       case StepOut       => moveBy(-toward(id))
       case Guard         => (base.withFighter(id, paid.copy(guarding = true)), List(Guarded(id)))
       case Wait          => (base, List(Waited(id)))
+      case Feint         => (base, List(Feinted(id)))
       case SetStance(to) => (base.withFighter(id, paid.copy(stance = to)), List(StanceChanged(id, to)))
       case Strike        => base.strike(id, now, StrikeOptions.Plain)
       case UseTechnique(technique) =>
@@ -149,6 +165,89 @@ final case class Duel(
           case Techniques.IronGuard =>
             (base.withFighter(id, paid.copy(guarding = true, unbreakable = true)), List(used, Guarded(id)))
           case other => throw IllegalStateException(s"Technique '$other' has no implementation")
+
+  private def isStrike(a: Action): Boolean = a match
+    case Strike          => true
+    case UseTechnique(t) => Techniques.isStrike(t)
+    case _               => false
+
+  private def isCalm(a: Action): Boolean = a match
+    case Guard | Wait | SetStance(_) => true
+    case UseTechnique(t)             => !Techniques.isStrike(t)
+    case _                           => false
+
+  /** Plays one round with both fighters' final actions. See `docs/DESIGN.md`, "Duel rework".
+    *
+    * Reactions are paid first. Then everything that is not a strike happens, then strikes in initiative order: the
+    * lower clock first, ties to `tieWinner`, which then flips. A strike that lands interrupts the other's strike. A
+    * feint lures a fighter who reacted to it. Balance is settled last: a fighter who started the round off balance gets
+    * back on their feet, one who lost it this round stays off balance for the next round.
+    */
+  private[rules] def playRound(playerAction: Action, playerReacted: Boolean, opponentAction: Action, opponentReacted: Boolean): (Duel, List[Frame]) =
+    def unguarded(f: Fighter) = f.copy(guarding = false, riposting = false, unbreakable = false)
+    val chosen     = Map(Player -> playerAction, Opponent -> opponentAction)
+    val reacted    = Map(Player -> playerReacted, Opponent -> opponentReacted)
+    val offAtStart = Map(Player -> player.offBalance, Opponent -> opponent.offBalance)
+    val tie        = player.nextActAt == opponent.nextActAt
+    val order =
+      if player.nextActAt < opponent.nextActAt then List(Player, Opponent)
+      else if opponent.nextActAt < player.nextActAt then List(Opponent, Player)
+      else List(tieWinner, tieWinner.other)
+    var d      = copy(pending = None, player = unguarded(player), opponent = unguarded(opponent))
+    val frames = ListBuffer.empty[Frame]
+    def emit(events: List[DuelEvent]): Unit = events.foreach(e => frames += Frame(e, d))
+    def advanceClock(id: FighterId, ticks: Int): Unit =
+      val f = d.fighter(id)
+      d = d.withFighter(id, f.copy(nextActAt = f.nextActAt + ticks))
+
+    order.filter(reacted).foreach { id =>
+      advanceClock(id, d.reactionTicks(id))
+      emit(List(Reacted(id, chosen(id))))
+    }
+    def perform(id: FighterId): List[DuelEvent] =
+      if d.isOver then Nil
+      else
+        val wanted         = chosen(id)
+        val action         = if d.legalActions(id).contains(wanted) then wanted else Wait
+        val (next, events) = d.resolve(id, action, inRound = true)
+        d = next
+        emit(events)
+        events
+    order.filterNot(id => isStrike(chosen(id))).foreach(perform)
+    var landed = false
+    order.filter(id => isStrike(chosen(id))).foreach { id =>
+      if d.isOver then ()
+      else if landed then
+        advanceClock(id, Balance.cost(d.fighter(id), chosen(id)))
+        emit(List(Interrupted(id)))
+      else
+        landed = perform(id).exists {
+          case Struck(`id`, StrikeResult.Hit(damage, _, _)) => damage > 0
+          case _                                           => false
+        }
+    }
+    if !d.isOver then
+      order.filter(id => chosen(id) == Feint && reacted(id.other)).foreach { id =>
+        val (next, events) = d.loseBalance(id.other, 1)
+        d = next
+        emit(Lured(id.other) :: events)
+      }
+      List(Player, Opponent).foreach { id =>
+        val f    = d.fighter(id)
+        val calm = if isCalm(chosen(id)) then 1 else 0
+        val balance =
+          if offAtStart(id) then math.min(f.maxBalance, 1 + calm)
+          else if f.balance > 0 then math.min(f.maxBalance, f.balance + calm)
+          else 0
+        d = d.withFighter(id, f.copy(balance = balance))
+      }
+    d = d.copy(tieWinner = if tie then tieWinner.other else tieWinner, lastOpponentAction = chosen(Opponent))
+    if !d.isOver then
+      val (plan, rng) = OpponentAi.plan(d)
+      d = d.copy(plan = plan, rng = rng)
+    // The last frame shows the round's final state, balance and next plan included.
+    val all = frames.toList
+    (d, if all.isEmpty then all else all.init :+ all.last.copy(duel = d))
 
   /** Takes balance from a fighter and reports when it reaches zero. */
   private def loseBalance(id: FighterId, amount: Int): (Duel, List[DuelEvent]) =
@@ -259,8 +358,8 @@ object Duel:
       else Opponent
     Duel(player, opponent, tieWinner, rng2, winner = None, rules = rules, standoff = true, plan = Wait, archetype = archetype, lastOpponentAction = Wait)
 
-  /** Ends the standoff with the player's opening stance. The stance that beats the other starts ahead in initiative.
-    * Then the opponent plays until it is the player's turn.
+  /** Ends the standoff with the player's opening stance. The stance that beats the other starts ahead in initiative,
+    * so it strikes first in the first round. The opponent then commits, in secret, to its first action.
     */
   def chooseOpeningStance(duel: Duel, stance: Stance): Either[String, (Duel, List[Frame])] =
     if !duel.standoff then Left("The standoff is over")
@@ -275,7 +374,7 @@ object Duel:
       val fighting = duel.copy(player = player, opponent = opponent, standoff = false)
       val (plan, rng) = OpponentAi.plan(fighting)
       val ready       = fighting.copy(plan = plan, rng = rng)
-      Right(advance(ready, List(Frame(StandoffEnded(stance, opponentStance, edge), ready))))
+      Right((ready, List(Frame(StandoffEnded(stance, opponentStance, edge), ready))))
 
   /** Convenience for tests and tools: a duel with the standoff already resolved. */
   def start(
@@ -287,26 +386,38 @@ object Duel:
   ): (Duel, List[Frame]) =
     chooseOpeningStance(initial(seed, rules, loadout, archetype), openingStance).getOrElse(sys.error("unreachable: a new duel is in standoff"))
 
-  /** Applies the player's action, then plays the opponent's turns until the player must act again or the duel ends.
-    * Returns the new duel and every event on the way, each with the state right after it.
+  /** The player commits to an action for a new round. The opponent's secret choice is fixed; each side reads a tell of
+    * the other's, and the opponent decides in secret whether to react. The player then sees its tell and may react with
+    * `react`.
     */
-  def playerAct(duel: Duel, action: Action): Either[String, (Duel, List[Frame])] =
-    if duel.actor != Some(Player) then Left("It is not the player's turn")
+  def commit(duel: Duel, action: Action): Either[String, Duel] =
+    if !duel.playerCanAct then Left("You cannot act now")
+    else if !duel.legalActions(Player).contains(action) then Left(s"$action is not possible now")
     else
-      duel.act(action).map { (next, events) =>
-        advance(next, events.map(Frame(_, next)))
-      }
+      val theirs           = if duel.legalActions(Opponent).contains(duel.plan) then duel.plan else Wait
+      val (forPlayer, r1)  = Tells.read(theirs, duel.opponent.stance, duel.player, duel.rng)
+      val (forThem, r2)    = Tells.read(action, duel.player.stance, duel.opponent, r1)
+      val (reaction, r3)   = OpponentAi.react(duel, forThem, theirs, r2)
+      val pending          = Pending(action, theirs, forPlayer, reaction, duel.reactionsFor(Player, action))
+      Right(duel.copy(rng = r3, pending = Some(pending)))
 
-  @tailrec
-  private def advance(duel: Duel, frames: List[Frame]): (Duel, List[Frame]) =
-    duel.actor match
-      case Some(Opponent) =>
-        // Carry out the planned action (it may have become illegal, for example a step into an occupied cell), then plan the next one.
-        val planned = if duel.legalActions(Opponent).contains(duel.plan) then duel.plan else Wait
-        duel.act(planned) match
-          case Right((next, events)) =>
-            val (nextPlan, rng) = OpponentAi.plan(next)
-            val planned2        = if next.isOver then next else next.copy(plan = nextPlan, rng = rng)
-            advance(planned2, frames ++ events.map(Frame(_, planned2)))
-          case Left(_) => (duel, frames) // Waiting is always legal, so this does not happen.
-      case _ => (duel, frames)
+  /** Ends the round: the player holds (`None`) or reacts with one of the offered defensive actions. Returns the new duel
+    * and every event of the round, each with the state right after it.
+    */
+  def react(duel: Duel, reaction: Option[Action]): Either[String, (Duel, List[Frame])] =
+    duel.pending match
+      case None => Left("There is nothing to react to")
+      case Some(p) if reaction.exists(r => !p.reactions.contains(r)) => Left(s"You cannot react with ${reaction.getOrElse("")} now")
+      case Some(p) =>
+        Right(
+          duel.playRound(
+            reaction.getOrElse(p.playerAction),
+            reaction.isDefined,
+            p.opponentReaction.getOrElse(p.opponentAction),
+            p.opponentReaction.isDefined
+          )
+        )
+
+  /** A whole round where the player holds its action. For tests and tools. */
+  def playerAct(duel: Duel, action: Action): Either[String, (Duel, List[Frame])] =
+    commit(duel, action).flatMap(react(_, None))

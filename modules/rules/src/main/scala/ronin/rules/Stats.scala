@@ -52,6 +52,12 @@ object Derived:
   /** Percentage points of clean-hit chance per point of focus above or below 3. */
   val FocusCleanPerPoint: Int = 15
 
+  /** Chance, in percent, that a tell is read right: 65, plus or minus 10 per point of focus from 3. */
+  def readAccuracy(stats: Stats): Int = math.max(5, math.min(95, 65 + 10 * (stats.focus - 3)))
+
+  /** Ticks it costs to change a committed action for a defensive one: 15, minus 3 per point of agility above 3. */
+  def reactionTicks(stats: Stats): Int = math.max(3, 15 - 3 * (stats.agility - 3))
+
   /** Health: 3, or 4 for the very toughest. */
   def maxHealth(stats: Stats): Int = if stats.endurance >= 5 then 4 else 3
 

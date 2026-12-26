@@ -1,9 +1,9 @@
 package ronin.rules
 
 /** Relative weights for what an opponent plans next. Zero means never. Loaded from `assets/data/opponents.json`. */
-final case class Weights(strike: Int, guard: Int, pause: Int, stepIn: Int, stepOut: Int, stance: Int, technique: Int):
+final case class Weights(strike: Int, guard: Int, pause: Int, stepIn: Int, stepOut: Int, stance: Int, technique: Int, feint: Int = 0):
 
-  def total: Int = strike + guard + pause + stepIn + stepOut + stance + technique
+  def total: Int = strike + guard + pause + stepIn + stepOut + stance + technique + feint
 
 object Weights:
   val None: Weights = Weights(0, 0, 0, 0, 0, 0, 0)
@@ -30,6 +30,8 @@ enum StanceStyle derives CanEqual:
   *   The opponent's previous action was a guard (a counter pattern). Falls back to `inReach` when missing.
   * @param preferredRange
   *   The distance in cells the opponent likes to fight at.
+  * @param reactChance
+  *   Chance, in percent, that it reacts to a strike tell by guarding or stepping back.
   */
 final case class AiProfile(
     closing: Weights,
@@ -38,7 +40,8 @@ final case class AiProfile(
     afterStrike: Option[Weights],
     afterGuard: Option[Weights],
     preferredRange: Int,
-    stanceStyle: StanceStyle
+    stanceStyle: StanceStyle,
+    reactChance: Int = 0
 )
 
 /** A named opponent: a loadout and a way of fighting. Loaded from `assets/data/opponents.json`.

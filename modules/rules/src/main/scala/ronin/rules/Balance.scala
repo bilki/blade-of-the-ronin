@@ -60,6 +60,7 @@ object Balance:
       case Action.Guard                   => guard
       case Action.Wait                    => 2 * Tick
       case Action.SetStance(_)            => Tick
+      case Action.Feint                   => Tick
       case Action.UseTechnique(id) =>
         val modifier = fighter.techniques.find(_.id == id).map(_.costModifier).getOrElse(0) * Tick
         if Techniques.isStrike(id) then strike + modifier else guard + modifier

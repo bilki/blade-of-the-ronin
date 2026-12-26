@@ -34,7 +34,8 @@
         "guard": 40,
         "stance": 15,
         "wait": 5,
-        "technique": 10
+        "technique": 10,
+        "feint": 5
       },
       "afterGuard": {
         "strike": 75,
@@ -46,7 +47,8 @@
         "wait": 25,
         "stepOut": 15
       }
-    }
+    },
+    "reactChance": 70
   },
   {
     "id": "akane",
@@ -86,7 +88,8 @@
         "guard": 10,
         "stance": 15,
         "wait": 5,
-        "technique": 10
+        "technique": 10,
+        "feint": 15
       },
       "afterStrike": {
         "strike": 65,
@@ -94,7 +97,8 @@
         "stance": 15,
         "stepOut": 10
       }
-    }
+    },
+    "reactChance": 25
   },
   {
     "id": "hanzo",
@@ -137,13 +141,15 @@
         "guard": 15,
         "stance": 10,
         "wait": 5,
-        "technique": 15
+        "technique": 15,
+        "feint": 10
       },
       "afterStrike": {
         "stepOut": 50,
         "wait": 30,
         "guard": 20
       }
-    }
+    },
+    "reactChance": 50
   }
 ]

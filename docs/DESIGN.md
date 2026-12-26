@@ -82,6 +82,21 @@ Problems reported: points that changed nothing, armour that did not matter, and 
 - **Opponent difficulty** was re-measured. Armour now punishes a fighter who always strikes the same line, which made Hanzo (leather, outranges you) the hardest for two of three bot styles, so the stars are now Kenji 1, Akane 2, Hanzo 3. A test checks that the stars match the measured order. Akane has endurance 3 (balance 3) and focus 2.
 - **Presets** (`assets/data/presets.json`) are starting builds that spend all 12 points; editing one shows "Custom". Opponent cards show plain matchup numbers computed by the duel's own damage and cost rules (`Matchup`).
 
+## Duel rework: secret commitment (PR C)
+Goal: no perfect information, so a duel is a mind game and works the same against a person (PvP) as against the AI.
+
+Each exchange is one round:
+1. **Commit.** Both fighters choose an action in secret. The opponent's choice is hidden; the player no longer sees it before choosing.
+2. **Read.** Each side sees a tell of the other's choice. It is right with a chance set by **focus**: 65%, plus or minus 10% per point from 3 (45% to 85%). A misread shows another kind of action.
+3. **React.** Each side may replace its action with a defensive one, **Guard** or **Step back**, or hold. Reacting costs ticks set by **agility**: 15, minus 3 per point above 3, plus armour encumbrance. An off-balance fighter cannot react. Guarding as a reaction keeps your stance: it parries only if you already hold the opponent's line.
+4. **Resolve.** Moves, guards, stance changes, waits and feints happen first. Then strikes, in **initiative** order: the lower clock strikes first, ties alternate. A strike that lands (damage above 0) **interrupts** the other fighter's strike in the same round. Each fighter's clock then advances by what they paid.
+
+**Feint.** A new action, 10 ticks. It reads as a strike. A reader unmasks it with their read chance minus 40%. If the other side reacted to it, they are **lured** and lose 1 balance. Holding against a feint costs nothing, and a fighter who struck into it hits an unguarded opponent.
+
+**Off balance** now lasts the whole next round: no guard, no reaction, every hit against you is clean.
+
+Unchanged: stances, parry and block, wounds, armour, techniques, the opponents' weight tables (now with a feint weight and a reaction chance). Measured with the balance report before tuning; the target is that no simple player bot wins much more than about 60%.
+
 ## Physics-flavoured rules
 Pixel art limits what is worth simulating, so the goal is consistent rules, not a numeric physics engine:
 - Distance axis (side-on), reach per weapon, footwork to close or open spacing.
