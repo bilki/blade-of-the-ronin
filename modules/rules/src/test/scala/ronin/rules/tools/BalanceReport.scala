@@ -45,13 +45,16 @@ object BalanceReport:
     override def react(d: Duel, p: Pending): Option[Action] = reader.react(d, p)
 
   /** Plays one round with a bot, falling back to waiting when its choice is not possible. */
-  def round(d: Duel, bot: Bot): Duel =
+  def round(d: Duel, bot: Bot): Duel = roundFrames(d, bot)._1
+
+  /** Like `round`, and also returns the round's frames. */
+  def roundFrames(d: Duel, bot: Bot): (Duel, List[Frame]) =
     val wanted    = bot.commit(d)
     val action    = if d.legalActions(FighterId.Player).contains(wanted) then wanted else Action.Wait
     val committed = Duel.commit(d, action).fold(e => sys.error(e), identity)
     val pending   = committed.pending.get
     val reaction  = bot.react(committed, pending).filter(pending.reactions.contains)
-    Duel.react(committed, reaction).fold(e => sys.error(e), _._1)
+    Duel.react(committed, reaction).fold(e => sys.error(e), identity)
 
   final case class Result(winRate: Double, playerActions: Double, healthLeft: Double)
 

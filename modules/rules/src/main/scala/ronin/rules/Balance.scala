@@ -38,6 +38,11 @@ object Balance:
   /** Initiative, in ticks, the loser of the standoff matchup starts behind. */
   val StandoffEdge: Int = 2 * Tick
 
+  /** How far a round reaches past the earlier clock. A fighter whose clock is later than that is still recovering from
+    * its last action and sits the round out, so cheap actions still buy extra rounds.
+    */
+  val RoundWindow: Int = 2 * Tick
+
   /** A weapon this much heavier than the guarding weapon breaks the guard. */
   val GuardBreakWeightGap: Int = 2
 

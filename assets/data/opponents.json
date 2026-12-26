@@ -23,12 +23,13 @@
       "Low"
     ],
     "style": "counter",
-    "preferredRange": 1,
+    "preferredRange": 2,
     "behaviour": {
       "closing": {
         "wait": 60,
         "stepIn": 40
       },
+      "crowded": { "stepOut": 45, "guard": 30, "strike": 25 },
       "inReach": {
         "strike": 30,
         "guard": 40,

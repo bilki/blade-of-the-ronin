@@ -57,11 +57,17 @@ object OpponentAi:
 
     val feint = if duel.inReach(FighterId.Opponent) then only(Action.Feint, w.feint) else Nil
 
-    strike ++ feint ++ only(Action.Guard, w.guard) ++ only(Action.Wait, w.pause) ++ only(Action.StepIn, w.stepIn) ++
+    // Inside the player's reach but outside its own, waiting only gives the player free cuts.
+    val outranged = duel.inReach(FighterId.Player) && !duel.inReach(FighterId.Opponent)
+    val pause     = if outranged then Nil else only(Action.Wait, w.pause)
+
+    strike ++ feint ++ only(Action.Guard, w.guard) ++ pause ++ only(Action.StepIn, w.stepIn) ++
       only(Action.StepOut, w.stepOut) ++ stances ++ techniques
 
   def plan(duel: Duel): (Action, Rng) =
-    val options = candidates(duel).filter(_._2 > 0)
+    // Every opponent knows to cut a player who is off balance: the hit is always clean.
+    val opening = duel.player.offBalance && duel.inReach(FighterId.Opponent) && duel.legalActions(FighterId.Opponent).contains(Action.Strike)
+    val options = if opening then List(Action.Strike -> 1) else candidates(duel).filter(_._2 > 0)
     val total   = options.map(_._2).sum
     if total <= 0 then (Action.Wait, duel.rng)
     else
@@ -81,7 +87,10 @@ object OpponentAi:
   def react(duel: Duel, tell: Tell, own: Action, rng: Rng): (Option[Action], Rng) =
     val options    = duel.reactionsFor(FighterId.Opponent, own)
     val threatened = tell.looksLikeStrike && duel.inReach(FighterId.Player)
-    if options.isEmpty || !threatened || TellKind.of(own).contains(TellKind.Guard) then (None, rng)
+    // Its own strike landing first would interrupt the player's, so it keeps it.
+    val ahead = TellKind.of(own).contains(TellKind.Strike) && own != Action.Feint && duel.inReach(FighterId.Opponent) &&
+      duel.strikesFirst(FighterId.Opponent, own, Action.Strike)
+    if options.isEmpty || !threatened || ahead || TellKind.of(own).contains(TellKind.Guard) then (None, rng)
     else
       val (next, roll) = rng.nextInt(100)
       if roll >= duel.archetype.ai.reactChance then (None, next)

@@ -105,6 +105,9 @@ enum DuelEvent derives CanEqual:
   /** The fighter reacted to a feint and lost balance. */
   case Lured(who: FighterId)
 
+  /** The fighter was still recovering from its last action and sat the round out. */
+  case Recovering(who: FighterId)
+
   /** The other fighter's strike landed first, so this fighter's strike never happened. */
   case Interrupted(who: FighterId)
   case TechniqueUsed(who: FighterId, id: String)

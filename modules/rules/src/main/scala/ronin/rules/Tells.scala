@@ -10,13 +10,15 @@ package ronin.rules
   *   The stance the action comes from: the line a strike would follow.
   * @param accuracy
   *   The reader's chance, in percent, of reading a tell right.
+  * @param recovering
+  *   True when the other fighter is still recovering and sits the round out. This is always read right.
   */
-final case class Tell(kind: Option[TellKind], feint: Boolean, line: Stance, accuracy: Int):
+final case class Tell(kind: Option[TellKind], feint: Boolean, line: Stance, accuracy: Int, recovering: Boolean = false):
 
   /** False when the reader has not learned to read this kind (skill web). */
   def readableBy(reader: Fighter): Boolean = feint || kind.forall(reader.readableTells.contains)
 
-  def looksLikeStrike: Boolean = !feint && kind.contains(TellKind.Strike)
+  def looksLikeStrike: Boolean = !feint && !recovering && kind.contains(TellKind.Strike)
 
 /** The round in progress: both fighters have committed, the player has seen a tell and may react.
   *
@@ -37,6 +39,9 @@ object Tells:
   /** The tell `reader` gets of `action`, coming from `line`. A feint looks like a strike unless the reader sees through it.
     * A misread shows another kind of action, chosen at random.
     */
+  /** The tell of a fighter who sits the round out. */
+  def recovering(line: Stance): Tell = Tell(None, feint = false, line, accuracy = 100, recovering = true)
+
   def read(action: Action, line: Stance, reader: Fighter, rng: Rng): (Tell, Rng) =
     val accuracy     = Derived.readAccuracy(reader.stats)
     val (r1, roll)   = rng.nextInt(100)

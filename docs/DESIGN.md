@@ -89,13 +89,26 @@ Each exchange is one round:
 1. **Commit.** Both fighters choose an action in secret. The opponent's choice is hidden; the player no longer sees it before choosing.
 2. **Read.** Each side sees a tell of the other's choice. It is right with a chance set by **focus**: 65%, plus or minus 10% per point from 3 (45% to 85%). A misread shows another kind of action.
 3. **React.** Each side may replace its action with a defensive one, **Guard** or **Step back**, or hold. Reacting costs ticks set by **agility**: 15, minus 3 per point above 3, plus armour encumbrance. An off-balance fighter cannot react. Guarding as a reaction keeps your stance: it parries only if you already hold the opponent's line.
-4. **Resolve.** Moves, guards, stance changes, waits and feints happen first. Then strikes, in **initiative** order: the lower clock strikes first, ties alternate. A strike that lands (damage above 0) **interrupts** the other fighter's strike in the same round. Each fighter's clock then advances by what they paid.
+4. **Resolve.** Moves, guards, stance changes, waits and feints happen first. Then strikes, in **initiative** order: a strike lands at the fighter's clock plus the strike's cost, the earlier one first, ties alternate. So a tanto (20 ticks) cuts before a naginata (50) from the same clock. A strike that lands (damage above 0) **interrupts** the other fighter's strike in the same round. Each fighter's clock then advances by what they paid.
 
-**Feint.** A new action, 10 ticks. It reads as a strike. A reader unmasks it with their read chance minus 40%. If the other side reacted to it, they are **lured** and lose 1 balance. Holding against a feint costs nothing, and a fighter who struck into it hits an unguarded opponent.
+**Recovering.** A round reaches 20 ticks past the earlier clock. A fighter whose clock is later than that is still recovering from their last action and sits the round out: no action, no reaction, guard kept if they had one. Their tell says "recovering" and is always right. When the player is recovering, the opponent's rounds play out on their own. This keeps the tick costs meaningful: without it, a heavy naginata swing cost no more than a step, and reach decided almost every duel (naginata 88%, tanto 48% for the reader bot).
+
+**Feint.** A new action, 10 ticks. It reads as a strike. A reader unmasks it with their read chance minus 40%. If the other side reacted to it, they are **lured**: they lose 1 balance and get none back from guarding that round. Holding against a feint costs nothing, and a fighter who struck into it hits an unguarded opponent.
 
 **Off balance** now lasts the whole next round: no guard, no reaction, every hit against you is clean.
 
-Unchanged: stances, parry and block, wounds, armour, techniques, the opponents' weight tables (now with a feint weight and a reaction chance). Measured with the balance report before tuning; the target is that no simple player bot wins much more than about 60%.
+**Opponents.** Weight tables gain a feint weight and a reaction chance (Kenji 70%, Hanzo 50%, Akane 25%). An opponent reacts only to a tell that looks like a strike that can reach it, and keeps its own strike if that would land first. Every opponent strikes an off-balance player in reach, and never waits when it is outranged (inside the player's reach, outside its own). Kenji keeps a sword's length: he prefers distance 2 and steps back when crowded.
+
+Unchanged: stances, parry and block, wounds, armour, techniques.
+
+**Measured** with the balance report (400 seeds per cell). The target was that no simple player bot wins much more than about 60%. Average win % over the three opponents:
+
+| Bot | Katana | Tanto | Naginata | Best preset |
+| --- | --- | --- | --- | --- |
+| Main, reader with perfect information | 92 | 72 | 81 | Kensei 97 |
+| Reader: strikes, reacts to strike tells | 61 | 48 | 59 | Kensei 64 |
+| Brawler: walks in and strikes | 35 | 51 | 28 | Shinobi 61 |
+| Trickster: feints half the time | 50 | 30 | 50 | Kensei 54 |
 
 ## Physics-flavoured rules
 Pixel art limits what is worth simulating, so the goal is consistent rules, not a numeric physics engine:
