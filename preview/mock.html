@@ -1,0 +1,159 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  html,body{margin:0;height:100%;background:#14110f;color:#f1e6d2;font-family:system-ui,sans-serif;overflow:hidden}
+  .screen{position:fixed;inset:0;display:flex}
+  .gutter{width:70px;flex:none;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;padding:8px 5px;box-sizing:border-box}
+  .stage{flex:1;display:flex;align-items:center;justify-content:center;position:relative}
+  canvas{width:640px;height:360px;image-rendering:pixelated;display:block}
+  .btn{height:48px;border:2px solid #5c4a1f;background:#2b2420;color:#f1e6d2;font-size:13px;font-weight:600;display:flex;
+       align-items:center;justify-content:center;flex-direction:column;line-height:1.1;box-shadow:inset 0 -3px 0 #14110f;text-align:center}
+  .btn small{font-size:10px;opacity:.75;font-weight:400}
+  .btn.primary{background:#a4161a;border-color:#e06a4a}
+  .btn.on{background:#f2c14e;color:#14110f;border-color:#f2c14e}
+  .btn.beats{border-color:#f2c14e}
+  .btn.off{opacity:.38}
+  .stance-widget{display:flex;flex-direction:column;border:2px solid #5c4a1f;background:#2b2420}
+  .stance-widget .seg{height:44px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;border-bottom:1px solid #14110f}
+  .stance-widget .seg:last-child{border-bottom:0}
+  .stance-widget .seg.on{background:#f2c14e;color:#14110f}
+  .stance-widget .seg.beats{box-shadow:inset 0 0 0 2px #f2c14e}
+  .gutter-label{font-size:9px;opacity:.6;text-align:center;letter-spacing:.1em}
+  .menu{margin-bottom:auto;align-self:center;width:44px;height:40px;border:2px solid #5c4a1f;background:#2b2420cc;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}.menu span{width:16px;height:2px;background:#f1e6d2;display:block}
+</style></head>
+<body>
+<div class="screen">
+  <div class="gutter" id="left"></div>
+  <div class="stage"><canvas id="c" width="480" height="270"></canvas></div>
+  <div class="gutter" id="right"></div>
+</div>
+<script>
+const q = new URLSearchParams(location.search);
+const variant = q.get('v') || 'A';
+const phase = q.get('p') || 'choose';      // choose | react | hit
+const P = { skyTop:'#2b2d42', skyMid:'#6d4c5c', horizon:'#e0a458', mist:'#c9b79c', grass:'#8a6f2f', grassDark:'#5c4a1f',
+  ink:'#14110f', crimson:'#a4161a', steel:'#d8dde3', spark:'#f2c14e', balance:'#4aa3a2', wound:'#ff4d4d', armour:'#b07a3c', opp:'#2e7396' };
+const c = document.getElementById('c').getContext('2d');
+c.imageSmoothingEnabled = false;
+const box = (x,y,w,h,col,a=1)=>{c.globalAlpha=a;c.fillStyle=col;c.fillRect(x|0,y|0,w|0,h|0);c.globalAlpha=1};
+const text = (s,x,y,col='#f1e6d2',size=8,align='left',bold=true)=>{c.font=`${bold?'bold ':''}${size}px monospace`;c.textAlign=align;c.textBaseline='top';
+  c.fillStyle='#000';c.fillText(s,x+1,y+1);c.fillStyle=col;c.fillText(s,x,y)};
+
+// --- scene ---
+box(0,0,480,108,P.skyTop); box(0,108,480,80,P.skyMid); box(0,188,480,40,P.horizon); box(0,228,480,27,P.mist); box(0,255,480,15,P.grass);
+const BodyTop=168, BodyW=13, BodyH=68;
+function fighter(x,col,stance,dir){
+  box(x+3,BodyTop,8,16,col); box(x,BodyTop+16,BodyW,BodyH-16,col);
+  const y = stance==='High'?BodyTop+5:stance==='Mid'?BodyTop+33:BodyTop+55;
+  box(dir>0?x+BodyW:x-20,y,20,2,P.steel);
+}
+const px=210, ox=290;
+fighter(px,P.ink,'Mid',1); fighter(ox,P.opp,'Mid',-1);
+// step arrows (sumi) at feet
+for (const [ax,d] of [[px-20,-1],[px+BodyW+6,1]]) { c.globalAlpha=.55; c.fillStyle=P.ink; c.font='bold 14px serif'; c.fillText(d<0?'«':'»',ax,BodyTop+BodyH-6); c.globalAlpha=1; }
+
+// --- status data ---
+const you  = { name:'You',    hp:3, maxHp:3, bal:3, maxBal:3, clock:120, wounds:{} };
+const them = { name:'Kenji',  hp:2, maxHp:3, bal:1, maxBal:2, clock:130, wounds:{torso:1}, armour:[1,1] };
+if (phase==='hit') { them.hp=1; them.bal=0; }
+
+function hpPips(x,y,f,right){ for(let i=0;i<f.maxHp;i++){ const xx = right? x-(i+1)*9 : x+i*9; box(xx,y,7,6,i<f.hp?P.steel:P.ink); } }
+function postureBar(x,y,w,f,right){
+  box(x,y,w,4,P.ink); const seg=w/f.maxBal; const fill=seg*f.bal;
+  if (f.bal===0) box(x,y,w,4,P.spark, .5+.5*Math.sin(Date.now()/80)); else box(right?x+w-fill:x,y,fill,4,P.balance);
+  for(let i=1;i<f.maxBal;i++) box(x+seg*i,y,1,4,P.ink);
+}
+function doll(cx,y,w){
+  const col=l=>!l?'#5a5f6e':l===1?P.spark:P.wound;
+  box(cx-2,y,4,3,col(w.head)); box(cx-3,y+4,6,6,col(w.torso)); box(cx-6,y+4,2,6,col(w.arms)); box(cx+4,y+4,2,6,col(w.arms));
+  box(cx-3,y+11,2,6,col(w.legs)); box(cx+1,y+11,2,6,col(w.legs));
+}
+function icons(x,y,list,right){ list.forEach((ic,i)=>{ const xx = right? x-(i+1)*30 : x+i*30; box(xx,y,28,9,'#000',.55); text(ic.t,xx+14,y+1,ic.c,7,'center'); }); }
+
+function plate(f,right){
+  const w=150, x = right? 480-6-w : 6, y=6;
+  box(x,y,w,30,'#14110f',.78); box(x,y+30,w,1,P.spark,.5);
+  text(f.name, right? x+w-6 : x+6, y+3, P.spark, 8, right?'right':'left');
+  hpPips(right? x+w-6 : x+6, y+14, f, right);
+  postureBar(right? x+6 : x+60, y+15, 84, f, right);
+  doll(right? x+18 : x+w-18, y+6, f.wounds);
+  const st = [];
+  if (f.wounds.torso) st.push({t:'BREATH',c:P.spark});
+  if (f.bal===0) st.push({t:'OPEN',c:P.wound});
+  if (f.armour) st.push({t:'ARM '+f.armour[0],c:P.armour});
+  icons(right? x+w : x, y+33, st, right);
+}
+
+// turn-order track: two markers on a line, shaded recovering window
+function track(cx,y,w){
+  const lo=Math.min(you.clock,them.clock), span=60, x0=cx-w/2, at=v=>x0+ (v-lo+10)/span*w;
+  box(x0,y,w,3,'#000',.55); box(x0,y+1,w,1,P.mist,.6);
+  box(at(lo),y-1,20/span*w,5,P.spark,.25);            // round window: 20 ticks past the earlier clock
+  box(at(lo)+20/span*w,y-1,1,5,P.spark,.8);
+  const mk=(v,col,lab,up)=>{ const xx=at(v); box(xx-2,y-3,5,9,col); box(xx-1,y-2,3,7,'#000',.25); text(lab,xx,up?y-11:y+8,col,7,'center'); };
+  mk(you.clock,P.steel,'YOU',true); mk(them.clock,'#7ec3e6','KENJI',false);
+  text('acts first ◂',x0-2,y-2,P.mist,6,'right',false);
+}
+
+// intent icon over the opponent (tell)
+function intent(){
+  const cx=ox+BodyW/2, y=BodyTop-34;
+  box(cx-22,y,44,22,'#14110f',.85); box(cx-22,y+22,44,1,P.crimson);
+  if (phase==='react'){
+    // sword glyph + line
+    box(cx-16,y+5,18,2,P.steel); box(cx+2,y+3,2,6,P.spark); text('MID',cx+12,y+3,P.crimson,7,'center');
+    text('65%',cx,y+12,P.mist,7,'center');
+  } else if (phase==='choose'){ text('?',cx,y+4,P.mist,12,'center'); }
+  else { text('—',cx,y+5,P.mist,10,'center'); }
+  box(cx-2,y+23,4,3,'#14110f',.85);
+  if (phase==='react') box(px+BodyW, BodyTop+33, ox-px-BodyW, 3, P.crimson, .45); // strike line
+}
+
+function caption(s, col){ text(s,240,92,col,10,'center'); }
+
+// --- variants ---
+if (variant==='A'){
+  plate(you,false); plate(them,true); track(240,52,150); intent();
+  if (phase==='react') caption('Kenji readies a Mid cut', '#fff');
+  if (phase==='hit') { caption('DECISIVE', P.spark); text('-2 torso',ox+6,BodyTop-50,P.spark,9,'center'); }
+}
+if (variant==='B'){
+  // fighting-game bars growing from the centre, track directly under them
+  const bar=(f,right)=>{ const w=190, x= right? 244: 240-w, y=8; box(x,y,w,9,P.ink); const fill=w*f.hp/f.maxHp; box(right?x:x+w-fill,y+1,fill,7,P.steel);
+    for(let i=1;i<f.maxHp;i++) box(x+w*i/f.maxHp,y,1,9,P.ink);
+    postureBar(right?x:x+w-130,y+11,130,f,right);
+    text(f.name,right?x+w:x,y+18,P.spark,8,right?'right':'left');
+    doll(right?x+w-6:x+6,y+30,f.wounds); };
+  bar(you,false); bar(them,true);
+  box(232,4,16,24,'#14110f'); text('II',240,10,P.mist,8,'center');
+  track(240,64,190); intent();
+  if (phase==='react') caption('Kenji readies a Mid cut', '#fff');
+  if (phase==='hit') { caption('DECISIVE', P.spark); text('-2 torso',ox+6,BodyTop-50,P.spark,9,'center'); }
+}
+if (variant==='C'){
+  // minimal: status under each fighter's feet, track along the bottom of the sky
+  const under=(f,x,right)=>{ const y=BodyTop+BodyH+4; hpPips(right?x+BodyW+14:x-8,y,f,right); postureBar(x-8,y+8,BodyW+16,f,false); doll(right?x+BodyW+24:x-18,y-2,f.wounds); };
+  under(you,px,false); under(them,ox,true);
+  text('YOU',px+6,BodyTop-12,P.mist,7,'center'); 
+  track(240,22,240); intent();
+  if (phase==='react') caption('Kenji readies a Mid cut', '#fff');
+  if (phase==='hit') { caption('DECISIVE', P.spark); text('-2 torso',ox+6,BodyTop-50,P.spark,9,'center'); }
+}
+
+// --- gutters (DOM buttons) ---
+const L=document.getElementById('left'), R=document.getElementById('right');
+const MENU='<div class="menu"><span></span><span></span><span></span></div>';
+L.innerHTML = `<div class="gutter-label">STANCE</div><div class="stance-widget">
+  <div class="seg beats">High</div><div class="seg on">Mid</div><div class="seg">Low</div></div>`;
+if (phase==='react'){
+  L.querySelector('.stance-widget').style.opacity=.38;
+  R.innerHTML = MENU + `<div class="gutter-label">REACT</div>
+    <div class="btn">Guard<small>+15 · 1 pip</small></div><div class="btn">Step back<small>+15 · 1 pip</small></div>
+    <div class="btn primary">Hold<small>Strike</small></div>`;
+} else {
+  const off = phase==='hit' ? ' off' : '';
+  R.innerHTML = MENU + `<div class="gutter-label">ACTION</div>
+    <div class="btn${off}">Feint<small>10</small></div><div class="btn${off}">Guard<small>20</small></div><div class="btn primary${off}">Strike<small>30</small></div>`;
+}
+</script>
+</body></html>
