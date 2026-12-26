@@ -110,17 +110,15 @@ object Narration:
       .map((_, _, e) => headlineFor(e, foe))
       .getOrElse("")
 
-  /** The second line: what to do now and the initiative, or a hint when the duel is not running. */
+  /** The second line: what to do now, or a hint when the duel is not running. The clocks are on the turn-order track. */
   def subline(duel: Duel): String =
     if duel.standoff then StandoffHint
-    else if duel.isOver then "New: fight again · Kit: change your loadout"
+    else if duel.isOver then "Menu: fight again or change your kit"
     else
-      val foe = foeName(duel)
-      val clocks = s"you ${duel.player.nextActAt}, $foe ${duel.opponent.nextActAt}"
       duel.pending match
-        case Some(p) if p.tell.recovering => s"${actionName(p.playerAction)} chosen · $clocks"
-        case Some(p)                      => s"${actionName(p.playerAction)} chosen · read ${p.tell.accuracy}% · $clocks"
-        case None                         => s"Choose your action · initiative $clocks"
+        case Some(p) if p.tell.recovering => s"${actionName(p.playerAction)} chosen"
+        case Some(p)                      => s"${actionName(p.playerAction)} chosen · read ${p.tell.accuracy}%"
+        case None                         => "Choose your action"
 
   /** A short name for an action, as on its button. */
   def actionName(action: Action): String = action match

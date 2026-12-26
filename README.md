@@ -49,7 +49,9 @@ A hit to a covered part does 1 less damage; a hit it stops completely is a glanc
 
 Each card also shows how your current build meets that opponent: how many ordinary hits each of you needs from each stance, armour included, and how fast each of you strikes.
 
-**Controls.** Tap the brush arrows on the ground at your fighter's feet to step back (behind you) or forward (in front). They are dimmed while you cannot step. The three stance buttons are at the bottom left and Feint, Guard and Strike at the bottom right. After you choose, the bottom right shows Hold and the reactions you can afford. "New" starts another duel against the same opponent, "Kit" returns to your loadout, and "Full" toggles fullscreen.
+**Controls.** On a phone, the stances are in the left margin and Feint, Guard and Strike, each with its cost in ticks, in the right margin; on a 16:9 screen the same columns lie over the edges of the scene. After you choose, the right column shows Hold and the reactions you can afford. Tap the brush arrows at your fighter's feet to step back or forward. The menu button (top right) has New duel, Kit, Log, Sound, Fullscreen and Quit to title.
+
+**Status bar.** Along the top, as in fighting games: health bars grow from the centre, with balance (teal) under them and armour (bronze) beside it; the bar flashes when a fighter is off balance. Under each name is the wound figure. The track below shows initiative: the marker further left acts first, and a marker past the shaded window is recovering. While you read a tell, the box over the opponent shows it, with a bar for how often your reads are right.
 
 **Standoff.** The opponent's stance is visible. Pick your opening stance. Stances form a cycle: **High beats Mid, Mid beats Low, Low beats High**. If your stance beats theirs, you start ahead in initiative.
 

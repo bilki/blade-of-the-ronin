@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { button, commit, holdButton, openGame, playToTheEnd, startDuel, waitForTurn } from './helpers';
+import { button, commit, fromMenu, holdButton, openGame, playToTheEnd, press, startDuel, waitForTurn } from './helpers';
 
 test('a duel can be played to the end', async ({ page }, testInfo) => {
   const errors: string[] = [];
@@ -24,9 +24,34 @@ test('every opponent can be faced', async ({ page }, testInfo) => {
   await openGame(page);
   for (const name of ['Kenji', 'Hanzo', 'Akane']) {
     await startDuel(page, testInfo, name);
-    await expect(page.locator('.hud-initiative')).toContainText('initiative');
-    await page.getByRole('button', { name: 'Kit', exact: true }).click();
+    await expect(page.locator('.hud-initiative')).toContainText('Choose your action');
+    await fromMenu(page, testInfo, 'Kit');
   }
+});
+
+test('the menu holds the session controls, and Quit goes back to the title', async ({ page }, testInfo) => {
+  await openGame(page);
+  await startDuel(page, testInfo, 'Kenji');
+  await press(button(page, 'Menu'), testInfo);
+  const items = await page.locator('.pause-box button').allTextContents();
+  expect(items.slice(0, 5)).toEqual(['Resume', 'New duel', 'Kit', 'Log', 'Sound: on']);
+  expect(items.at(-1)).toBe('Quit to title');
+  await press(page.locator('.pause-box').getByRole('button', { name: 'Resume' }), testInfo);
+  await expect(page.locator('.pause')).toHaveCount(0);
+  await fromMenu(page, testInfo, 'Quit to title');
+  await expect(page.locator('.title-screen')).toBeVisible();
+});
+
+test('on a phone the controls sit beside the canvas, not over it', async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.use.hasTouch, 'phones are wider than 16:9; the desktop project is exactly 16:9');
+  await openGame(page);
+  await startDuel(page, testInfo, 'Kenji');
+  const canvas = (await page.locator('.game-frame').boundingBox())!;
+  const left = (await page.locator('.gutter-left .stance-widget').boundingBox())!;
+  const right = (await page.locator('.gutter-right .combat-controls').boundingBox())!;
+  expect(left.x + left.width).toBeLessThanOrEqual(canvas.x + 1);
+  expect(right.x).toBeGreaterThanOrEqual(canvas.x + canvas.width - 1);
+  for (const b of [left, right]) expect(b.width).toBeGreaterThanOrEqual(44);
 });
 
 test('portrait shows the landing screen instead of the game', async ({ page }) => {

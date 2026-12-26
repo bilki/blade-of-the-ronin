@@ -1,23 +1,25 @@
 import { expect, test, type Page } from '@playwright/test';
-import { act, openGame, startDuel } from './helpers';
+import { act, fromMenu, openGame, startDuel } from './helpers';
 
-/** Fails if the headline's text box reaches under the first top-right button. */
-async function expectHeadlineClearOfButtons(page: Page, when: string): Promise<void> {
-  const headline = await page.locator('.hud-message').boundingBox();
-  const firstButton = await page.locator('.top-buttons button').first().boundingBox();
-  expect(headline && firstButton, when).toBeTruthy();
-  expect(headline!.x + headline!.width, `${when}: headline runs under the buttons`).toBeLessThanOrEqual(firstButton!.x + 1);
+/** Fails if the headline leaves the canvas, runs under a gutter, or wraps. */
+async function expectHeadlineFits(page: Page, when: string): Promise<void> {
+  const headline = (await page.locator('.hud-message').boundingBox())!;
+  const canvas = (await page.locator('.game-frame').boundingBox())!;
+  const left = (await page.locator('.gutter-left').boundingBox())!;
+  const right = (await page.locator('.gutter-right').boundingBox())!;
+  expect(headline.x, `${when}: under the left gutter`).toBeGreaterThanOrEqual(Math.max(canvas.x, left.x + left.width) - 1);
+  expect(headline.x + headline.width, `${when}: under the right gutter`).toBeLessThanOrEqual(Math.min(canvas.x + canvas.width, right.x) + 1);
+  const lineHeight = await page.locator('.hud-message').evaluate(e => parseFloat(getComputedStyle(e).lineHeight) || e.getBoundingClientRect().height);
+  expect(headline.height, `${when}: wraps`).toBeLessThanOrEqual(lineHeight * 1.5);
 }
 
-test('the headline stays clear of the top buttons and on one line', async ({ page }, testInfo) => {
+test('the headline stays inside the canvas, clear of the gutters, on one line', async ({ page }, testInfo) => {
   await openGame(page);
   await startDuel(page, testInfo, 'Kenji');
-  await expectHeadlineClearOfButtons(page, 'after the standoff');
+  await expectHeadlineFits(page, 'after the standoff');
   for (let i = 0; i < 4; i++) {
     await act(page, testInfo, 'Strike');
-    await expectHeadlineClearOfButtons(page, `after strike ${i + 1}`);
-    const lineHeight = await page.locator('.hud-message').evaluate(e => parseFloat(getComputedStyle(e).lineHeight) || e.getBoundingClientRect().height);
-    expect((await page.locator('.hud-message').boundingBox())!.height).toBeLessThanOrEqual(lineHeight * 1.5);
+    await expectHeadlineFits(page, `after strike ${i + 1}`);
   }
 });
 
@@ -43,7 +45,7 @@ test('the log lists every event of the duel, newest first', async ({ page }, tes
   await openGame(page);
   await startDuel(page, testInfo, 'Kenji');
   await act(page, testInfo, 'Strike');
-  await page.getByRole('button', { name: 'Log', exact: true }).click();
+  await fromMenu(page, testInfo, 'Log');
   const lines = page.locator('.log-panel .log-line');
   await expect(lines.last()).toContainText('Standoff against Kenji the Patient');
   expect(await lines.count()).toBeGreaterThanOrEqual(3);

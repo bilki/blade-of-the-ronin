@@ -46,6 +46,12 @@ enum Msg:
   case LessonNext
   case SkipTutorial
 
+  // Pause menu
+  case ToggleMenu
+  /** A pause-menu item: closes the menu, then does `msg`. */
+  case FromMenu(msg: Msg)
+  case QuitToTitle
+
   // Duel screen
   case NewDuel
   case LabelExpired(id: Int)
@@ -98,6 +104,8 @@ final case class ShownLabel(id: Int, label: Narration.Label, x: Double, y: Doubl
   *   Who the player is facing, or last faced.
   * @param lesson
   *   Where the player is in the guided tutorial, while it runs. See `Lessons`.
+  * @param menuOpen
+  *   Whether the duel's pause menu is showing.
   */
 final case class Model(
     gameReady: Boolean,
@@ -120,5 +128,6 @@ final case class Model(
     muted: Boolean,
     features: Features,
     opponent: Archetype,
-    lesson: Option[Lessons.State] = None
+    lesson: Option[Lessons.State] = None,
+    menuOpen: Boolean = false
 )

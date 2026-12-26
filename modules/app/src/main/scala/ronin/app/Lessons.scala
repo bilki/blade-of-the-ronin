@@ -96,13 +96,13 @@ object Lessons:
   val pages: Vector[Page] = Vector(
     Page.Info(
       "Training with Sensei",
-      "Each step says what to press; other buttons are off. The top line tells you what happened, and Log lists it all."
+      "Each step says what to press; other buttons are off. The line under the bars says what happened; the menu has a log."
     ),
     Page.Standoff(
       "Standoff",
       "Sensei holds Low. High beats Mid, Mid beats Low, Low beats High. Take Mid to win the standoff.",
       Stance.Mid,
-      "You have the edge: your initiative number starts lower. Lower numbers strike first."
+      "You have the edge. The track under the bars shows who acts first: your marker is left of his."
     ),
     Page.Round(
       "Footwork",
@@ -112,7 +112,7 @@ object Lessons:
       Action.Wait,
       "",
       None,
-      "Two cells apart: both katanas reach. Above each fighter: white pips are health, teal pips are balance."
+      "Two cells apart: both katanas reach. Up top, white bars are health and teal bars are balance."
     ),
     Page.Round(
       "Strike, then read",
@@ -120,7 +120,7 @@ object Lessons:
       Action.Strike,
       "Press Strike. Both of you choose in secret; then you see a tell of his choice.",
       Action.Wait,
-      "The top line is his tell: he seems to wait. Tells are right as often as the % shown. Press Hold to strike.",
+      "The box over him is his tell: he seems to wait. Tells are right as often as the % shown. Hold to strike.",
       None,
       "Your cut landed. A hit is clean (+1 damage) more often when your stance beats his."
     ),
@@ -148,11 +148,11 @@ object Lessons:
       "Initiative",
       arrange(playerAt = 4, opponentAt = 6, playerAhead = 10),
       Action.Strike,
-      "Your initiative number is lower than his (top line). Choose Strike.",
+      "Your marker is left of his on the track: you act sooner. Choose Strike.",
       Action.Strike,
       "He will cut too, but yours lands first. A cut that lands stops the other. Hold.",
       None,
-      "Your cut landed first, so his never happened. Cheap actions keep your number low."
+      "Your cut landed first, so his never happened. Cheap actions keep you to the left."
     ),
     Page.Round(
       "Feint",
@@ -162,7 +162,7 @@ object Lessons:
       Action.Wait,
       "Hold your feint.",
       None,
-      "He reacted to it and was lured: that cost him two pips. He is off balance now (flashing mark).",
+      "He reacted to it and was lured: that cost him two pips. He is off balance now (his bar flashes).",
       opponentReaction = Some(Action.Guard)
     ),
     Page.Round(
@@ -190,7 +190,7 @@ object Lessons:
       "Recovering",
       arrange(playerAt = 4, opponentAt = 6, opponentBehind = 40),
       Action.Strike,
-      "His number is far above yours: he is still recovering. Strike.",
+      "His marker is past the shaded window: he is still recovering. Strike.",
       Action.Wait,
       "Grey dots: he sits this round out. Hold.",
       None,

@@ -2,12 +2,14 @@ package ronin.app
 
 import cats.effect.IO
 import ronin.game.DuelGame
+import ronin.game.Hud
 import ronin.game.GameMsg
 import ronin.game.Layout
 import ronin.game.StepArrows
 import ronin.game.Model as GameModel
 import ronin.rules.Action
 import ronin.rules.Archetypes
+import ronin.rules.Balance
 import ronin.rules.Catalog
 import ronin.rules.Duel
 import ronin.rules.DuelEvent
@@ -115,6 +117,18 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
     case Msg.LabelExpired(id) =>
       (model.copy(labels = model.labels.filterNot(_.id == id)), Cmd.None)
+
+    case Msg.ToggleMenu =>
+      (model.copy(menuOpen = !model.menuOpen), Cmd.None)
+
+    case Msg.FromMenu(msg) =>
+      update(model.copy(menuOpen = false))(msg)
+
+    case Msg.QuitToTitle =>
+      (
+        model.copy(screen = Screen.Title, lesson = None, duel = None, logOpen = false, labels = Nil, opponent = Archetypes.default),
+        bridge.publish(GameMsg.Show(Duel.initial(0L), Nil))
+      )
 
     case Msg.ToggleLog =>
       (model.copy(logOpen = !model.logOpen), Cmd.None)
@@ -292,9 +306,9 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       case Left(error) =>
         (model.copy(message = error), Cmd.None)
 
-  /** Where a fighter's first label starts, in scene pixels: just above the wound figure. Later ones stack upward. */
-  private val LabelTop  = Layout.BodyTop - 82.0
-  private val WoundLabelY = Layout.BodyTop - 44.0
+  /** Where a fighter's first label starts, in scene pixels: just above the head. Later ones stack upward. Wound labels go under the feet. */
+  private val LabelTop  = Layout.BodyTop - 30.0
+  private val WoundLabelY = Layout.GroundY + 10.0
   private val LabelStep = 22.0 // a label rises about 11 scene pixels while it fades, so stacked ones need twice that
   private val LabelLife = 1600.millis
 
@@ -330,42 +344,43 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
   private def lessonClass(model: Model, allowed: Boolean, base: String): String =
     if model.lesson.isDefined && allowed && !model.busy then s"$base expected".trim else base
 
-  private def actionButton(model: Model, action: Action, label: String, extraClass: String = ""): Html[Msg] =
-    val legal   = model.duel.exists(d => d.playerCanAct && d.legalActions(FighterId.Player).contains(action))
-    val allowed = Lessons.allowsCommit(model.lesson, action)
-    button(`class` := lessonClass(model, allowed && legal, extraClass), onClick(Msg.PlayerChose(action)), disabled(model.busy || !legal || !allowed))(label)
+  /** A control with a big label and a small line under it (a cost). Its accessible name is `name`. */
+  private def control(model: Model, name: String, big: String, small: String, cls: String, allowed: Boolean, msg: Msg, tip: String = ""): Html[Msg] =
+    button(
+      List[Attr[Msg]](`class` := lessonClass(model, allowed, s"ctl $cls".trim), attribute("aria-label", name), onClick(msg), disabled(model.busy || !allowed)) ++
+        Option.when(tip.nonEmpty)(title := tip).toList
+    )(List[Html[Msg]](span(`class` := "ctl-big")(big)) ++ Option.when(small.nonEmpty)(span(`class` := "ctl-small")(small)).toList)
 
-  /** After committing: hold the chosen action, or switch to Guard or Step back for the extra ticks shown. Off balance,
-    * only holding is possible.
-    */
+  private def actionButton(model: Model, duel: Duel, action: Action, label: String, extraClass: String = ""): Html[Msg] =
+    val legal   = duel.playerCanAct && duel.legalActions(FighterId.Player).contains(action)
+    val allowed = legal && Lessons.allowsCommit(model.lesson, action)
+    control(model, label, label, s"${Balance.cost(duel.player, action)}", extraClass, allowed, Msg.PlayerChose(action))
+
+  /** After committing: hold the chosen action, or switch to Guard or Step back for the extra ticks and a balance pip. */
   private def reactionButtons(model: Model, duel: Duel, p: ronin.rules.Pending): List[Html[Msg]] =
     val extra = duel.reactionTicks(FighterId.Player)
     val switches = p.reactions.map { a =>
-      val allowed = Lessons.allowsReaction(model.lesson, Some(a))
-      button(
-        `class` := lessonClass(model, allowed, "react"),
-        title := s"Switch to ${Narration.actionName(a)}: costs $extra extra ticks and a balance pip",
-        onClick(Msg.PlayerReacted(Some(a))),
-        disabled(model.busy || !allowed)
-      )(s"${Narration.actionName(a)} +$extra")
+      val name = Narration.actionName(a)
+      control(model, s"$name +$extra", name, s"+$extra · 1 pip", "react", Lessons.allowsReaction(model.lesson, Some(a)), Msg.PlayerReacted(Some(a)),
+        s"Switch to $name: costs $extra extra ticks and a balance pip")
     }
-    val holdAllowed = Lessons.allowsReaction(model.lesson, None)
-    val hold = button(`class` := lessonClass(model, holdAllowed, "primary"), title := "Keep the action you chose", onClick(Msg.PlayerReacted(None)), disabled(model.busy || !holdAllowed))(
-      s"Hold: ${Narration.actionName(p.playerAction)}"
-    )
+    val chosen = Narration.actionName(p.playerAction)
+    val hold = control(model, s"Hold: $chosen", "Hold", chosen, "primary", Lessons.allowsReaction(model.lesson, None), Msg.PlayerReacted(None), "Keep the action you chose")
     switches :+ hold
 
+  /** One segment of the stance widget. The current stance is filled; the one that beats the opponent's is outlined. */
   private def stanceButton(model: Model, duel: Duel, stance: Stance): Html[Msg] =
     val label = Narration.stanceName(stance)
+    val beats = if stance.beats(duel.opponent.stance) then " beats" else ""
     if duel.standoff then
       val allowed = Lessons.allowsStance(model.lesson, stance)
-      button(`class` := lessonClass(model, allowed, "stance"), onClick(Msg.OpeningStance(stance)), disabled(model.busy || !allowed))(label)
+      button(`class` := lessonClass(model, allowed, s"stance$beats"), onClick(Msg.OpeningStance(stance)), disabled(model.busy || !allowed))(label)
     else if duel.player.stance == stance then
-      // The current stance: shown highlighted, nothing to do.
-      button(`class` := "stance active", onClick(Msg.NoOp))(label)
+      // The current stance: shown filled, nothing to do.
+      button(`class` := s"stance active$beats", onClick(Msg.NoOp))(label)
     else
       val allowed = Lessons.allowsCommit(model.lesson, Action.SetStance(stance))
-      button(`class` := "stance", onClick(Msg.PlayerChose(Action.SetStance(stance))), disabled(model.busy || !duel.playerCanAct || !allowed))(label)
+      button(`class` := s"stance$beats", onClick(Msg.PlayerChose(Action.SetStance(stance))), disabled(model.busy || !duel.playerCanAct || !allowed))(label)
 
   /** One button per technique in the loadout. Disabled when the stance or situation does not allow it right now. */
   private def techniqueButtons(model: Model, duel: Duel): List[Html[Msg]] =
@@ -373,65 +388,89 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       val action = Action.UseTechnique(t.id)
       val legal  = duel.legalActions(FighterId.Player).contains(action)
       button(
-        `class` := "tech",
+        `class` := "ctl tech",
         title := t.description,
         onClick(Msg.PlayerChose(action)),
         disabled(model.busy || !legal || !duel.playerCanAct)
       )(t.name)
     }
 
+  /** Percentages placing a point of the 480x270 scene on the canvas. */
+  private def at(x: Double, y: Double, extra: String = ""): Attr[Msg] =
+    attribute("style", f"left:${x / Layout.Width * 100}%.2f%%;top:${y / Layout.Height * 100}%.2f%%;$extra")
 
-  /** Controls drawn over the canvas: stances bottom left, techniques and actions bottom right, session buttons top right. */
-  private def overlay(model: Model): List[Html[Msg]] =
-    val duel     = model.duel
-    val standoff = duel.exists(_.standoff)
-    val stances  = duel.toList.flatMap(d => Stance.values.toList.map(stanceButton(model, d, _)))
-    val pending = duel.flatMap(d => d.pending.map(p => (d, p)))
-    val actions =
-      if standoff then Nil
-      else
-        pending match
-          case Some((d, p)) => reactionButtons(model, d, p)
-          case None         => controls.map((a, label) => actionButton(model, a, label, if a == Action.Strike then "primary" else ""))
-    val techniques =
-      if standoff || pending.isDefined || !model.features.techniques then Nil else duel.toList.flatMap(techniqueButtons(model, _))
-    List(
-      div(`class` := "overlay overlay-top")(
-        div(`class` := "hud")(
+  /** The words of the status bar, over the shapes the game draws (`Hud`): names, the track's hint and the caption. */
+  private def hudText(model: Model): List[Html[Msg]] =
+    model.duel.toList.flatMap { duel =>
+      List(
+        div(`class` := "hud-name left", at(Hud.NameInset.toDouble, Hud.NameY.toDouble))("You"),
+        div(`class` := "hud-name right", at((Layout.Width - Hud.NameInset).toDouble, Hud.NameY.toDouble))(Narration.foeName(duel)),
+        div(`class` := "hud-caption", at(Layout.Width / 2.0, Hud.CaptionY.toDouble))(
           div(`class` := "hud-message")(model.message),
-          div(`class` := "hud-initiative")(if model.busy then "" else model.duel.fold("")(Narration.subline))
-        ),
-        div(`class` := "top-buttons")(List(
-          button(`class` := (if model.logOpen then "small active" else "small"), title := "Everything that happened in this duel", onClick(Msg.ToggleLog))("Log"),
-        ) ++ (
-          if model.lesson.isDefined then
-            List(button(`class` := "small", title := "Leave the tutorial and build your fighter", onClick(Msg.SkipTutorial))("Skip"))
-          else
-            List(
-              button(`class` := "small", title := "New duel with the same loadout", onClick(Msg.NewDuel))("New"),
-              button(`class` := "small", title := "Change your loadout", onClick(Msg.OpenLoadout))("Kit")
-            )
-        ) ++ List(
-          button(`class` := "small", attribute(MenuClicks.Silent, "true"), title := (if model.muted then "Unmute" else "Mute"), onClick(Msg.ToggleMute))(if model.muted then "🔇" else "🔊")
-        ) ++ (
-          if Display.fullscreenSupported then
-            List(button(`class` := "small", title := (if model.fullscreen then "Exit fullscreen" else "Fullscreen"), onClick(Msg.FullscreenToggled))(if model.fullscreen then "Exit" else "Full"))
-          else Nil
-        ))
-      ),
-      div(`class` := (if standoff then "overlay overlay-bottom standoff" else "overlay overlay-bottom"))(
-        List[Html[Msg]](div(`class` := "cluster")(stances)) ++
-          (if standoff then Nil
-           else
-             List(
-               div(`class` := "cluster-column")(
-                 div(`class` := "cluster")(techniques),
-                 div(`class` := "cluster")(actions)
-               )
-             )
-          )
-      )
+          div(`class` := "hud-initiative")(if model.busy then "" else Narration.subline(duel))
+        )
+      ) ++ Option.when(!duel.standoff)(
+        div(`class` := "hud-track-hint", at((Hud.TrackLeft - 4).toDouble, Hud.TrackY.toDouble))("acts first")
+      ).toList
+    }
+
+  /** Stances in the left gutter. */
+  private def leftGutter(model: Model): Html[Msg] =
+    div(`class` := "gutter gutter-left")(
+      model.duel.toList.flatMap { d =>
+        List(
+          div(`class` := "gutter-label")("Stance"),
+          div(`class` := "stance-widget combat-controls")(Stance.values.toList.map(stanceButton(model, d, _)))
+        )
+      }
     )
+
+  /** The menu button at the top of the right gutter, the actions (or reactions) at the bottom. */
+  private def rightGutter(model: Model): Html[Msg] =
+    val menu = button(`class` := (if model.menuOpen then "menu-button open" else "menu-button"), title := "Menu", attribute("aria-label", "Menu"), onClick(Msg.ToggleMenu))(
+      span(), span(), span()
+    )
+    val body = model.duel.toList.flatMap { d =>
+      if d.standoff then Nil
+      else
+        d.pending match
+          case Some(p) => List(div(`class` := "gutter-label")("React"), div(`class` := "combat-controls")(reactionButtons(model, d, p)))
+          case None =>
+            val techs = if model.features.techniques then techniqueButtons(model, d) else Nil
+            List(
+              div(`class` := "gutter-label")("Action"),
+              div(`class` := "combat-controls")(
+                techs ++ controls.map((a, label) => actionButton(model, d, a, label, if a == Action.Strike then "primary" else ""))
+              )
+            )
+    }
+    div(`class` := "gutter gutter-right")(menu :: body)
+
+  /** The pause menu. */
+  private def menuView(model: Model): List[Html[Msg]] =
+    if !model.menuOpen then Nil
+    else
+      def item(label: String, msg: Msg, attrs: Attr[Msg]*): Html[Msg] = button(List[Attr[Msg]](onClick(Msg.FromMenu(msg))) ++ attrs)(label)
+      val session =
+        if model.lesson.isDefined then List(item("Skip tutorial", Msg.SkipTutorial, title := "Leave the tutorial and build your fighter"))
+        else
+          List(
+            item("New duel", Msg.NewDuel, title := "New duel with the same loadout"),
+            item("Kit", Msg.OpenLoadout, title := "Change your loadout")
+          )
+      val fullscreen =
+        if Display.fullscreenSupported then List(item(if model.fullscreen then "Exit fullscreen" else "Fullscreen", Msg.FullscreenToggled))
+        else Nil
+      List(
+        div(`class` := "pause", onClick(Msg.ToggleMenu))(
+          div(`class` := "pause-box", onClick(Msg.NoOp))(
+            List[Html[Msg]](h3(`class` := "pause-title")("Paused"), item("Resume", Msg.NoOp, `class` := "primary")) ++ session ++ List(
+              item("Log", Msg.ToggleLog, title := "Everything that happened in this duel"),
+              item(if model.muted then "Sound: off" else "Sound: on", Msg.ToggleMute, attribute(MenuClicks.Silent, "true"), title := (if model.muted then "Unmute" else "Mute"))
+            ) ++ fullscreen :+ item("Quit to title", Msg.QuitToTitle)
+          )
+        )
+      )
 
   private def labelView(l: ShownLabel): Html[Msg] =
     val tone = l.label.tone match
@@ -509,12 +548,15 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
   private def duelView(model: Model): Html[Msg] =
     div(`class` := "play")(
       div(`class` := "stage")(
+        leftGutter(model),
         div(List[Attr[Msg]](`class` := "game-wrap") ++ stepZones(model))(
           List[Html[Msg]](
             div(id := GameContainerId, `class` := "game-frame", onEvent("pointerup", canvasTap))(),
+            div(`class` := "hud-text")(hudText(model)),
             div(`class` := "labels")(model.labels.map(labelView)),
-          ) ++ overlay(model) ++ logView(model) ++ lessonView(model)
-        )
+          ) ++ logView(model) ++ lessonView(model) ++ menuView(model)
+        ),
+        rightGutter(model)
       )
     )
 

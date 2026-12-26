@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
-  act, button, stepZone, waitForTurn, clickLength, counts, dismissHint, openGame, press, recordAudio, settle, startDuel,
+  act, button, fromMenu, stepZone, waitForTurn, clickLength, counts, dismissHint, openGame, press, recordAudio, settle, startDuel,
 } from './helpers';
 
 test.beforeEach(async ({ page }) => {
@@ -40,18 +40,19 @@ test('menu buttons click, combat controls and tutorial hints do not', async ({ p
     // Either direction will do: duels are random, and the opponent may already be adjacent.
     await act(page, testInfo, (await stepZone(page, 'in')) ? 'Step in' : 'Step out');
   });
-  await check('New, in the duel header', true, () => press(button(page, 'New'), testInfo));
+  await check('Menu button', true, () => press(button(page, 'Menu'), testInfo));
+  await check('New duel, in the menu', true, () => press(page.locator('.pause-box').getByRole('button', { name: 'New duel' }), testInfo));
 });
 
 test('mute silences every sound, and unmuting confirms with a click', async ({ page }, testInfo) => {
   await openGame(page);
   const clickMs = await clickLength(page);
   await startDuel(page, testInfo, 'Kenji');
-  await press(page.locator('button[title="Mute"]'), testInfo);
+  await fromMenu(page, testInfo, page.locator('.pause-box button[title="Mute"]'));
   await settle(page);
   const muted = await counts(page, clickMs);
 
-  await press(button(page, 'Kit'), testInfo);
+  await fromMenu(page, testInfo, 'Kit');
   await press(button(page, 'Choose opponent'), testInfo);
   await press(page.locator('.opponent', { hasText: 'Akane' }).getByRole('button', { name: 'Duel' }), testInfo);
   await press(button(page, 'Mid'), testInfo);
@@ -60,7 +61,7 @@ test('mute silences every sound, and unmuting confirms with a click', async ({ p
   await settle(page);
   expect(await counts(page, clickMs), 'nothing plays while muted').toEqual(muted);
 
-  await press(page.locator('button[title="Unmute"]'), testInfo);
+  await fromMenu(page, testInfo, page.locator('.pause-box button[title="Unmute"]'));
   await expect.poll(async () => (await counts(page, clickMs)).clicks).toBe(muted.clicks + 1);
   await act(page, testInfo, 'Strike');
   await expect.poll(async () => (await counts(page, clickMs)).battle).toBeGreaterThan(muted.battle);
