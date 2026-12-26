@@ -1,13 +1,12 @@
 package ronin.game
 
 import indigo.*
-import ronin.rules.Action
 import ronin.rules.DuelEvent
 import ronin.rules.FighterId
 import ronin.rules.HitLocation
 import ronin.rules.Stance
 import ronin.rules.StrikeResult
-import ronin.rules.Techniques
+import ronin.rules.TellKind
 
 /** Draws the duel with placeholder boxes. */
 object DuelScene:
@@ -147,34 +146,37 @@ object DuelScene:
       else Nil
     body ++ blade ++ guard ++ health ++ balance ++ armour ++ doll(x + BodyW / 2, BodyTop - 76, f.wounds) ++ offBalance
 
-  /** The opponent's intention, as far as the player can read it. Strikes show the line they will attack, so the player can answer in kind. */
+  /** The tell the player got of the opponent's committed action, shown while the player decides whether to react. A
+    * tell can be wrong (see `Tells.read`). Strikes show the line they would attack, so the player can answer in kind.
+    */
   private def tell(model: Model, seconds: Double): List[SceneNode] =
     val duel  = model.shown
     val opp   = duel.opponent
     val front = frontX(opp.position, FighterId.Opponent)
     val pulse = 0.5 + 0.5 * Math.sin(seconds * 12)
     val ly    = lineY(opp.stance)
-    // Something is coming that the player has not learned to read: a dim, formless mark.
-    val unreadable =
-      if duel.planHidden then
-        List(box(front - 22, ly - 2, 3, 3, Palette.mist.withAlpha(0.25 + 0.25 * pulse)), box(front - 17, ly - 2, 3, 3, Palette.mist.withAlpha(0.25 + 0.25 * pulse)), box(front - 12, ly - 2, 3, 3, Palette.mist.withAlpha(0.25 + 0.25 * pulse)))
-      else Nil
-    unreadable ++ duel.visiblePlan.toList.flatMap {
-      case Action.Strike =>
-        strikeTell(front, ly, opp.weapon.reach, pulse)
-      case Action.UseTechnique(id) if Techniques.isStrike(id) =>
-        strikeTell(front, ly, opp.weapon.reach, pulse)
-      case Action.UseTechnique(_) =>
-        List(box(front - 12, ly - 9, 4, 18, Palette.steel.withAlpha(0.4 + 0.5 * pulse)))
-      case Action.Guard =>
-        List(box(front - 12, ly - 9, 4, 18, Palette.steel.withAlpha(0.4 + 0.5 * pulse)))
-      case Action.StepIn =>
-        List(box(front - 14, ly, 4, 4, Spark.withAlpha(0.4 + 0.5 * pulse)), box(front - 20, ly, 4, 4, Spark.withAlpha(0.3 + 0.4 * pulse)))
-      case Action.StepOut =>
-        List(box(bodyX(opp.position) + BodyW + 4, ly, 4, 4, Spark.withAlpha(0.4 + 0.5 * pulse)), box(bodyX(opp.position) + BodyW + 10, ly, 4, 4, Spark.withAlpha(0.3 + 0.4 * pulse)))
-      case Action.SetStance(_) =>
-        List(box(bodyX(opp.position) + 3, BodyTop - 104, 10, 4, Spark.withAlpha(0.4 + 0.5 * pulse)))
-      case Action.Wait => Nil
+    def dots(alpha: Double, y: Int): List[SceneNode] =
+      List(-22, -17, -12).map(dx => box(front + dx, y, 3, 3, Palette.mist.withAlpha(alpha)))
+    duel.pending.map(_.tell).toList.flatMap {
+      // Still recovering from the last action: a steady, dim mark at the feet. This is never misread.
+      case t if t.recovering => dots(0.45, BodyTop + BodyH - 4)
+      // Something is coming that the player has not learned to read: a dim, formless mark.
+      case t if !t.readableBy(duel.player) => dots(0.25 + 0.25 * pulse, ly - 2)
+      // A feint the player saw through: the strike line, in grey.
+      case t if t.feint =>
+        val reachPx = opp.weapon.reach * CellWidth
+        List(box(front - reachPx, ly - 1, reachPx, 3, Palette.mist.withAlpha(0.2 + 0.2 * pulse)), box(front - 14, ly - 5, 10, 10, Palette.mist))
+      case t =>
+        t.kind.toList.flatMap {
+          case TellKind.Strike => strikeTell(front, ly, opp.weapon.reach, pulse)
+          case TellKind.Guard  => List(box(front - 12, ly - 9, 4, 18, Palette.steel.withAlpha(0.4 + 0.5 * pulse)))
+          case TellKind.Movement =>
+            // Shifting feet: the tell does not say which way.
+            val feet = BodyTop + BodyH - 4
+            val x    = bodyX(opp.position)
+            List(box(x - 8, feet, 4, 4, Spark.withAlpha(0.4 + 0.5 * pulse)), box(x + BodyW + 4, feet, 4, 4, Spark.withAlpha(0.4 + 0.5 * pulse)))
+          case TellKind.Stance => List(box(bodyX(opp.position) + 3, BodyTop - 104, 10, 4, Spark.withAlpha(0.4 + 0.5 * pulse)))
+        }
     }
 
   /** A crimson line along the attacked height, as long as the weapon reaches, with a marker at the start. */

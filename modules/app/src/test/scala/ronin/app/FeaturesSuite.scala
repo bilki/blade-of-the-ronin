@@ -59,7 +59,7 @@ class FeaturesSuite extends munit.FunSuite:
     assertEquals(duel.player.readableTells, TellKind.values.toSet)
     assertEquals(duel.player.techniques, Nil)
     assertEquals(duel.opponent.techniques, Nil)
-    assert(!duel.planHidden)
+    assert(TellKind.values.forall(k => Tell(Some(k), feint = false, Stance.Mid, 65).readableBy(duel.player)))
   }
 
 class LoadoutEditingSuite extends munit.FunSuite:

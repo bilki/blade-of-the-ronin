@@ -1,12 +1,15 @@
 package ronin.app
 
+import ronin.rules.Action
 import ronin.rules.Catalog
 import ronin.rules.Duel
 import ronin.rules.DuelEvent
 import ronin.rules.FighterId
 import ronin.rules.HitLocation
+import ronin.rules.Pending
 import ronin.rules.Stance
 import ronin.rules.StrikeResult
+import ronin.rules.TellKind
 
 /** Words for what happens in a duel, in three sizes:
   *   - a headline: one short line at the top of the screen saying what mattered most in the last exchange
@@ -41,15 +44,19 @@ object Narration:
     case DuelEvent.Ended(_)                             => Some(100)
     case DuelEvent.Struck(_, StrikeResult.Hit(_, _, _)) => Some(80)
     case DuelEvent.Riposted(_)                          => Some(70)
+    case DuelEvent.Lured(_)                             => Some(65)
+    case DuelEvent.Interrupted(_)                       => Some(55)
     case DuelEvent.Struck(_, StrikeResult.Parried)      => Some(60)
     case DuelEvent.BalanceBroken(_)                     => Some(50)
     case DuelEvent.Struck(_, StrikeResult.Blocked)      => Some(40)
     case DuelEvent.Struck(_, StrikeResult.Whiff)        => Some(30)
     case DuelEvent.StandoffEnded(_, _, _)               => Some(20)
+    case DuelEvent.Feinted(_)                           => Some(15)
     case DuelEvent.Moved(FighterId.Player, _) | DuelEvent.Guarded(FighterId.Player) |
         DuelEvent.StanceChanged(FighterId.Player, _) | DuelEvent.Waited(FighterId.Player) =>
       Some(10)
     case DuelEvent.Moved(_, _) | DuelEvent.Guarded(_) | DuelEvent.StanceChanged(_, _) => Some(5)
+    case DuelEvent.Recovering(_)                                                     => Some(3)
     case _                                                                           => None
 
   private def headlineFor(event: DuelEvent, foe: String): String = event match
@@ -63,6 +70,14 @@ object Narration:
       s"${if clean then "Clean! " else ""}$foe cuts your ${part(at)}"
     case DuelEvent.Riposted(FighterId.Player)                 => "Riposte! You act sooner"
     case DuelEvent.Riposted(_)                                => s"$foe ripostes"
+    case DuelEvent.Lured(FighterId.Player)                    => s"$foe's feint drew you out"
+    case DuelEvent.Lured(_)                                   => s"Your feint drew $foe out"
+    case DuelEvent.Interrupted(FighterId.Player)              => s"$foe cut first"
+    case DuelEvent.Interrupted(_)                             => s"You cut first"
+    case DuelEvent.Feinted(FighterId.Player)                  => "You feint"
+    case DuelEvent.Feinted(_)                                 => s"$foe feints"
+    case DuelEvent.Recovering(FighterId.Player)               => "You recover"
+    case DuelEvent.Recovering(_)                              => s"$foe recovers"
     case DuelEvent.Struck(FighterId.Player, StrikeResult.Parried) => s"$foe parried you"
     case DuelEvent.Struck(_, StrikeResult.Parried)                => s"You parried $foe"
     case DuelEvent.BalanceBroken(FighterId.Player)                => "You are off balance"
@@ -92,14 +107,42 @@ object Narration:
       .map((_, _, e) => headlineFor(e, foe))
       .getOrElse("")
 
-  /** The second line: whose move it is and the initiative, or empty when the duel is not running. */
+  /** The second line: what to do now and the initiative, or a hint when the duel is not running. */
   def subline(duel: Duel): String =
     if duel.standoff then StandoffHint
     else if duel.isOver then "New: fight again · Kit: change your loadout"
     else
       val foe = foeName(duel)
-      val turn = if duel.actor.contains(FighterId.Player) then "Your move" else s"$foe's move"
-      s"$turn · initiative you ${duel.player.nextActAt}, $foe ${duel.opponent.nextActAt}"
+      val step = duel.pending match
+        case Some(p) if p.tell.recovering => s"You chose ${actionName(p.playerAction)} · hold or react"
+        case Some(p)                      => s"You chose ${actionName(p.playerAction)} · you read right ${p.tell.accuracy}%"
+        case None                         => "Choose your action"
+      s"$step · initiative you ${duel.player.nextActAt}, $foe ${duel.opponent.nextActAt}"
+
+  /** A short name for an action, as on its button. */
+  def actionName(action: Action): String = action match
+    case Action.StepIn          => "Step in"
+    case Action.StepOut         => "Step back"
+    case Action.SetStance(s)    => s"${stanceName(s)} stance"
+    case Action.UseTechnique(t) => Catalog.default.technique(t).name
+    case other                  => other.toString
+
+  /** The headline while the player decides whether to react: what the tell shows. It can be wrong; the subline says
+    * how often the player reads right.
+    */
+  def tellHeadline(p: Pending, duel: Duel): String =
+    val foe = foeName(duel)
+    val t   = p.tell
+    if t.recovering then s"$foe is recovering"
+    else if !t.readableBy(duel.player) then s"You cannot read $foe"
+    else if t.feint then s"$foe is feinting!"
+    else
+      t.kind match
+        case Some(TellKind.Strike)   => s"$foe readies a ${stanceName(t.line)} cut"
+        case Some(TellKind.Guard)    => s"$foe readies a guard"
+        case Some(TellKind.Movement) => s"$foe's feet shift"
+        case Some(TellKind.Stance)   => s"$foe shifts stance"
+        case None                    => s"$foe seems to wait"
 
   // --- labels ---------------------------------------------------------------------------------
 
@@ -125,6 +168,11 @@ object Narration:
       case DuelEvent.StanceChanged(who, s)  => List(Label(who, stanceName(s), Tone.Neutral))
       case DuelEvent.Guarded(who)           => List(Label(who, "Guard", Tone.Neutral))
       case DuelEvent.StandoffEnded(_, _, Some(who)) => List(Label(who, "Edge", tone(who, goodForTarget = true)))
+      case DuelEvent.Feinted(who)                   => List(Label(who, "Feint", Tone.Neutral))
+      case DuelEvent.Reacted(who, to)               => List(Label(who, actionName(to), Tone.Neutral))
+      case DuelEvent.Lured(who)                     => List(Label(who, "Lured", tone(who, goodForTarget = false)))
+      case DuelEvent.Interrupted(who)               => List(Label(who, "Too late", tone(who, goodForTarget = false)))
+      case DuelEvent.Recovering(who)                => List(Label(who, "Recovering", Tone.Neutral))
       case _                                        => Nil
 
   // --- log ------------------------------------------------------------------------------------
@@ -152,6 +200,11 @@ object Narration:
       case DuelEvent.BalanceBroken(who)        => s"${name(who)} lost balance."
       case DuelEvent.TechniqueUsed(who, id)    => s"${name(who)} used ${Catalog.default.technique(id).name}."
       case DuelEvent.Riposted(who)             => s"${name(who)} answered with a riposte."
+      case DuelEvent.Feinted(who)              => s"${name(who)} feinted."
+      case DuelEvent.Reacted(who, to)          => s"${name(who)} read the tell and switched to ${actionName(to).toLowerCase}."
+      case DuelEvent.Lured(who)                => s"${name(who)} fell for the feint and lost balance."
+      case DuelEvent.Interrupted(who)          => s"${name(who)} ${was(who)} cut before the blow could land."
+      case DuelEvent.Recovering(who)           => s"${name(who)} ${was(who)} still recovering and sat the moment out."
       case DuelEvent.Ended(FighterId.Player)   => "Victory."
       case DuelEvent.Ended(FighterId.Opponent) => "Defeat."
       case DuelEvent.StandoffEnded(p, o, edge) =>

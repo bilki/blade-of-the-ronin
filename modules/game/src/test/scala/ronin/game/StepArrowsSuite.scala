@@ -76,7 +76,9 @@ class StepArrowsSuite extends munit.FunSuite:
     assertEquals(StepArrows.actionAt(fight(0, 8), playing = false, bx, by), None) // at the wall: cannot step out
     val (x, y) = centre(StepArrows.hitRect(4, Side.InFront))
     assertEquals(StepArrows.actionAt(fight(4, 8), playing = true, x, y), None) // while playing back
-    assertEquals(StepArrows.actionAt(fight(4, 8, playerClock = 9, opponentClock = 0), playing = false, x, y), None) // not the player's turn
+    assertEquals(StepArrows.actionAt(fight(4, 8, playerClock = 30, opponentClock = 0), playing = false, x, y), None) // recovering
+    val committed = ronin.rules.Duel.commit(fight(4, 8), ronin.rules.Action.Strike).fold(sys.error, identity)
+    assertEquals(StepArrows.actionAt(committed, playing = false, x, y), None) // reacting to a tell: Step back is a button
   }
 
   test("arrows are hidden in the standoff and after the duel") {
