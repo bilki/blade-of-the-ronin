@@ -64,7 +64,7 @@ final case class Duel(
   /** Ticks a fighter pays to change its committed action for a defensive one. */
   def reactionTicks(id: FighterId): Int =
     val f = fighter(id)
-    Derived.reactionTicks(f.stats) + f.armour.encumbrance
+    Derived.reactionTicks(f.stats) + f.armour.encumbrance + Balance.LegWoundReactionTicks * f.wounds.legs
 
   /** When a strike of `id` would land: its clock plus the strike's cost. Strikes in a round land in this order. */
   def strikeLandsAt(id: FighterId, action: Action): Int = fighter(id).nextActAt + Balance.cost(fighter(id), action)
@@ -332,20 +332,29 @@ final case class Duel(
     val (rng2, cleanRoll)    = rng1.nextInt(100)
     val location             = locationFor(att.stance, locationRoll)
     val clean                = cleanRoll < cleanChance(att, target)
-    val damage               = Duel.damage(att, target, location, clean, options.bonusDamage, rules)
+    val decisive             = target.offBalance
+    val bonus                = options.bonusDamage + (if decisive then Balance.DecisiveBonus else 0)
+    val damage               = Duel.damage(att, target, location, clean, bonus, rules)
     // Armour that absorbs a hit completely also stops the wound.
     val wounds = if damage > 0 then target.wounds.add(location) else target.wounds
+    // A torso wound takes a balance pip away for the rest of the duel.
+    val maxBalance = target.woundedMaxBalance(wounds)
     // Each hit armour takes wears it down, until it is cut through.
     val armour = if target.armoured(location) then target.armourLeft - 1 else target.armourLeft
-    val hurt   = target.copy(health = target.health - damage, wounds = wounds, armourLeft = armour)
-    val hit    = Struck(attacker, StrikeResult.Hit(damage, location, clean))
+    val hurt = target.copy(
+      health = target.health - damage, wounds = wounds, armourLeft = armour,
+      maxBalance = maxBalance, balance = math.min(target.balance, maxBalance)
+    )
+    val wounded = Option.when(damage > 0)(Wounded(attacker.other, location, wounds.level(location))).toList
+    val hit     = Struck(attacker, StrikeResult.Hit(damage, location, clean))
     val struck = copy(rng = rng2).withFighter(attacker.other, hurt)
     // A hit to the legs knocks the target off their footing, and a sweep does so on any hit.
     val unsettled = (if location == HitLocation.Legs then 1 else 0) + options.extraBalanceLoss
     val (next, broken) =
       if unsettled > 0 then struck.loseBalance(attacker.other, unsettled) else (struck, Nil)
-    if hurt.health <= 0 then (next.copy(winner = Some(attacker)), hit :: broken ++ List(Ended(attacker)))
-    else (next, hit :: broken)
+    val lead = if decisive && damage > 0 then List(Decisive(attacker), hit) else List(hit)
+    if hurt.health <= 0 then (next.copy(winner = Some(attacker)), lead ++ broken ++ List(Ended(attacker)))
+    else (next, lead ++ wounded ++ broken)
 
 /** Extra effects a technique adds to a strike. */
 private final case class StrikeOptions(bonusDamage: Int = 0, bonusLeverage: Int = 0, extraBalanceLoss: Int = 0)

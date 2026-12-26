@@ -32,6 +32,18 @@ object Balance:
 
   val MaxWoundLevel: Int = 2
 
+  /** Per head wound level: the fighter is dazed and reads tells this much worse, in percentage points. */
+  val HeadWoundReadPenalty: Int = 15
+
+  /** Per leg wound level: reacting costs this many more ticks. */
+  val LegWoundReactionTicks: Int = 5
+
+  /** Per torso wound level: the fighter has one balance pip fewer (never below 1). */
+  val TorsoWoundBalanceLoss: Int = 1
+
+  /** Extra damage of a decisive cut: a hit on an off-balance target. */
+  val DecisiveBonus: Int = 1
+
   /** Initiative, in ticks, a parried attacker loses. */
   val ParryStagger: Int = 2 * Tick
 

@@ -110,6 +110,23 @@ Unchanged: stances, parry and block, wounds, armour, techniques.
 | Brawler: walks in and strikes | 35 | 51 | 28 | Shinobi 61 |
 | Trickster: feints half the time | 50 | 30 | 50 | Kensei 54 |
 
+## Wounds that matter (PR D)
+Goal: a wound changes how you fight for the rest of the duel, and the screen says how. No lower health, no lethality by default.
+
+- **Decisive cut.** A hit on an off-balance fighter is decisive: it is clean (as before) and does 1 more damage, before armour. The rule that no single ordinary hit takes a fighter from full health to zero still holds, so against bare skin at full health it changes nothing; it shows against armour and on a fighter already hurt.
+- **Wounds** keep their tick costs and each gains one effect tied to rounds (per level, up to 2):
+
+| Wound | Before | Added |
+| --- | --- | --- |
+| Head | hits on you clean +15% | tells read right 15% less often |
+| Arms | strikes +10 ticks | none |
+| Torso | guards +10 ticks | 1 balance pip fewer (at least 1), so fewer reactions |
+| Legs | steps +10 ticks | reactions +5 ticks |
+
+- **Shown.** A label names the effect over the wounded fighter ("Dazed", "Slow strikes", "Short of breath", "Slow feet"), and the log gives the numbers. A decisive cut gets its own headline and label.
+
+Measured: the reader with a katana averages 55% (was 55%); no bot or preset moves more than 3 points. The changes add consequence, not difficulty.
+
 ## Physics-flavoured rules
 Pixel art limits what is worth simulating, so the goal is consistent rules, not a numeric physics engine:
 - Distance axis (side-on), reach per weapon, footwork to close or open spacing.

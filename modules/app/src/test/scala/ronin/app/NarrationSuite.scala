@@ -86,6 +86,19 @@ class NarrationSuite extends munit.FunSuite:
       assert(h.length <= 30, s"too long for a phone: $h")
   }
 
+  test("decisive cuts and wounds are named, and the log gives the numbers") {
+    assertEquals(Narration.headline(List(Decisive(Player), hit(Player, damage = 2), Wounded(Opponent, HitLocation.Legs, 1)), duel), "Decisive cut on Kenji")
+    assertEquals(Narration.headline(List(Decisive(Opponent), hit(Opponent)), duel), "Kenji's decisive cut")
+    assertEquals(Narration.labels(Wounded(Player, HitLocation.Arms, 1), duel), List(Label(Player, "Slow strikes", Tone.Bad)))
+    assertEquals(Narration.labels(Decisive(Player), duel), Nil) // the headline says it; labels would crowd the hit
+    assertEquals(Narration.describe(Wounded(Player, HitLocation.Arms, 2), duel), "Your arms are badly wounded: strikes cost 20 more ticks.")
+    assertEquals(
+      Narration.describe(Wounded(Opponent, HitLocation.Torso, 1), duel),
+      "Kenji's torso is wounded: guards cost 10 more ticks, and balance has 1 pip fewer."
+    )
+    HitLocation.values.foreach(at => assert(Narration.woundLabel(at).length <= 16, at.toString))
+  }
+
   test("the new round events get headlines, labels and log lines") {
     assertEquals(Narration.headline(List(Feinted(Opponent), Lured(Player)), duel), "Kenji's feint drew you out")
     assertEquals(Narration.headline(List(hit(Opponent), Interrupted(Player)), duel), "Kenji cuts your legs")
