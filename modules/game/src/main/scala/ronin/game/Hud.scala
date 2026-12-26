@@ -32,7 +32,7 @@ object Hud:
   val NameInset: Int = 36
 
   /** The wound figures, under the names at the outer ends. */
-  val DollY: Int = 28
+  val DollY: Int = 33
 
   /** The turn-order track. */
   val TrackY: Int     = 52
@@ -43,8 +43,9 @@ object Hud:
   val TrackSpan: Int   = 60
   val TrackLead: Int   = 10
 
-  /** Where the caption (headline) and its second line go. */
-  val CaptionY: Int = 64
+  /** Where the caption (headline) and its second line go, and how wide they may be. */
+  val CaptionY: Int     = 60
+  val CaptionWidth: Int = 340
 
   /** X of a clock on the track. Clocks off the end are drawn at the end. */
   def trackX(duel: Duel, clock: Int): Int =
@@ -56,6 +57,19 @@ object Hud:
   def intentBox(duel: Duel): Layout.Rect =
     val cx = Layout.bodyX(duel.opponent.position) + Layout.BodyW / 2
     Layout.Rect(cx - 18, Layout.BodyTop - 40, 36, 20)
+
+  /** The words: names, the track's hint, the headline and the line under it. A headline too wide for the display
+    * face falls back to the text face, and is cut short if even that is too wide.
+    */
+  def words(duel: Duel, headline: String, subline: String): List[SceneNode] =
+    import Type.Face.*
+    val foe       = duel.archetype.name.split(' ').headOption.getOrElse(duel.archetype.name)
+    val names     = Type.at(Brush, "You", NameInset, NameY, Palette.spark) ++ Type.rightAligned(Brush, foe, Layout.Width - NameInset, NameY, Palette.spark)
+    val hint      = if duel.standoff then Nil else Type.rightAligned(Small, "acts first", TrackLeft - 5, TrackY - 4, Palette.mist)
+    val (face, h) = if Type.width(Brush, headline) <= CaptionWidth then (Brush, headline) else (Small, Type.fit(Small, headline, CaptionWidth))
+    val head      = Type.centred(face, h, Layout.Width / 2, CaptionY, Palette.steel)
+    val under     = Type.centred(Small, Type.fit(Small, subline, CaptionWidth), Layout.Width / 2, CaptionY + Type.height(face) + 1, Palette.mist)
+    names ++ hint ++ head ++ under
 
   // --- drawing ---------------------------------------------------------------------------------
 

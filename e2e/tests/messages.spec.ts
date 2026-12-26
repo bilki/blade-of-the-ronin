@@ -1,26 +1,20 @@
 import { expect, test, type Page } from '@playwright/test';
 import { act, fromMenu, openGame, startDuel } from './helpers';
 
-/** Fails if the headline leaves the canvas, runs under a gutter, or wraps. */
-async function expectHeadlineFits(page: Page, when: string): Promise<void> {
-  const headline = (await page.locator('.hud-message').boundingBox())!;
-  const canvas = (await page.locator('.game-frame').boundingBox())!;
-  const left = (await page.locator('.gutter-left').boundingBox())!;
-  const right = (await page.locator('.gutter-right').boundingBox())!;
-  expect(headline.x, `${when}: under the left gutter`).toBeGreaterThanOrEqual(Math.max(canvas.x, left.x + left.width) - 1);
-  expect(headline.x + headline.width, `${when}: under the right gutter`).toBeLessThanOrEqual(Math.min(canvas.x + canvas.width, right.x) + 1);
-  const lineHeight = await page.locator('.hud-message').evaluate(e => parseFloat(getComputedStyle(e).lineHeight) || e.getBoundingClientRect().height);
-  expect(headline.height, `${when}: wraps`).toBeLessThanOrEqual(lineHeight * 1.5);
-}
-
-test('the headline stays inside the canvas, clear of the gutters, on one line', async ({ page }, testInfo) => {
+test('the canvas is drawn at a whole number of device pixels per scene pixel, in the game\'s own fonts', async ({ page }, testInfo) => {
   await openGame(page);
   await startDuel(page, testInfo, 'Kenji');
-  await expectHeadlineFits(page, 'after the standoff');
-  for (let i = 0; i < 4; i++) {
-    await act(page, testInfo, 'Strike');
-    await expectHeadlineFits(page, `after strike ${i + 1}`);
-  }
+  const { width, height, dpr, brush, small } = await page.evaluate(() => {
+    const r = document.querySelector('.game-wrap')!.getBoundingClientRect();
+    return { width: r.width, height: r.height, dpr: devicePixelRatio,
+      brush: document.fonts.check('14px "Kenzan Brush"'), small: document.fonts.check('9px "Kenzan Small"') };
+  });
+  const scale = (width * dpr) / 480;
+  expect(Math.abs(scale - Math.round(scale)), `scale ${scale}`).toBeLessThan(0.01);
+  expect(Math.abs((height * dpr) / 270 - scale)).toBeLessThan(0.01);
+  expect(brush && small, 'Kenzan web fonts loaded').toBe(true);
+  // The caption is drawn in the canvas; the page keeps it as text for screen readers.
+  await expect(page.locator('.hud-message')).toHaveText(/edge|even start/i);
 });
 
 test('labels appear above the fighters while events play, then fade', async ({ page }, testInfo) => {

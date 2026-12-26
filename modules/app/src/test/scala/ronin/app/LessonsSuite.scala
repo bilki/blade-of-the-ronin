@@ -67,3 +67,18 @@ class LessonsSuite extends munit.FunSuite:
   }
 
   extension [A](a: A) private def pipe[B](f: A => B): B = f(a)
+
+class FontCoverageSuite extends munit.FunSuite:
+
+  /** Characters the Kenzan fonts draw (see scripts/fonts/kenzan.py): printable ASCII, the middle dot, the ellipsis. */
+  private val covered: Set[Char] = ((32 to 126).map(_.toChar) ++ Seq('·', '…')).toSet
+
+  test("every tutorial text and every data text uses only characters the fonts have") {
+    val texts = Lessons.pages.indices.flatMap(i => Lessons.Phase.values.map(p => Lessons.text(Lessons.State(i, p)))) ++
+      Lessons.pages.map(Lessons.title) ++
+      Catalog.default.archetypes.flatMap(a => List(a.name, a.title, a.description, a.tips)) ++
+      Catalog.default.weapons.flatMap(w => List(w.name, w.description)) ++
+      Catalog.default.armours.flatMap(a => List(a.name, a.description)) ++
+      Catalog.default.techniques.flatMap(t => List(t.name, t.description))
+    texts.foreach(t => assert(t.forall(covered), s"'${t.filterNot(covered)}' in: $t"))
+  }

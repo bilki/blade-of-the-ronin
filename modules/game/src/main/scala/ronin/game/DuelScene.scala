@@ -45,7 +45,8 @@ object DuelScene:
         fighter(model, FighterId.Opponent, seconds) ++
         strikeLine(model, seconds) ++
         effects(model) ++
-        Hud.render(model.shown, seconds)
+        Hud.render(model.shown, seconds) ++
+        Hud.words(model.shown, model.headline, model.subline)
     )
 
   /** A sprite drawn with one box per run of same-coloured pixels in a row. */
