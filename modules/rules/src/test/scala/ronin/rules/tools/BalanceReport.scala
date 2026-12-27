@@ -111,6 +111,34 @@ object BalanceReport:
 
   def pct(d: Double): String = f"${d * 100}%5.1f"
 
+  /** Hazama moments with the assist deciding every one: per duel, how many start, of which kind, how often the assist
+    * passes, and the win rate with the moments on against off.
+    */
+  def momentStats(policy: Bot, seeds: Int = Seeds): Unit =
+    println(s"  constants: attack ${Moments.AttackChance}%, guard break ${Moments.GuardBreakChance}%, last-ditch ${Moments.LastDitchChance}% at ${Moments.LastDitchHealth} health or less, cooldown ${Moments.Cooldown} rounds, cap ${Moments.MaxPerDuel}, gap ${Moments.MinGapPx} to ${Moments.MaxGapPx} px, time ${Moments.TimeLimitMs} ms, mirror 1 in ${Moments.MirrorOneIn}")
+    for foe <- Catalog.default.archetypes do
+      var attacks, guards, passes, wins = 0
+      for seed <- 1 to seeds do
+        var d     = Duel.start(seed.toLong, loadout = Loadout.Default, archetype = foe.withoutTechniques, moments = true)._1
+        var steps = 0
+        while !d.isOver && steps < 500 do
+          d.pendingMoment match
+            case Some(m) =>
+              if m.kind == MomentKind.Attack then attacks += 1 else guards += 1
+              if Moments.assistPasses(m.difficulty, d.moments.get.rng.state) then passes += 1
+              d = Duel.autoResolve(d).fold(e => sys.error(e), _._1)
+            case None =>
+              val wanted    = policy.commit(d)
+              val action    = if d.legalActions(FighterId.Player).contains(wanted) then wanted else Action.Wait
+              val committed = Duel.commit(d, action).fold(e => sys.error(e), identity)
+              val reaction  = policy.react(committed, committed.pending.get).filter(committed.pending.get.reactions.contains)
+              d = Duel.react(committed, reaction).fold(e => sys.error(e), _._1)
+              steps += 1
+        if d.winner.contains(FighterId.Player) then wins += 1
+      val all   = attacks + guards
+      val off   = play(Loadout.Default, foe, policy, seeds).winRate
+      println(f"  ${foe.name}%-10s moments per duel ${all.toDouble / seeds}%4.2f (attack ${attacks.toDouble / seeds}%4.2f, guard ${guards.toDouble / seeds}%4.2f), assist passes ${pct(passes.toDouble / math.max(1, all))}%%, win ${pct(wins.toDouble / seeds)}%% with moments, ${pct(off)}%% without")
+
   def report(): Unit =
     val catalog = Catalog.default
     val foes    = catalog.archetypes
@@ -127,6 +155,8 @@ object BalanceReport:
       for (name, stats) <- builds do
         val rs = foes.map(f => play(Loadout(stats, Weapons.Katana, Armours.None, Nil), f, policy))
         println(f"  $name%-18s ${rs.map(r => pct(r.winRate)).mkString("  ")}   avg ${pct(rs.map(_.winRate).sum / rs.size)}")
+      println(s"=== $styleName, Hazama moments with the assist")
+      momentStats(policy)
 
 class BalanceReportSuite extends munit.FunSuite:
   override val munitTimeout = scala.concurrent.duration.Duration(20, "min")
@@ -144,4 +174,10 @@ class BalanceReportSuite extends munit.FunSuite:
   test("balance report") {
     assume(requested, "set BALANCE_REPORT=1 to print the balance report")
     BalanceReport.report()
+  }
+
+  test("hazama moment stats") {
+    assume(requested, "set BALANCE_REPORT=1 to print the balance report")
+    println("\n=== Hazama moments, reader"); BalanceReport.momentStats(BalanceReport.reader)
+    println("=== Hazama moments, brawler"); BalanceReport.momentStats(BalanceReport.brawler)
   }
