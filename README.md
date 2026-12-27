@@ -132,6 +132,8 @@ The skill web, techniques and Hazama moments are fully built and tested, but swi
 - `?features=moments` turns on the Hazama moments (see How to play). It is its own switch and combines with the others, for example `?features=skills,techniques,moments`. With it on, the menu has the Assist item and the title screen has a **Practice** button.
 - Practice (with `?features=moments`): play one moment on its own, with no duel. Pick Needle the gap, Catch the blade or Mirror, choose whether the target is still, swaying or swaying fast, and play it. The screen then says Passed or Missed with a hint, and offers Retry, Pick another and Back to title. A retry skips the intro.
 - `?features=moments&moment=attack` (also `catch` and `mirror`) is a testing hook: it plays that moment once, as soon as the first duel starts, whatever the duel state.
+- `?features=moments&seed=25` is a testing hook too: every duel starts from that seed, so it plays the same each time.
+- Accessibility: with the moments feature on, every moment outcome (played in a duel, decided by the assist, or played in Practice) is announced to screen readers in a short sentence, for example "Needle the gap: passed." or "Assist: Catch the blade: failed.". The announcement is in a hidden status element (`#moment-result`) and does not change what is on screen.
 
 While the skill web is off you can already read every kind of enemy tell and every technique is open to you.
 
@@ -243,7 +245,7 @@ npx playwright install chromium
 npx playwright test
 ```
 
-`SITE_DIR=/path/to/other/dist npx playwright test` runs them against another build, for example an old one, to check that a test catches the bug it was written for. The audio tests explain in comments why they avoid touching the page before the game has loaded its sounds: Playwright's page queries count as a user gesture for Chrome.
+`SITE_DIR=/path/to/other/dist npx playwright test` runs them against another build, for example an old one, to check that a test catches the bug it was written for. `moments-touch.spec.ts` plays the Hazama moments with real touch events (Chrome DevTools `Input.dispatchTouchEvent`, since Playwright's touchscreen can only tap) on both device profiles, and reads every outcome from the hidden `#moment-result` element. The audio tests explain in comments why they avoid touching the page before the game has loaded its sounds: Playwright's page queries count as a user gesture for Chrome.
 
 ## Deployment
 
