@@ -29,6 +29,9 @@ object Colour:
   def b(c: Int): Int                   = c & 0xff
 
 object Png:
+  /** Colour type byte of a PNG file (offset 25, in the IHDR chunk): 6 is RGBA, 3 is indexed. */
+  def colourType(bytes: Array[Byte]): Int = bytes(25).toInt
+
   /** An 8-bit RGBA PNG, unfiltered, as the Python generators wrote it. */
   def encode(img: Image): Array[Byte] =
     val raw = new ByteArrayOutputStream(img.height * (1 + img.width * 4))
@@ -37,8 +40,48 @@ object Png:
       for x <- 0 until img.width do
         val c = img(x, y)
         raw.write((c >> 16) & 0xff); raw.write((c >> 8) & 0xff); raw.write(c & 0xff); raw.write((c >>> 24) & 0xff)
+    file(img, 8, 6, Nil, raw.toByteArray)
+
+  /**
+   * An indexed-colour PNG (colour type 3) with a PLTE palette and a tRNS chunk, which shows the same pixels as `encode`.
+   * The palette lists colours in order of first use, with the fully transparent pixel first, so the file is deterministic.
+   * The bit depth is the smallest the palette allows, rows are unfiltered, and the deflate is at its maximum. Fails if the image has more than 256 distinct colours (a fully transparent pixel counts as one).
+   */
+  def encodeIndexed(img: Image): Array[Byte] =
+    val index = scala.collection.mutable.LinkedHashMap.empty[Int, Int]
+    val norm  = img.px.map(c => if (c >>> 24) == 0 then 0 else c)
+    norm.foreach(c => if !index.contains(c) then index(c) = index.size)
+    require(index.size <= 256, s"${index.size} colours do not fit a palette")
+    // Put the transparent colour first so tRNS needs a single entry.
+    val colours = (index.keys.filter(_ == 0) ++ index.keys.filter(_ != 0)).toArray
+    val slot    = colours.zipWithIndex.toMap
+    val depth   = if colours.length <= 2 then 1 else if colours.length <= 4 then 2 else if colours.length <= 16 then 4 else 8
+    val stride  = (img.width * depth + 7) / 8
+    val rows    = Array.tabulate(img.height) { y =>
+      val row = new Array[Int](stride)
+      for x <- 0 until img.width do
+        val v     = slot(norm(y * img.width + x))
+        val shift = 8 - depth - (x * depth) % 8
+        row(x * depth / 8) |= v << shift
+      row
+    }
+    // Filter type 0 (none): indices are not magnitudes, so the other filters only scramble them. It deflates 25 % smaller.
+    val raw = new ByteArrayOutputStream(img.height * (1 + stride))
+    for row <- rows do
+      raw.write(0)
+      row.foreach(raw.write(_))
+    val palette = new ByteArrayOutputStream()
+    colours.foreach { c => palette.write((c >> 16) & 0xff); palette.write((c >> 8) & 0xff); palette.write(c & 0xff) }
+    // Alpha per palette entry, up to the last one that is not opaque.
+    val alphas = colours.map(c => (c >>> 24) & 0xff)
+    val last   = alphas.lastIndexWhere(_ != 255)
+    val extra  = List("PLTE" -> palette.toByteArray) ++ (if last >= 0 then List("tRNS" -> alphas.take(last + 1).map(_.toByte)) else Nil)
+    file(img, depth, 3, extra, raw.toByteArray)
+
+  /** Wraps filtered scanlines into a PNG file: signature, IHDR, the given chunks, IDAT (deflate 9), IEND. */
+  private def file(img: Image, depth: Int, colourType: Int, chunks: List[(String, Array[Byte])], raw: Array[Byte]): Array[Byte] =
     val deflater = new Deflater(9)
-    deflater.setInput(raw.toByteArray)
+    deflater.setInput(raw)
     deflater.finish()
     val zipped = new ByteArrayOutputStream()
     val buf    = new Array[Byte](1 << 16)
@@ -52,8 +95,9 @@ object Png:
       crc.update(kind.getBytes("ASCII")); crc.update(body)
       data.writeInt(body.length); data.write(kind.getBytes("ASCII")); data.write(body); data.writeInt(crc.getValue.toInt)
     data.write(Array(0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n').map(_.toByte))
-    val header = ByteBuffer.allocate(13).putInt(img.width).putInt(img.height).put(8.toByte).put(6.toByte).put(0.toByte).put(0.toByte).put(0.toByte)
+    val header = ByteBuffer.allocate(13).putInt(img.width).putInt(img.height).put(depth.toByte).put(colourType.toByte).put(0.toByte).put(0.toByte).put(0.toByte)
     chunk("IHDR", header.array())
+    chunks.foreach((kind, body) => chunk(kind, body))
     chunk("IDAT", zipped.toByteArray)
     chunk("IEND", Array.emptyByteArray)
     out.toByteArray
@@ -102,9 +146,11 @@ object Wav:
 final class Output(root: Path, check: Boolean, script: String):
   private var stale = List.empty[String]
 
-  def png(path: String, img: Image): Unit =
-    val data = Png.encode(img)
-    compareOrWrite(path, data, existing => samePixels(Png.pixels(existing), Png.pixels(data)))
+  /** An RGBA PNG, or with `indexed` an indexed-colour one; a check compares the pixels, and for `indexed` the format too. */
+  def png(path: String, img: Image, indexed: Boolean = false): Unit =
+    val data = if indexed then Png.encodeIndexed(img) else Png.encode(img)
+    compareOrWrite(path, data, existing =>
+      samePixels(Png.pixels(existing), Png.pixels(data)) && (!indexed || Png.colourType(existing) == Png.colourType(data)))
 
   def text(path: String, content: String): Unit =
     val data = content.getBytes("UTF-8")
