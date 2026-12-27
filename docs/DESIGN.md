@@ -127,6 +127,18 @@ Goal: a wound changes how you fight for the rest of the duel, and the screen say
 
 Measured: the reader with a katana averages 55% (was 55%); no bot or preset moves more than 3 points. The changes add consequence, not difficulty.
 
+## Hazama moments (間)
+Goal: a short skill moment at the turning points of a duel. Off by default; with it off a duel plays exactly as before. The rules live in `Moments.scala` and `Duel.scala`, and every number is a named constant in `Moments`.
+
+- **Attack (隙).** Only when the player's strike is blocked by a held guard, or glances off armour (a hit that armour absorbs completely). Never on a parry, a plain hit or a whiff. 30% when eligible. Pass: the cut lands as a normal hit, through the plates if it glanced, and the enemy loses 1 balance. Fail: nothing changes.
+- **Guard (受).** When an enemy strike would land and leave the player at 1 health or less, lethal blows included: always. When it would land by breaking the player's guard: 60%. Pass: the blow is prevented and the enemy loses 1 balance (on its last pip it is left off balance). Fail: the blow lands as it would have. There is no penalty beyond that.
+- **Limits.** More than 3 rounds must pass after a moment before the next, and a duel has at most 3. A last-ditch guard moment ignores both limits but counts toward the cap.
+- **Which guard game.** Catch the blade (B) is the default. Mirror (A) comes one time in four, drawn from the moments' own seeded stream.
+- **Difficulty.** The gap is 11 px, plus 1 per point of focus above 3 (below 3 narrows it), plus 2 for no armour or minus 2 for lamellar (leather 0), plus 2 for a tanto or minus 2 for a naginata, kept between 8 and 14 px. For an attack the armour is the enemy's, for a guard the player's own. Opponent difficulty 2 and 3 add sway level 1 and 2, which also speeds the target up by 20% per level. Time limit 3000 ms.
+- **Assist.** For players who skip the mini-game. The chance to pass is 50%, plus 5 points per pixel of gap above 11, minus 5 per sway level, between 20% and 80%. It is a pure function of the difficulty and the moments' stream, so a duel always replays the same.
+- **Determinism.** Moments draw from their own Rng, seeded from the duel seed, never from the duel's. A failed moment leaves a duel identical to one with moments off.
+- **Flow.** After the strike is rolled the round pauses. `Duel.pendingMoment` describes the moment, `Duel.resolveMoment(duel, passed)` or `Duel.autoResolve(duel)` plays the rest. The round is resumed by replaying it from its start with the extra verdict, which is safe because rounds are deterministic.
+
 ## Controls and Wait
 - **Gamepad layout**: the duel's controls sit in the bottom corners, over ground the fighters never stand on. Left thumb: a sword guard (tsuba) whose top, centre and bottom are the stances and whose side holes (hitsu-ana) are the steps; the old step arrows under the fighter are gone. Right thumb: ink rings (enso) with Strike on top, Guard and Feint at the sides, Wait below. Each button carries a pixel kanji and its word. The canvas takes the largest whole-pixel scale; the controls may reach a few rows above the feet at the end cells.
 - **Wait costs 10 ticks** (was 20), still wins back a pip. Ticks never go down, so "recovering time" means being cheaper than anything else: a fighter with a 50-tick strike can let the other side spend and then cut first. Below 10 a wait against a 30-tick strike would open more than the 20-tick round window and cost the striker a whole round too, which is too strong. Measured with a new patient bot (strikes when its cut lands first, waits otherwise): at most 58% (Shinobi), against 57% before; the other bots lose 3 to 7 points, because the opponents' own waits got cheaper too.
