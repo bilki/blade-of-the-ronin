@@ -232,6 +232,10 @@ object Narration:
       case DuelEvent.Recovering(who)           => s"${name(who)} ${was(who)} still recovering and sat the moment out."
       case DuelEvent.Ended(FighterId.Player)   => "Victory."
       case DuelEvent.Ended(FighterId.Opponent) => "Defeat."
+      case DuelEvent.MomentStarted(ronin.rules.MomentKind.Attack) => "A gap opens in the guard."
+      case DuelEvent.MomentStarted(_)                 => "A blow comes in: catch it."
+      case DuelEvent.MomentResolved(_, true)          => "You seized the moment."
+      case DuelEvent.MomentResolved(_, false)         => "The moment slipped away."
       case DuelEvent.StandoffEnded(p, o, edge) =>
         val who = edge match
           case Some(FighterId.Player)   => " You have the edge."

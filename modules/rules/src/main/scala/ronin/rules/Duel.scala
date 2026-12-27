@@ -25,6 +25,8 @@ import ronin.rules.FighterId.*
   *   What the opponent did last. Some archetypes have habits that follow a strike or a guard.
   * @param pending
   *   The round in progress, between the player committing and the round being resolved.
+  * @param moments
+  *   Hazama moments state, or none when they are off (the default). See `Moments`.
   */
 final case class Duel(
     player: Fighter,
@@ -37,8 +39,17 @@ final case class Duel(
     plan: Action,
     archetype: Archetype,
     lastOpponentAction: Action,
-    pending: Option[Pending] = None
+    pending: Option[Pending] = None,
+    moments: Option[MomentState] = None
 ):
+
+  def momentsEnabled: Boolean = moments.isDefined
+
+  /** The Hazama moment the duel is paused on. Play it, then call `Duel.resolveMoment` (or `Duel.autoResolve`). */
+  def pendingMoment: Option[PendingMoment] = moments.flatMap(_.pending)
+
+  /** Number of moments started so far. */
+  def momentsUsed: Int = moments.fold(0)(_.used)
 
   def fighter(id: FighterId): Fighter = id match
     case Player   => player
@@ -59,7 +70,7 @@ final case class Duel(
     !isOver && !standoff && fighter(id).nextActAt > math.min(player.nextActAt, opponent.nextActAt) + Balance.RoundWindow
 
   /** True when the player can commit an action for a new round. */
-  def playerCanAct: Boolean = !isOver && !standoff && pending.isEmpty && !recovering(Player)
+  def playerCanAct: Boolean = !isOver && !standoff && pending.isEmpty && pendingMoment.isEmpty && !recovering(Player)
 
   /** Ticks a fighter pays to change its committed action for a defensive one. */
   def reactionTicks(id: FighterId): Int =
@@ -130,10 +141,8 @@ final case class Duel(
     case Player   => 1
     case Opponent => -1
 
-  /** One action by one fighter. Inside a round (`inRound`), balance is settled at the end of the round and ties are
-    * decided by the round, so neither happens here.
-    */
-  private def resolve(id: FighterId, action: Action, inRound: Boolean = false): (Duel, List[DuelEvent]) =
+  /** The fighter after paying for `action` (clock, balance, guard dropped) and the duel with that applied. */
+  private def paying(id: FighterId, action: Action, inRound: Boolean): (Fighter, Duel) =
     val nextTieWinner = if isTie && !inRound then tieWinner.other else tieWinner
     val me            = fighter(id)
     val now           = me.nextActAt
@@ -145,7 +154,14 @@ final case class Duel(
     val recovered = if inRound then me.balance else math.min(me.maxBalance, math.max(me.balance, 1) + calm)
     // Acting drops the actor's guard, and the action's cost pushes back their next turn.
     val paid = me.copy(guarding = false, riposting = false, unbreakable = false, nextActAt = now + Balance.cost(me, action), balance = recovered)
-    val base = copy(tieWinner = nextTieWinner).withFighter(id, paid)
+    (paid, copy(tieWinner = nextTieWinner).withFighter(id, paid))
+
+  /** One action by one fighter. Inside a round (`inRound`), balance is settled at the end of the round and ties are
+    * decided by the round, so neither happens here.
+    */
+  private def resolve(id: FighterId, action: Action, inRound: Boolean = false): (Duel, List[DuelEvent]) =
+    val (paid, base) = paying(id, action, inRound)
+    val now          = fighter(id).nextActAt
 
     def moveBy(delta: Int): (Duel, List[DuelEvent]) =
       val to = paid.position + delta
@@ -200,7 +216,14 @@ final case class Duel(
     * feint lures a fighter who reacted to it: they lose 1 balance and get none back from guarding. Balance is settled last: a fighter who started the round off balance gets
     * back on their feet, one who lost it this round stays off balance for the next round.
     */
-  private[rules] def playRound(playerAction: Action, playerReacted: Boolean, opponentAction: Action, opponentReacted: Boolean): (Duel, List[Frame]) =
+  private[rules] def playRound(
+      playerAction: Action,
+      playerReacted: Boolean,
+      opponentAction: Action,
+      opponentReacted: Boolean,
+      decisions: List[Boolean] = Nil
+  ): (Duel, List[Frame]) =
+    val roundStart = this
     def unguarded(f: Fighter) = f.copy(guarding = false, riposting = false, unbreakable = false)
     val resting    = List(Player, Opponent).filter(recovering).toSet
     val chosen     = Map(Player -> playerAction, Opponent -> opponentAction)
@@ -239,46 +262,163 @@ final case class Duel(
         events
     order.filterNot(id => isStrike(chosen(id))).foreach(perform)
     var landed = false
+    // With moments on, the round may pause at a strike. `verdicts` are the answers given so far, used up in order.
+    var halted   = false
+    var verdicts = decisions
     // Strikes land in the order they land: the clock plus the strike's own cost, so a quick blade beats a heavy one.
     def landsAt(id: FighterId): Int = d.strikeLandsAt(id, chosen(id))
+    /** A strike with moments on. When the strike is eligible and the rolls say so, the round pauses (or, when a verdict
+      * is already known, goes on with it). Frames before the verdict are the same on every replay of the round.
+      */
+    def performStrike(id: FighterId): List[DuelEvent] =
+      val wanted = chosen(id)
+      val action = if d.legalActions(id).contains(wanted) then wanted else Wait
+      val before = d
+      val moments = before.moments
+      if d.isOver || moments.isEmpty || !isStrike(action) then perform(id)
+      else
+        val state          = moments.get
+        val (next, events) = before.resolve(id, action, inRound = true)
+        before.momentCandidate(id, next, events) match
+          case None => d = next; emit(events); events
+          case Some(c) =>
+            val (rng1, roll) = state.rng.nextInt(100)
+            val fires        = (c.lastDitch || state.available) && roll < c.chance
+            if !fires then
+              d = next.withMoments(state.copy(rng = rng1))
+              emit(events)
+              events
+            else
+              val (rng2, game) = if c.guard then rng1.nextInt(Moments.MirrorOneIn) else (rng1, 1)
+              val kind =
+                if !c.guard then MomentKind.Attack else if game == 0 then MomentKind.GuardMirror else MomentKind.GuardCatch
+              val (passes, fails) =
+                if c.guard then (MomentOutcome.BlowPrevented, MomentOutcome.BlowLands) else (MomentOutcome.CutLands, MomentOutcome.CutStopped)
+              val shown = frames.size + (if c.guard then 0 else events.size) + 1
+              val replay = MomentReplay(roundStart, playerAction, playerReacted, opponentAction, opponentReacted, decisions, shown)
+              val pending = PendingMoment(
+                kind, Moments.difficulty(kind, before.player, before.opponent, before.archetype.difficulty),
+                passes, fails, c.lastDitch, c.lethal, replay
+              )
+              val running = state.copy(used = state.used + 1, lastRound = Some(state.round), rng = rng2)
+              // An attack moment freezes on the cut that was stopped; a guard moment, before the blow lands.
+              if c.guard then d = before.withMoments(running.copy(pending = Some(pending)))
+              else
+                d = next.withMoments(running.copy(pending = Some(pending)))
+                emit(events)
+              emit(List(MomentStarted(kind)))
+              verdicts match
+                case Nil =>
+                  halted = true
+                  Nil
+                case passed :: rest =>
+                  verdicts = rest
+                  d = d.withMoments(running)
+                  emit(List(MomentResolved(kind, passed)))
+                  val (after, shownEvents, effect) = before.momentOutcome(id, action, c.guard, passed, next, events)
+                  d = after.withMoments(running)
+                  emit(shownEvents)
+                  effect
+
     val strikers = order.filter(id => isStrike(chosen(id)))
     val strikeOrder = strikers.sortBy(id => (landsAt(id), order.indexOf(id)))
     strikeOrder.foreach { id =>
-      if d.isOver then ()
+      if d.isOver || halted then ()
       else if landed then
         advanceClock(id, Balance.cost(d.fighter(id), chosen(id)))
         emit(List(Interrupted(id)))
       else
-        landed = perform(id).exists {
+        landed = performStrike(id).exists {
           case Struck(`id`, StrikeResult.Hit(damage, _, _)) => damage > 0
           case _                                           => false
         }
     }
-    val lured = order.filter(id => !resting(id.other)).filter(id => chosen(id) == Feint && reacted(id.other)).map(_.other).toSet
-    if !d.isOver then
-      order.filter(id => chosen(id) == Feint && reacted(id.other) && !resting(id.other)).foreach { id =>
-        val (next, events) = d.loseBalance(id.other, 1)
-        d = next
-        emit(Lured(id.other) :: events)
-      }
-      List(Player, Opponent).foreach { id =>
-        val f    = d.fighter(id)
-        // A lured fighter does not recover from its guard: the lure always costs balance.
-        val calm = if isCalm(chosen(id)) && !lured(id) && !resting(id) then 1 else 0
-        val balance =
-          if offAtStart(id) then math.min(f.maxBalance, 1 + calm)
-          else if f.balance > 0 then math.min(f.maxBalance, f.balance + calm)
-          else 0
-        d = d.withFighter(id, f.copy(balance = balance))
-      }
-    d = d.copy(tieWinner = if tie then tieWinner.other else tieWinner, lastOpponentAction = if resting(Opponent) then lastOpponentAction else chosen(Opponent))
-    // A recovering opponent keeps the action it is waiting to carry out.
-    if !d.isOver && !resting(Opponent) then
-      val (plan, rng) = OpponentAi.plan(d)
-      d = d.copy(plan = plan, rng = rng)
-    // The last frame shows the round's final state, balance and next plan included.
-    val all = frames.toList
-    (d, if all.isEmpty then all else all.init :+ all.last.copy(duel = d))
+    if halted then (d, frames.toList)
+    else
+      val lured = order.filter(id => !resting(id.other)).filter(id => chosen(id) == Feint && reacted(id.other)).map(_.other).toSet
+      if !d.isOver then
+        order.filter(id => chosen(id) == Feint && reacted(id.other) && !resting(id.other)).foreach { id =>
+          val (next, events) = d.loseBalance(id.other, 1)
+          d = next
+          emit(Lured(id.other) :: events)
+        }
+        List(Player, Opponent).foreach { id =>
+          val f    = d.fighter(id)
+          // A lured fighter does not recover from its guard: the lure always costs balance.
+          val calm = if isCalm(chosen(id)) && !lured(id) && !resting(id) then 1 else 0
+          val balance =
+            if offAtStart(id) then math.min(f.maxBalance, 1 + calm)
+            else if f.balance > 0 then math.min(f.maxBalance, f.balance + calm)
+            else 0
+          d = d.withFighter(id, f.copy(balance = balance))
+        }
+      d = d.copy(
+        tieWinner = if tie then tieWinner.other else tieWinner,
+        lastOpponentAction = if resting(Opponent) then lastOpponentAction else chosen(Opponent),
+        moments = d.moments.map(m => m.copy(round = m.round + 1))
+      )
+      // A recovering opponent keeps the action it is waiting to carry out.
+      if !d.isOver && !resting(Opponent) then
+        val (plan, rng) = OpponentAi.plan(d)
+        d = d.copy(plan = plan, rng = rng)
+      // The last frame shows the round's final state, balance and next plan included.
+      val all = frames.toList
+      (d, if all.isEmpty then all else all.init :+ all.last.copy(duel = d))
+
+  private[rules] def withMoments(state: MomentState): Duel = copy(moments = Some(state))
+
+  /** Whether the strike just rolled, `next` and `events` being its result from this state, could start a moment. */
+  private def momentCandidate(id: FighterId, next: Duel, events: List[DuelEvent]): Option[MomentCandidate] =
+    val struck = events.collectFirst { case Struck(`id`, result) => result }
+    id match
+      case Player =>
+        struck match
+          case Some(StrikeResult.Blocked) => Some(MomentCandidate(false, Moments.AttackChance, false, false))
+          case Some(StrikeResult.Hit(0, location, _)) if opponent.armoured(location) =>
+            Some(MomentCandidate(false, Moments.AttackChance, false, false))
+          case _ => None
+      case Opponent =>
+        struck match
+          case Some(StrikeResult.Hit(damage, _, _)) if damage > 0 =>
+            if next.player.health <= Moments.LastDitchHealth then
+              Some(MomentCandidate(true, Moments.LastDitchChance, true, next.player.health <= 0))
+            else if player.guarding && !player.offBalance then Some(MomentCandidate(true, Moments.GuardBreakChance, false, false))
+            else None
+          case _ => None
+
+  /** The state and events once a moment is decided. Called on the duel before the strike; `next` and `events` are the
+    * strike as it would have played. Returns the new duel, the events still to show, and the events that say whether a
+    * blow landed (they include what was shown before the moment).
+    */
+  private def momentOutcome(
+      id: FighterId,
+      action: Action,
+      guard: Boolean,
+      passed: Boolean,
+      next: Duel,
+      events: List[DuelEvent]
+  ): (Duel, List[DuelEvent], List[DuelEvent]) =
+    val used = events.filter(_.isInstanceOf[TechniqueUsed])
+    (guard, passed) match
+      case (false, false) => (next, Nil, events)
+      case (true, false)  => (next, events, events)
+      case (false, true) =>
+        // The same blow, with the guard dropped and the plates gone, so it lands: then the plates take their wear.
+        val target = fighter(id.other)
+        val bare   = withFighter(id.other, target.copy(guarding = false, armourLeft = 0))
+        val (hit, hitEvents) = bare.resolve(id, action, inRound = true)
+        val worn = hitEvents.collectFirst { case Struck(_, StrikeResult.Hit(_, location, _)) => location } match
+          case Some(location) if target.armoured(location) => target.armourLeft - 1
+          case _                                           => target.armourLeft
+        val landed = hit.withFighter(id.other, hit.fighter(id.other).copy(armourLeft = worn))
+        val (done, broken) = if landed.isOver then (landed, Nil) else landed.loseBalance(id.other, 1)
+        val all            = hitEvents ++ broken
+        (done, all.filterNot(e => e.isInstanceOf[TechniqueUsed] || e.isInstanceOf[Moved]), all)
+      case (true, true) =>
+        // The blow is stopped before it lands: the attacker still paid for it and is thrown off.
+        val (_, paid)      = paying(id, action, inRound = true)
+        val (done, broken) = paid.loseBalance(id, 1)
+        (done, used ++ broken, used ++ broken)
 
   /** Takes balance from a fighter and reports when it reaches zero. */
   private def loseBalance(id: FighterId, amount: Int): (Duel, List[DuelEvent]) =
@@ -356,6 +496,9 @@ final case class Duel(
     if hurt.health <= 0 then (next.copy(winner = Some(attacker)), lead ++ broken ++ List(Ended(attacker)))
     else (next, lead ++ wounded ++ broken)
 
+/** A strike that could start a Hazama moment. */
+private final case class MomentCandidate(guard: Boolean, chance: Int, lastDitch: Boolean, lethal: Boolean)
+
 /** Extra effects a technique adds to a strike. */
 private final case class StrikeOptions(bonusDamage: Int = 0, bonusLeverage: Int = 0, extraBalanceLoss: Int = 0)
 
@@ -385,7 +528,8 @@ object Duel:
       seed: Long,
       rules: Ruleset = Ruleset.Default,
       loadout: Loadout = Loadout.Default,
-      archetype: Archetype = Archetypes.default
+      archetype: Archetype = Archetypes.default,
+      moments: Boolean = false
   ): Duel =
     val (rng1, coin)   = Rng(seed).nextInt(2)
     val (rng2, stance) = rng1.nextInt(archetype.openingStances.size)
@@ -396,7 +540,8 @@ object Duel:
       else if player.stats.agility < opponent.stats.agility then Opponent
       else if coin == 0 then Player
       else Opponent
-    Duel(player, opponent, tieWinner, rng2, winner = None, rules = rules, standoff = true, plan = Wait, archetype = archetype, lastOpponentAction = Wait)
+    Duel(player, opponent, tieWinner, rng2, winner = None, rules = rules, standoff = true, plan = Wait, archetype = archetype, lastOpponentAction = Wait,
+         moments = Option.when(moments)(MomentState.fresh(seed)))
 
   /** Ends the standoff with the player's opening stance. The stance that beats the other starts ahead in initiative,
     * so it strikes first in the first round. The opponent then commits, in secret, to its first action.
@@ -422,9 +567,10 @@ object Duel:
       openingStance: Stance = Stance.Mid,
       rules: Ruleset = Ruleset.Default,
       loadout: Loadout = Loadout.Default,
-      archetype: Archetype = Archetypes.default
+      archetype: Archetype = Archetypes.default,
+      moments: Boolean = false
   ): (Duel, List[Frame]) =
-    chooseOpeningStance(initial(seed, rules, loadout, archetype), openingStance).getOrElse(sys.error("unreachable: a new duel is in standoff"))
+    chooseOpeningStance(initial(seed, rules, loadout, archetype, moments), openingStance).getOrElse(sys.error("unreachable: a new duel is in standoff"))
 
   /** The player commits to an action for a new round. The opponent's secret choice is fixed; each side reads a tell of
     * the other's, and the opponent decides in secret whether to react. The player then sees its tell and may react with
@@ -464,11 +610,34 @@ object Duel:
   /** Plays rounds in which the player is recovering. The opponent carries out its plan; there is nothing to react to. */
   @annotation.tailrec
   private def untilPlayerReady(duel: Duel, frames: List[Frame]): (Duel, List[Frame]) =
-    if duel.isOver || !duel.recovering(Player) then (duel, frames)
+    if duel.isOver || duel.pendingMoment.isDefined || !duel.recovering(Player) then (duel, frames)
     else
       val theirs      = if duel.legalActions(Opponent).contains(duel.plan) then duel.plan else Wait
       val (next, more) = duel.playRound(Wait, playerReacted = false, theirs, opponentReacted = false)
       untilPlayerReady(next, frames ++ more)
+
+  /** Switches Hazama moments on for a duel (see `Moments`). The stream is seeded from `seed`. Off is the default. */
+  def withMoments(duel: Duel, seed: Long): Duel = duel.copy(moments = Some(MomentState.fresh(seed)))
+
+  /** Ends the pause of a Hazama moment with the player's verdict and plays the rest of the round, and any rounds in
+    * which the player is still recovering. Returns the frames after the pause. The result may be paused again on a
+    * second moment in the same round (see `Duel.pendingMoment`).
+    */
+  def resolveMoment(duel: Duel, passed: Boolean): Either[String, (Duel, List[Frame])] =
+    duel.pendingMoment match
+      case None => Left("There is no moment to resolve")
+      case Some(m) =>
+        val r              = m.replay
+        val (after, frames) = r.start.playRound(r.playerAction, r.playerReacted, r.opponentAction, r.opponentReacted, r.decisions :+ passed)
+        Right(untilPlayerReady(after, frames.drop(r.shown)))
+
+  /** Resolves the pending moment without a mini-game (the assist). The verdict is `Moments.assistPasses` on the
+    * moment's difficulty, so the same duel always gives the same result.
+    */
+  def autoResolve(duel: Duel): Either[String, (Duel, List[Frame])] =
+    duel.moments.flatMap(s => s.pending.map(m => Moments.assistPasses(m.difficulty, s.rng.state))) match
+      case None         => Left("There is no moment to resolve")
+      case Some(passed) => resolveMoment(duel, passed)
 
   /** A whole round where the player holds its action. For tests and tools. */
   def playerAct(duel: Duel, action: Action): Either[String, (Duel, List[Frame])] =
