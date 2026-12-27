@@ -256,3 +256,25 @@ button { font: inherit; padding: 12px 18px; min-height: 44px; background: #a4161
 /* The duel uses the whole screen, apart from camera cutouts, so the canvas can take one more whole scale step. */
 .shell.on-duel { padding: 0; }
 .shell.on-duel .stage { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); box-sizing: border-box; align-items: flex-start; }
+
+/* Practice (moments feature) */
+.shell:not(.on-practice) .practice { display: none; }
+.practice { position: absolute; inset: 0; display: flex; flex-direction: column; background: #14110f; text-align: left; box-sizing: border-box; font-size: var(--small);
+  padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+.practice-title { font-family: var(--brush-family); font-size: var(--brush); letter-spacing: var(--ui-px); text-transform: uppercase; color: #f2c14e; margin: 0 0 2px; }
+.practice-intro { margin: 0 0 6px; opacity: 0.75; }
+.practice-cards { flex: 1; min-height: 0; align-content: center; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.practice-card { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; padding: 6px 8px; background: #221d19; border: 1px solid rgba(201, 183, 156, 0.25); }
+.practice-card p { margin: 0; opacity: 0.85; }
+.practice-card button.begin { margin-top: 8px; min-height: 40px; background: #a4161a; flex: none; }
+.practice-name { font-family: var(--brush-family); color: #f1e6d2; font-size: var(--brush); }
+.practice-result { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
+.practice-verdict { margin: 0; font-family: var(--brush-family); font-size: calc(28 * var(--text-px)); letter-spacing: var(--ui-px); text-transform: uppercase; }
+.practice-result.passed .practice-verdict { color: #4aa3a2; }
+.practice-result.missed .practice-verdict { color: #ff6b5e; }
+.practice-hint { margin: 0; max-width: 70%; opacity: 0.85; }
+.practice-actions { justify-content: center; }
+.practice .footer button { min-width: 110px; }
+.title-buttons button.title-practice { background: #2b2420; border: 1px solid #4aa3a2; color: #4aa3a2; }
+.shell.on-practice-play .menu-button { display: none; }
+@media (orientation: portrait) { .practice { display: none; } }
