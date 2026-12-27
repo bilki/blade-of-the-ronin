@@ -81,3 +81,40 @@ No console or page errors in any run. FCP is about equal to title interactive be
 
 Lighthouse 12.8.2 (simulated mobile, Slow 4G, 4x CPU): FCP 6.2 s, LCP 6.2 s, TBT 3,220 ms, interactive 9.6 s,
 total 3,315 KiB, performance score 0.33.
+
+## main.js size experiments
+
+`main.js` is the Scala.js full link of Indigo, Tyrian, ujson, the rules and the game. Each option was built from the
+same sources and measured raw and gzip (level 9). The e2e suite ran on the option that was kept.
+
+| option | raw bytes | gzip bytes | raw vs baseline | gzip vs baseline | result |
+|---|---:|---:|---:|---:|---|
+| baseline (fullLinkJS, ES2015, no minify) | 8,746,828 | 978,571 | | | |
+| `withESVersion(ES2021)` | 8,755,714 | 978,766 | +0.1 % | +0.0 % | no gain, not kept |
+| esbuild 0.25.5 `--minify --target=es2018` | 2,742,646 | 639,249 | -68.6 % | -34.7 % | works as a script, but needs Node in the build, not kept |
+| **`withClosureCompiler(true)`** | **2,456,852** | **583,511** | **-71.9 %** | **-40.4 %** | **kept**, 84 e2e tests pass, no console errors |
+| Closure + ES2021 | 2,457,847 | 582,863 | -71.9 % | -40.4 % | no gain over Closure alone |
+| Closure, then esbuild `--minify` on top | 2,437,232 | 574,444 | -72.1 % | -41.3 % | 1.6 % more gzip for a Node dependency, not kept |
+
+Why Closure: it is built into the Scala.js linker (`scalaJSLinkerConfig` in `build.sbt`), so `buildSite` needs
+nothing besides the JDK it already uses, there is no new CI step, and nothing can be missing offline. It runs in
+`fullLinkJS` only, so `fastLinkJS` and the test builds are unchanged. A `buildSite` takes about 31 s instead of 17 s.
+Scala.js drives Closure in its advanced mode with its own externs and keeps the names reachable through
+`js.Dynamic` and `@JSExport`. The `js.Dynamic` code in `AudioShim`, `Display`, `PixelScale` and the moments input
+works in the browser with it (the e2e audio, touch and moments specs cover them).
+
+Why no ES upgrade: `withESVersion` only changed the output by about 9 KB, because the bulk of the file is the
+linked code and not syntax that newer ES versions shorten. Staying on the default keeps the output ES2015, which every
+browser that runs WebGL2 supports, so no browser floor needs to be chosen.
+
+Timings with Closure, same method as the baseline (median of 3, ms):
+
+| profile | network | first paint | FCP | title interactive | all assets loaded | KB at title | KB total |
+|---|---|---:|---:|---:|---:|---:|---:|
+| desktop | Fast 3G | 1204 | 4400 | 4398 | 19337 | 579.3 | 2932.7 |
+| desktop | 4G | 208 | 796 | 792 | 3310 | 586.0 | 2932.7 |
+| phone | Fast 3G | 1220 | 4656 | 4657 | 19812 | 579.3 | 2932.7 |
+| phone | 4G | 220 | 1044 | 1044 | 3962 | 586.0 | 2932.7 |
+
+Against the baseline on desktop Fast 3G, FCP and the title go from 6.55 s to 4.40 s. Transfer at the title drops from
+962 KB to 579 KB. Total transfer drops by 382 KB (3315 to 2933 KB).
