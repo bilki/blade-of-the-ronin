@@ -118,6 +118,8 @@ A weapon two weight classes heavier than the guarding weapon breaks the guard. A
 
 Three rounds must pass without a moment after one, and a duel has at most 3. A moment that would otherwise leave you at 1 health or less ignores both the three-round wait and the cap, so a near-lethal blow always gets its moment. The gap is 11 px, wider with more focus, wider with no armour or a tanto, narrower with lamellar or a naginata, always between 8 and 14 px. Harder opponents (difficulty 2 and 3) make the target sway and move 20% faster per level.
 
+**Practice.** With the moments feature on, the title screen has a Practice button for playing a single moment without a duel (see [Hidden features](#hidden-features)).
+
 **Assist.** With the moments feature on, the menu gets an "Assist: off/on" item. With it on no mini-game is shown. The game plays each moment for you and passes it about 8% of the time (a little more with a wide gap, less against a swaying one, never below 2% or above 16%), and the log says so. It is a modest aid, not a way to win: the main gain is that the odd near-lethal blow is stopped. The result is fixed by the duel's seed, so it cannot be gamed.
 
 ## Hidden features
@@ -127,7 +129,8 @@ The skill web, techniques and Hazama moments are fully built and tested, but swi
 - `?features=skills` turns on mastery tracking and the skill web.
 - `?features=techniques` turns on techniques for you and for opponents.
 - `?features=skills,techniques` turns on both.
-- `?features=moments` turns on the Hazama moments (see How to play). It is its own switch and combines with the others, for example `?features=skills,techniques,moments`. With it on, the menu has the Assist item.
+- `?features=moments` turns on the Hazama moments (see How to play). It is its own switch and combines with the others, for example `?features=skills,techniques,moments`. With it on, the menu has the Assist item and the title screen has a **Practice** button.
+- Practice (with `?features=moments`): play one moment on its own, with no duel. Pick Needle the gap, Catch the blade or Mirror, choose whether the target is still, swaying or swaying fast, and play it. The screen then says Passed or Missed with a hint, and offers Retry, Pick another and Back to title. A retry skips the intro.
 - `?features=moments&moment=attack` (also `catch` and `mirror`) is a testing hook: it plays that moment once, as soon as the first duel starts, whatever the duel state.
 
 While the skill web is off you can already read every kind of enemy tell and every technique is open to you.
