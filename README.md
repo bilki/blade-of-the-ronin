@@ -3,7 +3,7 @@
 A turn-based, 2D pixel-art samurai duel game for the browser, inspired by the duels of *Ghost of Tsushima*.
 Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) and **[Tyrian](https://tyrian.indigoengine.io)** (app shell and UI). Deployed to GitHub Pages from this repository.
 
-> Status: **v0.1.0-alpha**. The skill web and techniques are built but switched off for now, see [Hidden features](#hidden-features). Play it at https://bilki.github.io/blade-of-the-ronin/. See the [roadmap](docs/ROADMAP.md) and the [design decisions](docs/DESIGN.md).
+> Status: **v0.1.0-alpha**. The skill web, techniques and Hazama moments are built but switched off for now, see [Hidden features](#hidden-features). Play it at https://bilki.github.io/blade-of-the-ronin/. See the [roadmap](docs/ROADMAP.md) and the [design decisions](docs/DESIGN.md).
 
 ## The game in short
 
@@ -108,13 +108,27 @@ A weapon two weight classes heavier than the guarding weapon breaks the guard. A
 - Three steady grey dots at the chest: it is recovering and does nothing this round. Always read right.
 - Three dim, pulsing dots: it is preparing something you have not learned to read yet.
 
+**Hazama moments (間, off by default).** With `?features=moments` (see [Hidden features](#hidden-features)) a duel can stop for a few seconds at its turning points and hand you a small skill test. The duel is paused until you finish. You play with one finger or the mouse, anywhere on the screen, and every test ends within 3 seconds. A close-up of the blade and the enemy's armour fills the screen, with a caption and an incense stick that burns down as your time runs out. The short freeze and title stamp before the test are skipped for a kind of moment you have already played in this session.
+
+| Moment | When it comes | The test | If you pass | If you fail |
+| --- | --- | --- | --- | --- |
+| Needle the gap (隙) | Your cut was blocked by a guard, or glanced off armour. 30% of the time. Not on a parry, a plain hit or a miss. | "Cut through the gap". A narrow gap sways in the armour. Swipe your blade through it. Touching the edges bounces the blade, and you may try again while time remains. | The cut lands as a normal hit, through the plates if it glanced, and the enemy loses 1 balance. | Nothing changes. |
+| Catch the blade (受) | An enemy blow would land. Always when it would leave you at 1 health or less (death included). 60% of the time when it would break your guard. Plays as Catch the blade about three times in four. | "Meet the blade". Drag the sword guard onto a shrinking, drifting ring and let go when the ring flashes. | The blow is prevented and the enemy loses 1 balance (on its last pip it is left off balance). | The blow lands as it would have. Nothing worse. |
+| Mirror (受) | Same as above, about one guard moment in four. | "Meet the blade". Hold your blade inside a moving window until the enemy blade reaches you. | As above. | As above. |
+
+Three rounds must pass without a moment after one, and a duel has at most 3. A moment that would otherwise leave you at 1 health or less ignores the three-round wait but not the cap, so a fourth blow like that gets no moment. The gap is 11 px, wider with more focus, wider with no armour or a tanto, narrower with lamellar or a naginata, always between 8 and 14 px. Harder opponents (difficulty 2 and 3) make the target sway and move 20% faster per level.
+
+**Assist.** With the moments feature on, the menu gets an "Assist: off/on" item. With it on no mini-game is shown. The game plays each moment for you and passes it about half the time (more with a wide gap, less against a swaying one, never below 20% or above 80%), and the log says so. The result is fixed by the duel's seed, so it cannot be gamed.
+
 ## Hidden features
 
-The skill web and techniques are fully built and tested, but switched off. They raise questions about persistent characters and cheating for player against player, which probably need a backend, so they wait for that decision. Turn them on with a URL query:
+The skill web, techniques and Hazama moments are fully built and tested, but switched off. The skill web and techniques raise questions about persistent characters and cheating for player against player, which probably need a backend, so they wait for that decision. The moments are held back because they are new and the first rules are still being tuned. Their pass or fail is decided in the browser, which is fine for a single player game and would need a server for player against player. Turn them on with a URL query:
 
 - `?features=skills` turns on mastery tracking and the skill web.
 - `?features=techniques` turns on techniques for you and for opponents.
 - `?features=skills,techniques` turns on both.
+- `?features=moments` turns on the Hazama moments (see How to play). It is its own switch and combines with the others, for example `?features=skills,techniques,moments`. With it on, the menu has the Assist item.
+- `?features=moments&moment=attack` (also `catch` and `mirror`) is a testing hook: it plays that moment once, as soon as the first duel starts, whatever the duel state.
 
 While the skill web is off you can already read every kind of enemy tell and every technique is open to you.
 
@@ -157,8 +171,8 @@ A node is learned when its parents are learned and its mastery target is reached
 | App shell and UI (menus, loadout, skill web) | Tyrian, embedding Indigo through `tyrian-indigo-bridge` |
 | Rules engine | Pure Scala module with no Indigo or Tyrian dependency, shared by the game and tests (uses ujson to read the data files) |
 | Content | JSON data files in `assets/data/` (weapons, armour, techniques, skill web), embedded at build time |
-| Audio | 10 synthesised WAV sound effects and 2 composed MP3 music loops in `assets/audio/`, made by the `tools` module (no samples used) and played by the Indigo audio engine with a small compatibility shim (`AudioShim.scala`). `sbt "tools/run check-audio"` checks the files and runs in CI |
-| Asset tools | `modules/tools`, a JVM Scala module that draws the stage and fighters, synthesises the sounds and music, checks the audio and writes the third-party notices. The Kenzan fonts are still built by a Python script (`scripts/make-fonts.py`, it needs fontTools) and the browser tests are TypeScript |
+| Audio | 14 synthesised WAV sound effects and 2 composed MP3 music loops in `assets/audio/`, made by the `tools` module (no samples used) and played by the Indigo audio engine with a small compatibility shim (`AudioShim.scala`). `sbt "tools/run check-audio"` checks the files and runs in CI |
+| Asset tools | `modules/tools`, a JVM Scala module that draws the stage, fighters and Hazama close-ups, synthesises the sounds and music, checks the audio and writes the third-party notices. The Kenzan fonts are still built by a Python script (`scripts/make-fonts.py`, it needs fontTools) and the browser tests are TypeScript |
 | Hosting | GitHub Pages, deployed by GitHub Actions |
 
 Pinned versions: Indigo 0.22.0, Tyrian 0.14.0, ujson 4.4.3, Scala 3.10.1, Scala.js sbt plugin 1.23.0, sbt 1.13.2. Slice 0 verified this combination builds and runs. sbt 2.x is not used because `sbt-scalajs` 1.23.0 targets sbt 1.x.
@@ -180,7 +194,7 @@ docs/         DESIGN.md, ROADMAP.md
 
 ## Sound
 
-The sound effects are generated, not recorded. To change one, edit `Sounds.scala` in `modules/tools`, run `sbt "tools/run sounds"`, then `sbt "tools/run check-audio"`, which fails on files that are too quiet, have a DC offset, or sit too low to play on a phone speaker. Indigo loads and plays every sound. `AudioShim.scala` in the app runs before the game starts and works around three problems in Indigo 0.22.0's audio player, which no Indigo release fixes yet (checked up to 0.30.0-M6). It gives Indigo one shared audio context instead of one per sound, resumes it on taps, and hides `webkitAudioContext` so Indigo avoids a decoding path that no longer works. Details are in `docs/DESIGN.md`. The speaker button in the duel mutes everything, including menu clicks.
+The sound effects are generated, not recorded. To change one, edit `Sounds.scala` in `modules/tools`, run `sbt "tools/run sounds"`, then `sbt "tools/run check-audio"`, which fails on files that are too quiet, have a DC offset, or sit too low to play on a phone speaker. The four moment sounds (`moment-start`, `slash`, `clang`, `catch`) are made the same way. Indigo loads and plays every sound. `AudioShim.scala` in the app runs before the game starts and works around three problems in Indigo 0.22.0's audio player, which no Indigo release fixes yet (checked up to 0.30.0-M6). It gives Indigo one shared audio context instead of one per sound, resumes it on taps, and hides `webkitAudioContext` so Indigo avoids a decoding path that no longer works. Details are in `docs/DESIGN.md`. The speaker button in the duel mutes everything, including menu clicks.
 
 The music is composed in code too. `sbt "tools/run music"` (`Music.scala` in `modules/tools`) writes two 48-second loops in the in scale on D (D Eb G A Bb), with synthesised koto, shakuhachi, a reed drone and, in the duel piece, taiko: `music-menu.mp3` for the title and selection screens and `music-duel.mp3` for the tutorial and duels. Each loop's note releases and reverb are wrapped around to its start so it repeats without a seam. It needs ffmpeg with libmp3lame (on the PATH, or in `$FFMPEG`), so CI only checks that the files are there. The game plays one piece at a time at a quarter of full volume, well under the effects (`Music.scala`). It fades a new piece in over 2 seconds and the old one out over 0.75 seconds. Mute stops it, and the audio pauses while the tab is in the background.
 
@@ -195,6 +209,8 @@ If sound misbehaves on a device, open the game with `?debug=audio`. A status lin
 **Stage.** The duel is fought on a spring evening: Fuji at dusk, a torii and a pagoda, two cherry trees, clouds drifting and petals falling (some in front of the fighters). `sbt "tools/run stage"` paints the backdrop and clouds into `assets/stage/` from code (no assets from elsewhere); CI runs it with `--check`. The petals are animated in `SakuraStage.scala`.
 
 **Fighters.** Pixel-art samurai of about 70 px, drawn by `sbt "tools/run fighters"` into sprite sheets in `assets/fighters/` (CI runs it with `--check`). Each sheet is one fighter's look: the player in any weapon (katana, tanto, naginata) and armour (kimono, leather, lamellar), and each opponent in its own gear and colour. Every move is drawn per stance, since a High guard, cut or feint is not a Low one: idle, step, strike, guard, feint, parry, step back, hit, off balance, victory and defeat. `FighterSprite.scala` picks the move from the event on screen.
+
+**Hazama close-ups.** The armour, blades and sword guard of the moments (`assets/moments/`) are drawn by `sbt "tools/run moments"` in the same hard-pixel style (CI runs it with `--check`). The effects (sparks, slash lines, the gap, the incense timer) and the four stamp kanji (受 隙 斬 止, as 32x32 bitmaps in `Kanji.scala`) are drawn in the game at run time.
 
 **Fonts.** The game draws its text in Kenzan, its own pixel fonts: a 14 px display face (capitals, with kanji and katakana shapes such as 口 for O and 尺 for R) and a 9 px text face with small capitals. The pixels are in `scripts/fonts/kenzan.py`; `pip install fonttools` once, then `python3 scripts/make-fonts.py` writes the Indigo atlases (`assets/fonts/*.png`), their glyph tables (`FontData.scala`) and the web fonts (`assets/fonts/*.woff`). CI runs it with `--check`. The canvas is shown at a whole number of device pixels per scene pixel (`PixelScale.scala`), so pixel rows never differ in thickness; on a short screen up to 54 rows of empty grass at the bottom are cut off to keep the larger scale.
 

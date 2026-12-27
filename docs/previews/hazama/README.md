@@ -1,6 +1,6 @@
 # Hazama (間) preview art
 
-Preview images for the "Hazama" skill-moment proposal (attack: needle the gap, guard A: mirror, guard B: catch the blade). Nothing here is game code or a final asset.
+Preview images for the "Hazama" skill-moment proposal (attack: needle the gap, guard A: mirror, guard B: catch the blade). These were the reference for the moments now built in the game (`?features=moments`, see `docs/DESIGN.md` for the known differences). Nothing here is game code or a final asset: the game draws its own close-ups with `tools/run moments`.
 
 ## Regenerate
 
