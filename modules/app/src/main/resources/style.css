@@ -59,26 +59,28 @@ button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
    (16:9 or narrower) the same gutters lie over the canvas edges. */
 .stage { position: relative; }
 .gutter { position: absolute; top: 0; bottom: 0; z-index: 4; box-sizing: border-box; padding: 6px 5px;
-  width: max(clamp(60px, 9cqw, 104px), calc((100cqw - 480 * var(--scene-px)) / 2));
-  display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; pointer-events: none; }
+  width: var(--gutter, 64px);
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; pointer-events: none; }
+/* In a wide margin the controls keep a button's width instead of stretching. */
+.gutter > * { width: min(100%, 120px); }
 .gutter-left { left: 0; }
 .gutter-right { right: 0; }
 .gutter > * { pointer-events: auto; }
-.gutter-label { font-size: calc(9 * var(--ui-px)); letter-spacing: var(--ui-px); text-transform: uppercase; opacity: 0.65; text-align: center; pointer-events: none; }
+.gutter-label { font-size: var(--small); letter-spacing: var(--ui-px); text-transform: uppercase; opacity: 0.65; text-align: center; pointer-events: none; }
 .combat-controls { display: flex; flex-direction: column; gap: 6px; }
 .gutter button { font: inherit; color: #f1e6d2; background: #2b2420; border: 2px solid #5c4a1f; box-shadow: inset 0 -3px 0 #14110f;
   width: 100%; min-height: 46px; padding: 2px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
 .gutter button:disabled { opacity: 0.38; cursor: default; }
 .gutter button.primary { background: #a4161a; border-color: #e06a4a; }
 .ctl-big { font-family: var(--brush-family);  font-size: calc(14 * var(--btn-px)); }
-.ctl-small { font-size: calc(9 * var(--ui-px)); opacity: 0.8; }
+.ctl-small { font-size: var(--small); opacity: 0.8; }
 .gutter button.tech { background: rgba(74, 163, 162, 0.55); border-color: rgba(74, 163, 162, 0.9); font-size: var(--small); }
 .stance-widget { gap: 0; border: 2px solid #5c4a1f; }
 .stance-widget button { border: 0; border-bottom: 1px solid #14110f; box-shadow: none; min-height: 44px;  }
 .stance-widget button:last-child { border-bottom: 0; }
 .stance-widget button.active { background: #f2c14e; color: #14110f; }
 .stance-widget button.beats { box-shadow: inset 0 0 0 2px #f2c14e; }
-.gutter .menu-button { margin-bottom: auto; align-self: center; width: 46px; min-height: 40px; height: 40px; gap: 4px; }
+.gutter .menu-button { margin-bottom: auto; width: 46px; min-height: 40px; height: 40px; gap: 4px; }
 .menu-button span { display: block; width: 18px; height: 2px; background: #f1e6d2; }
 .menu-button.open { background: #f2c14e; }
 .menu-button.open span { background: #14110f; }

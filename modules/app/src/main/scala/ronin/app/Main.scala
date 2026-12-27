@@ -371,7 +371,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     val extra = duel.reactionTicks(FighterId.Player)
     val switches = p.reactions.map { a =>
       val name = Narration.actionName(a)
-      control(model, s"$name +$extra", name, s"+$extra · 1 pip", "react", Lessons.allowsReaction(model.lesson, Some(a)), Msg.PlayerReacted(Some(a)),
+      control(model, s"$name +$extra", name, s"+$extra", "react", Lessons.allowsReaction(model.lesson, Some(a)), Msg.PlayerReacted(Some(a)),
         s"Switch to $name: costs $extra extra ticks and a balance pip")
     }
     val chosen = Narration.actionName(p.playerAction)

@@ -1,21 +1,35 @@
-// Keeps pixel art on whole device pixels. The 480x270 canvas is drawn at the largest whole number of device pixels
-// per scene pixel that fits the stage (--scene-px); text in the Kenzan pixel fonts uses whole device pixels too
-// (--text-px, about 1.25 CSS px, for the text face; --ui-px, about 1 CSS px, for the display face). Fractional scales make some pixel rows thicker than others.
+// Keeps pixel art on whole device pixels, and leaves room for the side columns.
+//
+// --scene-px: CSS px per canvas pixel. The 480x270 canvas is drawn at a whole number of device pixels per scene
+//   pixel: the largest that still leaves the two side columns their minimum width beside it, or, when even 1x
+//   leaves no such room (16:9 and narrower screens), the largest that fits, with the columns over its edges.
+// --gutter: width of each side column, in CSS px.
+// --text-px, --ui-px, --btn-px: CSS px per font pixel for the Kenzan fonts (whole device pixels): about 1.25 CSS px
+//   for the text face, 1 for headings, 0.75 in side columns narrower than 90 CSS px.
+// Fractional scales make some pixel rows thicker than others.
 (function () {
+  var MIN_GUTTER = 64; // CSS px: room for a 44 px button with its frame and padding, and a word like STRIKE
   var root = document.documentElement;
   var observed = null;
+  function devicePx(css, dpr) { return Math.max(1, Math.round(css * dpr)) / dpr + 'px'; }
   function apply() {
     var dpr = window.devicePixelRatio || 1;
     var stage = document.querySelector('.stage');
     var w = stage && stage.clientWidth ? stage.clientWidth : window.innerWidth;
     var h = stage && stage.clientHeight ? stage.clientHeight : window.innerHeight;
-    var k = Math.max(1, Math.floor(Math.min((w * dpr) / 480, (h * dpr) / 270) + 1e-6));
+    var fits = function (k, room) { return (480 * k) / dpr + 2 * room <= w + 1e-6 && (270 * k) / dpr <= h + 1e-6; };
+    var k = Math.floor(Math.min((w * dpr) / 480, (h * dpr) / 270) + 1e-6);
+    while (k > 1 && !fits(k, MIN_GUTTER)) k--;
+    k = Math.max(1, k);
+    var beside = fits(k, MIN_GUTTER);
+    var canvas = (480 * k) / dpr;
+    var gutter = beside ? (w - canvas) / 2 : Math.min(104, Math.max(60, w * 0.09));
     root.style.setProperty('--scene-px', k / dpr + 'px');
+    root.style.setProperty('--gutter', gutter + 'px');
+    root.dataset.gutters = beside ? 'beside' : 'over';
     root.style.setProperty('--text-px', Math.max(1, Math.ceil(dpr * 1.25 - 1e-6)) / dpr + 'px');
-    // Display-face text outside the canvas (headings, buttons) is about 1 CSS px per font pixel: it is wide.
-    root.style.setProperty('--ui-px', Math.max(1, Math.round(dpr)) / dpr + 'px');
-    // The narrow side columns: about 0.75 CSS px, so a word like STRIKE fits.
-    root.style.setProperty('--btn-px', Math.max(1, Math.round(dpr * 0.75)) / dpr + 'px');
+    root.style.setProperty('--ui-px', devicePx(1, dpr));
+    root.style.setProperty('--btn-px', devicePx(gutter >= 90 ? 1 : 0.75, dpr));
     if (stage && stage !== observed && window.ResizeObserver) {
       observed = stage;
       new ResizeObserver(apply).observe(stage);
