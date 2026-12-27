@@ -50,8 +50,8 @@ final case class Difficulty(gapPx: Int, sway: Int, speed: Int, timeLimitMs: Int)
   *     lethal blows included. Always. Otherwise, when the strike would land by breaking the player's held guard,
   *     `GuardBreakChance` percent.
   *   - Cooldown and cap: a moment needs more than `Cooldown` rounds since the last one and fewer than `MaxPerDuel` so
-  *     far. A last-ditch guard moment ignores both limits (a blow that would nearly kill you always gets its moment),
-  *     but still counts toward the cap, so it uses up an ordinary moment.
+  *     far. A last-ditch guard moment ignores only the cooldown (a blow that would nearly kill you gets its moment
+  *     unless the cap is spent), and it counts toward the cap like any other.
   *
   * All chances come from the moments' own seeded stream, not the duel's, so a failed moment leaves the duel exactly as
   * it would have played with moments off.

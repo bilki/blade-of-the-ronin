@@ -186,6 +186,7 @@ class MomentsSuite extends munit.FunSuite:
     val action = Action.UseTechnique(Techniques.PowerStrike)
     val seeds  = Seeds.filter(s => kindOf(round(start(s), action, Guard)._1).contains(MomentKind.Attack))
     assert(seeds.nonEmpty)
+    var strictlyMore = 0
     for s <- seeds do
       val (paused, _) = round(start(s), action, Guard)
       val (plainPaused, _) = round(start(s), Strike, Guard)
@@ -193,7 +194,9 @@ class MomentsSuite extends munit.FunSuite:
         val (powered, frames) = Duel.resolveMoment(paused, true).toOption.get
         val (plain, _)        = Duel.resolveMoment(plainPaused, true).toOption.get
         assert(powered.opponent.health <= plain.opponent.health, s"seed $s")
+        if powered.opponent.health < plain.opponent.health then strictlyMore += 1
         assert(!events(frames).exists(_.isInstanceOf[TechniqueUsed]), s"seed $s")
+    assert(strictlyMore > 0, "power strike never did extra damage on a passed attack")
   }
 
   test("ordinary moments in a full duel stay within the cap") {
