@@ -6,6 +6,7 @@ import ronin.rules.Duel
 import ronin.rules.DuelEvent
 import ronin.rules.FighterId
 import ronin.rules.HitLocation
+import ronin.rules.MomentKind
 import ronin.rules.Pending
 import ronin.rules.Stance
 import ronin.rules.StrikeResult
@@ -49,6 +50,7 @@ object Narration:
     case DuelEvent.Interrupted(_)                       => Some(55)
     case DuelEvent.Struck(_, StrikeResult.Parried)      => Some(60)
     case DuelEvent.BalanceBroken(_)                     => Some(50)
+    case DuelEvent.MomentStarted(_) | DuelEvent.MomentResolved(_, _) => Some(45)
     case DuelEvent.Struck(_, StrikeResult.Blocked)      => Some(40)
     case DuelEvent.Struck(_, StrikeResult.Whiff)        => Some(30)
     case DuelEvent.StandoffEnded(_, _, _)               => Some(20)
@@ -85,6 +87,12 @@ object Narration:
     case DuelEvent.Struck(_, StrikeResult.Parried)                => s"You parried $foe"
     case DuelEvent.BalanceBroken(FighterId.Player)                => "You are off balance"
     case DuelEvent.BalanceBroken(_)                               => s"$foe is off balance"
+    case DuelEvent.MomentStarted(MomentKind.Attack)               => s"A gap opens in $foe's guard"
+    case DuelEvent.MomentStarted(_)                               => s"$foe's blow is coming: catch it"
+    case DuelEvent.MomentResolved(MomentKind.Attack, true)        => "You found the gap"
+    case DuelEvent.MomentResolved(MomentKind.Attack, false)       => "The gap closed"
+    case DuelEvent.MomentResolved(_, true)                        => "You caught the blade"
+    case DuelEvent.MomentResolved(_, false)                       => "You missed the catch"
     case DuelEvent.Struck(FighterId.Player, StrikeResult.Blocked) => s"$foe blocked you"
     case DuelEvent.Struck(_, StrikeResult.Blocked)                => s"You blocked $foe"
     case DuelEvent.Struck(FighterId.Player, StrikeResult.Whiff)   => "You missed"
@@ -175,6 +183,8 @@ object Narration:
       case DuelEvent.Lured(who)                     => List(Label(who, "Lured", tone(who, goodForTarget = false)))
       case DuelEvent.Interrupted(who)               => List(Label(who, "Too late", tone(who, goodForTarget = false)))
       case DuelEvent.Recovering(who)                => List(Label(who, "Recovering", Tone.Neutral))
+      case DuelEvent.MomentResolved(_, true)        => List(Label(FighterId.Player, "Seized", Tone.Good))
+      case DuelEvent.MomentResolved(_, false)       => List(Label(FighterId.Player, "Missed", Tone.Bad))
       case _                                        => Nil
 
   /** One or two words over a fighter who was just wounded: what the wound does to them. */
@@ -232,10 +242,12 @@ object Narration:
       case DuelEvent.Recovering(who)           => s"${name(who)} ${was(who)} still recovering and sat the moment out."
       case DuelEvent.Ended(FighterId.Player)   => "Victory."
       case DuelEvent.Ended(FighterId.Opponent) => "Defeat."
-      case DuelEvent.MomentStarted(ronin.rules.MomentKind.Attack) => "A gap opens in the guard."
-      case DuelEvent.MomentStarted(_)                 => "A blow comes in: catch it."
-      case DuelEvent.MomentResolved(_, true)          => "You seized the moment."
-      case DuelEvent.MomentResolved(_, false)         => "The moment slipped away."
+      case DuelEvent.MomentStarted(MomentKind.Attack)         => s"A gap opened in $foe's guard."
+      case DuelEvent.MomentStarted(_)                         => s"$foe's blow came in, and there was a moment to catch it."
+      case DuelEvent.MomentResolved(MomentKind.Attack, true)  => "You put the cut through the gap."
+      case DuelEvent.MomentResolved(MomentKind.Attack, false) => "The gap closed before the cut got through."
+      case DuelEvent.MomentResolved(_, true)                  => "You caught the blade and turned the blow aside."
+      case DuelEvent.MomentResolved(_, false)                 => "You missed the catch."
       case DuelEvent.StandoffEnded(p, o, edge) =>
         val who = edge match
           case Some(FighterId.Player)   => " You have the edge."

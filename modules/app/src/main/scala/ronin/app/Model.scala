@@ -6,6 +6,7 @@ import ronin.rules.Archetype
 import ronin.rules.Armour
 import ronin.rules.Duel
 import ronin.rules.Loadout
+import ronin.rules.MomentKind
 import ronin.rules.Preset
 import ronin.rules.Mastery
 import ronin.rules.Ruleset
@@ -31,6 +32,7 @@ enum Msg:
   case ToggleTechnique(technique: TechniqueDef)
   case ToggleLethal
   case ToggleMute
+  case ToggleAssist
   case MenuButtonPressed
   case OpenOpponents
   case PickOpponent(archetype: Archetype)
@@ -104,6 +106,14 @@ final case class ShownLabel(id: Int, label: Narration.Label, x: Double, y: Doubl
   *   Where the player is in the guided tutorial, while it runs. See `Lessons`.
   * @param menuOpen
   *   Whether the duel's pause menu is showing.
+  * @param assist
+  *   Moments feature only: the rules play every Hazama moment for the player. Kept for the session.
+  * @param momentsSeen
+  *   The kinds of moment the player has played this session. A repeat skips the hit-stop and the trigger.
+  * @param momentActive
+  *   True while a moment mini-game runs in the game. All duel controls and the menu are off.
+  * @param debugMoment
+  *   `?moment=` with the moments feature: play this kind on the first duel, once.
   */
 final case class Model(
     gameReady: Boolean,
@@ -127,5 +137,9 @@ final case class Model(
     features: Features,
     opponent: Archetype,
     lesson: Option[Lessons.State] = None,
-    menuOpen: Boolean = false
+    menuOpen: Boolean = false,
+    assist: Boolean = false,
+    momentsSeen: Set[MomentKind] = Set.empty,
+    momentActive: Boolean = false,
+    debugMoment: Option[MomentKind] = None
 )

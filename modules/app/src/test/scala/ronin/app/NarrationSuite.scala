@@ -149,3 +149,17 @@ class NarrationSuite extends munit.FunSuite:
     events.foreach(e => assert(Narration.describe(e, duel).endsWith("."), e.toString))
     assert(Narration.opening(duel).contains("Kenji the Patient"))
   }
+
+  test("moments have log lines, headlines and labels") {
+    val all = for kind <- MomentKind.values.toList; ev <- List(MomentStarted(kind), MomentResolved(kind, true), MomentResolved(kind, false)) yield ev
+    all.foreach(e => assert(Narration.describe(e, duel).endsWith("."), e.toString))
+    assertEquals(Narration.describe(MomentStarted(MomentKind.Attack), duel), "A gap opened in Kenji's guard.")
+    assertEquals(Narration.headline(List(MomentStarted(MomentKind.GuardCatch)), duel), "Kenji's blow is coming: catch it")
+    assertEquals(Narration.headline(List(MomentResolved(MomentKind.Attack, true)), duel), "You found the gap")
+    // The blow that follows a moment is still the news.
+    assertEquals(Narration.headline(List(MomentResolved(MomentKind.Attack, true), hit(Player, HitLocation.Head)), duel), "You cut Kenji's head")
+    assertEquals(Narration.labels(MomentResolved(MomentKind.GuardCatch, true), duel), List(Label(Player, "Seized", Tone.Good)))
+    assertEquals(Narration.labels(MomentResolved(MomentKind.GuardCatch, false), duel), List(Label(Player, "Missed", Tone.Bad)))
+    assertEquals(Narration.labels(MomentStarted(MomentKind.Attack), duel), Nil)
+  }
+

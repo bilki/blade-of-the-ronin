@@ -4,6 +4,7 @@ import cats.effect.IO
 import ronin.game.DuelGame
 import ronin.game.GameMsg
 import ronin.game.Layout
+import ronin.game.MomentDebug
 import ronin.game.Model as GameModel
 import ronin.game.Piece
 import ronin.rules.Action
@@ -61,7 +62,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         tutorialStep = Some(0),
         muted = false,
         features = features,
-        opponent = Archetypes.default
+        opponent = Archetypes.default,
+        debugMoment = MomentFlow.debugKind(features, org.scalajs.dom.window.location.search)
       ),
       Cmd.Run(IO.sleep(50.millis))(_ => Msg.LaunchGame)
     )
@@ -107,8 +109,25 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       (model.copy(gameReady = true), Cmd.None)
 
     case Msg.FromGame(GameMsg.PlaybackFinished) =>
-      val lesson = model.lesson.map(s => if s.phase == Lessons.Phase.Playing then s.copy(phase = Lessons.Phase.Done) else s)
-      (model.copy(busy = false, message = model.pending, lesson = lesson), Cmd.None)
+      model.duel.flatMap(d => MomentFlow.next(d, model.assist, model.momentsSeen).map(d -> _)) match
+        case _ if model.momentActive => (model, Cmd.None)
+        case Some((paused, play: MomentFlow.Step.Play)) =>
+          // The round is paused: the game plays the mini-game, and the controls stay off until it answers.
+          (model.copy(busy = true, momentActive = true, menuOpen = false, message = model.pending), bridge.publish(MomentFlow.start(paused, play)))
+        case Some((paused, MomentFlow.Step.Assist)) =>
+          resolveMoment(model.copy(message = model.pending), paused, None)
+        case None => playbackFinished(model)
+
+    case Msg.FromGame(GameMsg.MomentDone(passed)) =>
+      (model.duel, model.momentActive) match
+        case (Some(duel), true) =>
+          val kind = duel.pendingMoment.map(_.kind)
+          val seen = model.momentsSeen ++ kind
+          if duel.pendingMoment.isDefined then resolveMoment(model.copy(momentActive = false, momentsSeen = seen), duel, Some(passed))
+          else
+            // A debug moment: nothing was pending, so there is nothing to resolve. Hand the scene back.
+            (model.copy(momentActive = false, busy = false, momentsSeen = seen), bridge.publish(GameMsg.Show(duel, Nil)))
+        case _ => (model, Cmd.None)
 
     case Msg.FromGame(GameMsg.EventShown(event, duel)) =>
       val added = Narration.labels(event, duel).zipWithIndex.map { (label, i) =>
@@ -129,7 +148,11 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       (model.copy(labels = model.labels.filterNot(_.id == id)), Cmd.None)
 
     case Msg.ToggleMenu =>
-      (model.copy(menuOpen = !model.menuOpen), Cmd.None)
+      // The menu button sits over the game's corner, where a moment's pointer input can land.
+      if model.momentActive then (model, Cmd.None) else (model.copy(menuOpen = !model.menuOpen), Cmd.None)
+
+    case Msg.ToggleAssist =>
+      (model.copy(assist = !model.assist), Cmd.None)
 
     case Msg.FromMenu(msg) =>
       update(model.copy(menuOpen = false))(msg)
@@ -234,19 +257,26 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       (model, Cmd.Run(IO(scala.util.Random.nextLong()))(Msg.DuelSeeded(_)))
 
     case Msg.DuelSeeded(seed) =>
-      val duel = Duel.initial(seed, model.rules, Progression.forDuel(model.features, model.loadout), Progression.foe(model.features, model.opponent))
+      val duel = Duel.initial(
+        seed, model.rules, Progression.forDuel(model.features, model.loadout), Progression.foe(model.features, model.opponent),
+        moments = Progression.moments(model.features)
+      )
+      // Debug hook: `?features=moments&moment=attack|catch|mirror` plays that moment once, right over the first duel.
+      val debug = model.debugMoment.map(kind => MomentDebug.start(kind, duel))
       (
         model.copy(
           duel = Some(duel),
-          busy = false,
           message = Narration.StandoffHeadline,
           pending = "",
           labels = Nil,
           log = Vector(Narration.opening(duel)),
           logOpen = false,
-          lesson = None
+          lesson = None,
+          busy = debug.isDefined,
+          momentActive = debug.isDefined,
+          debugMoment = None
         ),
-        bridge.publish(GameMsg.Show(duel, Nil))
+        Cmd.Batch(bridge.publish(GameMsg.Show(duel, Nil)) :: debug.map(bridge.publish).toList)
       )
 
     case Msg.OpeningStance(stance) =>
@@ -297,6 +327,23 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
     case Msg.FullscreenChanged(active) =>
       (model.copy(fullscreen = active), Cmd.None)
+
+  /** Playback of a Show is over and no moment follows: the player may act again. */
+  private def playbackFinished(model: Model): (Model, Cmd[IO, Msg]) =
+    val lesson = model.lesson.map(s => if s.phase == Lessons.Phase.Playing then s.copy(phase = Lessons.Phase.Done) else s)
+    (model.copy(busy = false, message = model.pending, lesson = lesson), Cmd.None)
+
+  /** Resolves the pending moment of the paused `duel`: with the player's result, or by the assist (None). Plays the rest of the round. */
+  private def resolveMoment(model: Model, duel: Duel, passed: Option[Boolean]): (Model, Cmd[IO, Msg]) =
+    val resolved = passed.fold(Duel.autoResolve(duel))(Duel.resolveMoment(duel, _))
+    resolved match
+      case Right((next, frames)) =>
+        val (progressed, unlocked) = recordProgress(model, frames)
+        val narrated = narrate(progressed, next, frames, unlocked)
+        val noted    = if passed.isEmpty then narrated.copy(log = narrated.log :+ "Assist: the moment was played for you.") else narrated
+        (noted.copy(duel = Some(next), busy = true, momentActive = false), bridge.publish(GameMsg.Show(duel, frames)))
+      case Left(error) =>
+        (model.copy(message = error, busy = false, momentActive = false), bridge.publish(GameMsg.Show(duel, Nil)))
 
   /** Plays the committed round with the player's hold (None) or reaction. */
   private def resolveRound(model: Model, duel: Duel, reaction: Option[Action]): (Model, Cmd[IO, Msg]) =
@@ -458,7 +505,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
   /** Right thumb: ink rings. Strike on top, Guard left, Feint right, Wait below; while reacting, Hold and Guard. */
   private def rightGutter(model: Model): Html[Msg] =
-    val menu = button(`class` := (if model.menuOpen then "menu-button open" else "menu-button"), title := "Menu", attribute("aria-label", "Menu"), onClick(Msg.ToggleMenu))(
+    val menu = button(`class` := (if model.menuOpen then "menu-button open" else "menu-button"), title := "Menu", attribute("aria-label", "Menu"), onClick(Msg.ToggleMenu), disabled(model.momentActive))(
       span(), span(), span()
     )
     val body = model.duel.toList.flatMap { d =>
@@ -504,13 +551,17 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       val fullscreen =
         if Display.fullscreenSupported then List(item(if model.fullscreen then "Exit fullscreen" else "Fullscreen", Msg.FullscreenToggled))
         else Nil
+      val assist =
+        if model.features.moments then
+          List(item(if model.assist then "Assist: on" else "Assist: off", Msg.ToggleAssist, title := "Moments play themselves, with a chance of failing"))
+        else Nil
       List(
         div(`class` := "pause", onClick(Msg.ToggleMenu))(
           div(`class` := "pause-box", onClick(Msg.NoOp))(
             List[Html[Msg]](h3(`class` := "pause-title")("Paused"), item("Resume", Msg.NoOp, `class` := "primary")) ++ session ++ List(
               item("Log", Msg.ToggleLog, title := "Everything that happened in this duel"),
               item(if model.muted then "Sound: off" else "Sound: on", Msg.ToggleMute, attribute(MenuClicks.Silent, "true"), title := (if model.muted then "Unmute" else "Mute"))
-            ) ++ fullscreen :+ item("Quit to title", Msg.QuitToTitle)
+            ) ++ assist ++ fullscreen :+ item("Quit to title", Msg.QuitToTitle)
           )
         )
       )

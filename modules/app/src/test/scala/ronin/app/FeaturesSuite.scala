@@ -10,7 +10,8 @@ class FeaturesSuite extends munit.FunSuite:
     assertEquals(Features.parse(""), Features.Off)
     assertEquals(Features.parse("?"), Features.Off)
     assertEquals(Features.parse("?foo=bar"), Features.Off)
-    assertEquals(Features.Off, Features(skillWeb = false, techniques = false))
+    assertEquals(Features.Off, Features(skillWeb = false, techniques = false, moments = false))
+    assert(!Features.Off.moments)
   }
 
   test("features are read from the query string") {
@@ -19,6 +20,8 @@ class FeaturesSuite extends munit.FunSuite:
     assertEquals(Features.parse("?features=skills,techniques"), Features(true, true))
     assertEquals(Features.parse("?x=1&features=techniques,skills&y=2"), Features(true, true))
     assertEquals(Features.parse("?features=Skills, TECHNIQUES"), Features(true, true))
+    assertEquals(Features.parse("?features=moments"), Features(skillWeb = false, techniques = false, moments = true))
+    assertEquals(Features.parse("?features=skills,moments"), Features(true, false, true))
   }
 
   test("unknown feature names are ignored") {
@@ -166,4 +169,17 @@ class LoadoutEditingSuite extends munit.FunSuite:
       next
     }
     assert(result.isValid)
+  }
+
+  test("a duel has moments only when the feature is on") {
+    assert(!Progression.moments(Features.Off))
+    assert(Progression.moments(Features.parse("?features=moments")))
+    def duel(on: Boolean) = Duel.initial(5L, moments = Progression.moments(Features(false, false, on)))
+    assert(!duel(false).momentsEnabled)
+    assert(duel(true).momentsEnabled)
+  }
+
+  test("query parameters are read by name, lowercased") {
+    assertEquals(Features.param("?features=moments&moment=ATTACK", "moment"), Some("attack"))
+    assertEquals(Features.param("?x=1", "moment"), None)
   }

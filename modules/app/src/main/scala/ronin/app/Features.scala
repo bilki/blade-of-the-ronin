@@ -6,20 +6,23 @@ import ronin.rules.Mastery
 import ronin.rules.Perks
 import ronin.rules.Skills
 
-/** Switches for features that are built and tested but hidden for now. Both are off by default.
+/** Switches for features that are built and tested but hidden for now. All are off by default.
   *
   * They exist because progression and special techniques need a decision about persistent characters and cheating protection (for player against player),
-  * which in turn needs a backend. Turn them on with a URL query: `?features=skills,techniques`.
+  * which in turn needs a backend. Turn them on with a URL query: `?features=skills,techniques,moments`.
   *
   * @param skillWeb
   *   Mastery tracking and the skill web. Off: no mastery is counted, and the player has every tell and every technique open from the start.
   * @param techniques
   *   Techniques in loadouts and duels, for the player and for opponents. Off: nobody uses any.
+  * @param moments
+  *   Hazama moments: short mini-games that can pause a round (`?features=moments`). Off: duels never contain one, and the
+  *   assist setting is not offered.
   */
-final case class Features(skillWeb: Boolean, techniques: Boolean)
+final case class Features(skillWeb: Boolean, techniques: Boolean, moments: Boolean = false)
 
 object Features:
-  val Off: Features = Features(skillWeb = false, techniques = false)
+  val Off: Features = Features(skillWeb = false, techniques = false, moments = false)
 
   /** Reads `features=a,b` from a URL query string such as `?features=skills,techniques&x=1`. Unknown names are ignored. */
   def parse(query: String): Features =
@@ -32,7 +35,14 @@ object Features:
         case _                        => Nil
       )
       .toSet
-    Features(skillWeb = names.contains("skills"), techniques = names.contains("techniques"))
+    Features(skillWeb = names.contains("skills"), techniques = names.contains("techniques"), moments = names.contains("moments"))
+
+  /** The value of `key` in a URL query string such as `?moment=attack&x=1`, lowercased. */
+  def param(query: String, key: String): Option[String] =
+    query.stripPrefix("?").split("&").toList.flatMap(_.split("=", 2) match
+      case Array(`key`, value) => Some(value.trim.toLowerCase)
+      case _                   => None
+    ).headOption
 
   def fromLocation: Features = parse(org.scalajs.dom.window.location.search)
 
@@ -42,6 +52,9 @@ object Progression:
   /** The perks the player has: earned in the skill web when it is on, everything open when it is off. */
   def perks(features: Features, mastery: Mastery): Perks =
     if features.skillWeb then Skills.perks(ronin.rules.Catalog.default, mastery) else Perks.Open
+
+  /** Whether new duels contain Hazama moments. */
+  def moments(features: Features): Boolean = features.moments
 
   /** The loadout the player takes into a duel. */
   def forDuel(features: Features, loadout: Loadout): Loadout =
