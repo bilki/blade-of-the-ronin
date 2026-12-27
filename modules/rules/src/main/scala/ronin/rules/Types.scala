@@ -127,6 +127,12 @@ enum DuelEvent derives CanEqual:
   case Struck(who: FighterId, result: StrikeResult)
   case Ended(winner: FighterId)
 
+  /** The round paused for a Hazama moment (see `Moments`). Only in duels with moments on. */
+  case MomentStarted(kind: MomentKind)
+
+  /** The player passed or failed the moment. What follows is its outcome. */
+  case MomentResolved(kind: MomentKind, passed: Boolean)
+
   /** The standoff is over. `edge` is the fighter whose stance beat the other's, if any. */
   case StandoffEnded(playerStance: Stance, opponentStance: Stance, edge: Option[FighterId])
 

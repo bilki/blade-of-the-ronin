@@ -10,6 +10,9 @@ import tyrian.TyrianIndigoBridge
 /** What is currently being animated and for how many frames. */
 final case class Effect(event: DuelEvent, age: Int, before: Duel)
 
+/** A Hazama moment being played over the frozen duel. */
+final case class ActiveMoment(run: MomentLogic.Run, info: MomentScene.Info)
+
 /** Presentation state. The rules live in the Tyrian shell; this model only plays back what it is sent. */
 final case class Model(
     announcedReady: Boolean,
@@ -25,7 +28,8 @@ final case class Model(
     round: List[Frame] = Nil,
     reason: String = "",
     music: MusicState = Music.Silent,
-    wantedMusic: Option[Piece] = None
+    wantedMusic: Option[Piece] = None,
+    moment: Option[ActiveMoment] = None
 )
 
 type Bridge = TyrianIndigoBridge[IO, GameMsg, Model]
@@ -53,7 +57,7 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
             .withClearColor(RGBA.fromHexString("14110f"))
         )
         .withSubSystems(tyrian)
-        .withAssets(Sound.all ++ Music.assets ++ Type.assets ++ SakuraStage.assets ++ FighterSprite.assets)
+        .withAssets(Sound.all ++ Music.assets ++ Type.assets ++ SakuraStage.assets ++ FighterSprite.assets ++ MomentArt.assets)
         .withFonts(Type.fonts)
     )
 
@@ -70,6 +74,9 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
     case FrameTick if !model.announcedReady =>
       Outcome(model.copy(announcedReady = true)).addGlobalEvents(tyrian.send(GameMsg.Ready))
 
+    case FrameTick if model.moment.isDefined =>
+      momentTick(context, model.copy(music = Music.step(model.music, if model.muted then None else model.wantedMusic)))
+
     case FrameTick =>
       tick(model.copy(music = Music.step(model.music, if model.muted then None else model.wantedMusic)))
 
@@ -77,6 +84,13 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
       // The lead meter keeps showing the last settled state until this playback is over, so it moves once per round.
       val fresh = if frames.isEmpty then model.copy(settled = before, reason = if before.standoff then "" else model.reason) else model
       Outcome(fresh.copy(shown = before, queue = frames, effect = None, playing = frames.nonEmpty, roundStart = before, round = frames))
+
+    case tyrian.TyrianEvent.Receive(GameMsg.StartMoment(before, kind, difficulty, seenBefore)) =>
+      // The duel stays frozen as it is (the effect on screen stops ageing) while the moment is played over it.
+      MomentInput.start()
+      val active = ActiveMoment(MomentLogic.start(kind, difficulty, seenBefore), MomentScene.info(before))
+      Outcome(model.copy(shown = before, queue = Nil, playing = false, moment = Some(active)))
+        .addGlobalEvents(Batch.fromList(if model.muted then Nil else List(Sound.play(Sound.MomentStart))))
 
     case tyrian.TyrianEvent.Receive(GameMsg.SetMuted(muted)) =>
       // Unmuting is confirmed with a click. Muting is silent.
@@ -95,6 +109,21 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
 
     case _ =>
       Outcome(model)
+
+  /** One frame of a moment: feeds it the time and the pointer, plays its sounds, hands control back when it is over. */
+  private def momentTick(context: Context[Unit], model: Model): Outcome[Model] =
+    model.moment match
+      case None => Outcome(model)
+      case Some(active) =>
+        val dt   = math.min(100.0, context.frame.time.delta.toDouble * 1000)
+        val next = MomentLogic.step(active.run, dt, MomentInput.drain())
+        val sounds = Sound.forMoment(active.run, next)
+        val play   = if model.muted then Nil else sounds
+        if next.finished then
+          MomentInput.stop()
+          Outcome(model.copy(moment = None))
+            .addGlobalEvents(Batch.fromList(tyrian.send(GameMsg.MomentDone(next.result.contains(true))) :: play))
+        else Outcome(model.copy(moment = Some(active.copy(run = next)))).addGlobalEvents(Batch.fromList(play))
 
   /** Advances playback by one frame: age the current effect, or move on to the next queued frame. */
   private def tick(model: Model): Outcome[Model] =
@@ -122,7 +151,11 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
     _ => Outcome(viewModel)
 
   def present(context: Context[Unit], model: Model, viewModel: Unit): Outcome[SceneUpdateFragment] =
-    Outcome(SceneUpdateFragment(DuelScene.render(model, context.frame.time.running.toDouble)).withAudio(Music.audio(model.music)))
+    val seconds = context.frame.time.running.toDouble
+    val scene   = model.moment match
+      case None         => DuelScene.render(model, seconds)
+      case Some(active) => MomentScene.render(DuelScene.render(model.copy(headline = "", subline = ""), seconds), active.run, active.info, seconds * 1000)
+    Outcome(SceneUpdateFragment(scene).withAudio(Music.audio(model.music)))
 
 object DuelGame:
   /** Frames each event stays on screen (60 frames per second). */
