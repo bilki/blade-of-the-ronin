@@ -51,7 +51,7 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
             .withClearColor(RGBA.fromHexString("14110f"))
         )
         .withSubSystems(tyrian)
-        .withAssets(Sound.all ++ Type.assets)
+        .withAssets(Sound.all ++ Type.assets ++ SakuraStage.assets)
         .withFonts(Type.fonts)
     )
 

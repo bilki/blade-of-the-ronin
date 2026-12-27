@@ -10,7 +10,7 @@ import ronin.rules.StrikeResult
 /** Draws the duel with placeholder boxes. */
 object DuelScene:
 
-  import Layout.{BodyH, BodyTop, BodyW, CellWidth, GroundY, bodyX}
+  import Layout.{BodyH, BodyTop, BodyW, CellWidth, bodyX}
 
   private val Spark = Palette.spark
 
@@ -39,9 +39,10 @@ object DuelScene:
 
   def render(model: Model, seconds: Double): Batch[SceneNode] =
     Batch.fromList(
-      background ++
+      SakuraStage.back(seconds) ++
         fighter(model, FighterId.Player, seconds) ++
         fighter(model, FighterId.Opponent, seconds) ++
+        SakuraStage.front(seconds) ++
         strikeLine(model, seconds) ++
         effects(model) ++
         Hud.render(model.shown, model.settled, seconds) ++
@@ -62,16 +63,6 @@ object DuelScene:
         }
     }
 
-  private def background: List[SceneNode] =
-    List(
-      box(0, 0, 480, 80, Palette.skyTop),
-      box(0, 80, 480, 60, Palette.skyMid),
-      box(0, 140, 480, 50, Palette.skyHorizon),
-      box(0, 170, 480, 20, Palette.mist),
-      box(0, GroundY, 480, 80, Palette.grass),
-      box(0, GroundY + 40, 480, 40, Palette.grassDark)
-    )
-
   private def fighter(model: Model, id: FighterId, seconds: Double): List[SceneNode] =
     val f     = model.shown.fighter(id)
     val x     = bodyX(f.position)
@@ -84,7 +75,12 @@ object DuelScene:
     val own   = if id == FighterId.Player then Palette.ink else RGBA.fromHexString(model.shown.archetype.color)
     val color = if flashing then Palette.steel else own
 
-    val body = List(
+    // A one-pixel ink outline keeps every fighter's colour clear of the mountain and the blossom behind it.
+    val outline = List(
+      box(x - 1, BodyTop - 1, BodyW + 2, BodyH + 1, Palette.ink),
+      box(x + 2, BodyTop - 13, 12, 13, Palette.ink)
+    )
+    val body = outline ++ List(
       box(x, BodyTop, BodyW, BodyH, color),
       box(x + 3, BodyTop - 12, 10, 12, color)
     )
