@@ -119,7 +119,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
           // A wound's label sits over the wound figure, where the wound shows, so it never stacks into the top bar.
           case DuelEvent.Wounded(_, _, _) => ShownLabel(model.nextLabel + i, label, x, WoundLabelY)
           case _ =>
-            val stacked = model.labels.count(l => l.label.over == label.over && l.y != WoundLabelY) + i
+            // Two lanes over the head, so labels never climb into the status bar and caption.
+            val stacked = (model.labels.count(l => l.label.over == label.over && l.y != WoundLabelY) + i) % LabelLanes
             ShownLabel(model.nextLabel + i, label, x, LabelTop - stacked * LabelStep)
       }
       val expiries = added.map(l => Cmd.Run(IO.sleep(LabelLife))(_ => Msg.LabelExpired(l.id)))
@@ -317,9 +318,10 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         (model.copy(message = error), Cmd.None)
 
   /** Where a fighter's first label starts, in scene pixels: just above the head. Later ones stack upward. Wound labels go under the feet. */
-  private val LabelTop  = Layout.BodyTop - 30.0
+  private val LabelTop  = Layout.BodyTop - 14.0
+  private val LabelLanes = 2
   private val WoundLabelY = Layout.GroundY + 10.0
-  private val LabelStep = 22.0 // a label rises about 11 scene pixels while it fades, so stacked ones need twice that
+  private val LabelStep = 16.0 // a label is 14 scene pixels tall
   private val LabelLife = 1600.millis
 
   /** The headline for an exchange (shown when its playback ends) and its sentences added to the log. A skill learned

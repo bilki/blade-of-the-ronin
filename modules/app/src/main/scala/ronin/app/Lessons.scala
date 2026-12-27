@@ -102,7 +102,7 @@ object Lessons:
       "Standoff",
       "Sensei holds Low. High beats Mid, Mid beats Low, Low beats High. Take Mid to win the standoff.",
       Stance.Mid,
-      "You have the edge. The track under the bars shows who acts first: your marker is left of his."
+      "You have the edge: the meter under the bars leans your way. The needle shows who acts first, and by how much."
     ),
     Page.Round(
       "Footwork",
@@ -148,11 +148,11 @@ object Lessons:
       "Initiative",
       arrange(playerAt = 4, opponentAt = 6, playerAhead = 10),
       Action.Strike,
-      "Your marker is left of his on the track: you act sooner. Choose Strike.",
+      "The meter leans your way: you act sooner. Choose Strike.",
       Action.Strike,
       "He will cut too, but yours lands first. A cut that lands stops the other. Hold.",
       None,
-      "Your cut landed first, so his never happened. Cheap actions keep you to the left."
+      "Your cut landed first, so his never happened. Cheap actions keep the meter your way."
     ),
     Page.Round(
       "Feint",
@@ -190,7 +190,7 @@ object Lessons:
       "Recovering",
       arrange(playerAt = 4, opponentAt = 6, opponentBehind = 40),
       Action.Strike,
-      "His marker is past the shaded window: he is still recovering. Strike.",
+      "The needle is in his gold end zone: he is still recovering. Strike.",
       Action.Wait,
       "Grey dots: he sits this round out. Hold.",
       None,

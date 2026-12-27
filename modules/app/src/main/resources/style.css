@@ -23,8 +23,9 @@ button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
 /* The stage takes all the space. The game is the largest 16:9 box that fits it. */
 .stage { flex: 1; min-height: 0; container-type: size; display: flex; align-items: center; justify-content: center; }
-.game-wrap { position: relative; width: calc(480 * var(--scene-px)); height: calc(270 * var(--scene-px)); flex: none; container-type: size; }
-.game-frame { width: 100%; height: 100%; background: #000; }
+.game-wrap { position: relative; width: calc(480 * var(--scene-px)); height: calc(var(--rows, 270) * var(--scene-px)); flex: none; container-type: size; overflow: hidden; }
+/* The canvas keeps its full 270 rows; the wrap shows the top --rows of them. */
+.game-frame { width: 100%; height: calc(270 * var(--scene-px)); background: #000; }
 .game-frame canvas { width: 100% !important; height: 100% !important; image-rendering: pixelated; display: block; }
 
 /* Words over the canvas's status bar (the game draws the bars, track and intent box). Placed in scene percentages. */
@@ -35,17 +36,17 @@ button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .hud-initiative { opacity: 0.85; font-size: var(--small); overflow: hidden; text-overflow: ellipsis; }
 
 /* Labels float above the fighter an event happened to, then fade. */
-.labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.labels { position: absolute; top: 0; left: 0; width: 100%; height: calc(270 * var(--scene-px)); pointer-events: none; overflow: hidden; }
 .float-label { font-family: var(--brush-family); position: absolute; transform: translate(-50%, -100%); white-space: nowrap; 
-  font-size: var(--small); text-shadow: var(--scene-px) var(--scene-px) 0 #000; animation: float-label-rise 1.6s ease-out forwards; }
+  font-size: calc(14 * var(--scene-px)); text-shadow: var(--scene-px) var(--scene-px) 0 #000; animation: float-label-rise 1.6s ease-out forwards; }
 .float-label.bad { color: #ff6b5e; }
 .float-label.good { color: #f2c14e; }
 .float-label.neutral { color: #f1e6d2; }
 @keyframes float-label-rise {
-  0% { opacity: 0; margin-top: 2cqh; }
+  0% { opacity: 0; margin-top: 1cqh; }
   12% { opacity: 1; margin-top: 0; }
   70% { opacity: 1; }
-  100% { opacity: 0; margin-top: -4cqh; }
+  100% { opacity: 0; margin-top: -1cqh; }
 }
 
 /* The duel log: every event, newest first. */

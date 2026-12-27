@@ -11,7 +11,11 @@ test('the canvas is drawn at a whole number of device pixels per scene pixel, in
   });
   const scale = (width * dpr) / 480;
   expect(Math.abs(scale - Math.round(scale)), `scale ${scale}`).toBeLessThan(0.01);
-  expect(Math.abs((height * dpr) / 270 - scale)).toBeLessThan(0.01);
+  // Up to 54 rows of empty grass may be cut off at the bottom; the rest is shown whole.
+  const rows = (height * dpr) / scale;
+  expect(Math.abs(rows - Math.round(rows)), `rows ${rows}`).toBeLessThan(0.01);
+  expect(rows).toBeGreaterThanOrEqual(216);
+  expect(rows).toBeLessThanOrEqual(270);
   expect(brush && small, 'Kenzan web fonts loaded').toBe(true);
   // The caption is drawn in the canvas; the page keeps it as text for screen readers.
   await expect(page.locator('.hud-message')).toHaveText(/edge|even start/i);
