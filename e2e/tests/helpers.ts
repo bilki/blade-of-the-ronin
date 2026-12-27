@@ -1,7 +1,10 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 
-/** A sound that the page started: its length and the audio state at the moment it started. */
-export type Started = { ms: number; state: string };
+/**
+ * A sound that the page started: its length, the audio state at the moment it started, whether it loops (the music)
+ * and whether it has been stopped since.
+ */
+export type Started = { ms: number; state: string; loop: boolean; stopped: boolean };
 
 /**
  * Records audio before any page script runs. It counts the real AudioContexts the browser creates (the game's shim
@@ -24,8 +27,15 @@ export async function recordAudio(page: Page, options: { webkit?: boolean } = {}
     if (webkit) w.webkitAudioContext = Counted;
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, ...args: any[]) {
-      w.__audio.started.push({ ms: Math.round((this.buffer?.duration ?? 0) * 1000), state: this.context.state });
+      const entry = { ms: Math.round((this.buffer?.duration ?? 0) * 1000), state: this.context.state, loop: this.loop, stopped: false };
+      (this as any).__entry = entry;
+      w.__audio.started.push(entry);
       return (start as any).apply(this, args);
+    };
+    const stop = AudioBufferSourceNode.prototype.stop;
+    AudioBufferSourceNode.prototype.stop = function (this: AudioBufferSourceNode, ...args: any[]) {
+      if ((this as any).__entry) (this as any).__entry.stopped = true;
+      return (stop as any).apply(this, args);
     };
   }, !!options.webkit);
 }
@@ -38,7 +48,12 @@ export async function realContexts(page: Page): Promise<{ count: number; states:
 }
 
 export async function started(page: Page): Promise<Started[]> {
-  return page.evaluate(() => (window as any).__audio.started.slice());
+  return page.evaluate(() => (window as any).__audio.started.map((x: any) => ({ ...x })));
+}
+
+/** The music loops started so far, in order, and whether each has been stopped. */
+export async function loops(page: Page): Promise<{ stopped: boolean }[]> {
+  return (await started(page)).filter(x => x.loop).map(x => ({ stopped: x.stopped }));
 }
 
 /** The length of the menu click, read from the shipped file, so a regenerated sound does not break the tests. */
@@ -51,7 +66,8 @@ export async function clickLength(page: Page): Promise<number> {
 }
 
 export async function counts(page: Page, clickMs: number): Promise<{ clicks: number; battle: number; notRunning: number }> {
-  const s = await started(page);
+  // The music loops are counted by `loops`, not here.
+  const s = (await started(page)).filter(x => !x.loop);
   return {
     clicks: s.filter(x => x.ms === clickMs).length,
     battle: s.filter(x => x.ms !== clickMs).length,

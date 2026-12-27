@@ -82,8 +82,12 @@
   ['touchend', 'pointerup', 'mousedown', 'keydown', 'click'].forEach(function (type) {
     document.addEventListener(type, resume, true);
   });
-  // Browsers may suspend audio when the tab goes to the background. The next tap resumes it; this tries earlier.
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) resume(); });
+  // In the background the game stops drawing, but its music loop would keep playing, so audio pauses with the tab.
+  // Coming back resumes it; browsers that refuse without a tap get the next tap instead.
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) resume();
+    else if (shared && shared.state === 'running') shared.suspend();
+  });
 
   if (/[?&]debug=audio\b/.test(window.location.search)) {
     panel = document.createElement('div');

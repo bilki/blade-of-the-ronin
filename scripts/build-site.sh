@@ -10,7 +10,7 @@ rm -rf dist
 mkdir -p dist
 cp modules/app/src/main/resources/index.html modules/app/src/main/resources/style.css modules/app/src/main/resources/audio-shim.js modules/app/src/main/resources/pixel-scale.js dist/
 cp "$out/main.js" dist/
-cp assets/audio/*.wav dist/
+cp assets/audio/*.wav assets/audio/*.mp3 dist/
 cp assets/fonts/*.png assets/fonts/*.woff dist/
 cp assets/stage/*.png dist/
 cp assets/fighters/*.png dist/

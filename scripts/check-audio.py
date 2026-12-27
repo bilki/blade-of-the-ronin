@@ -54,6 +54,17 @@ for path in FILES:
     if hz < 350:
         fail(name, "about %.0f Hz on average: too low for phone speakers (needs at least 350 Hz)" % hz)
 
+# The music loops are MP3s made by make-music.py. Decoding them needs ffmpeg, so CI only checks they are there and small.
+MUSIC = {"music-menu", "music-duel"}
+for name in sorted(MUSIC):
+    path = os.path.join(HERE, "..", "assets", "audio", name + ".mp3")
+    if not os.path.exists(path):
+        fail(name, "music file is missing (run scripts/make-music.py)")
+    elif not 100_000 <= os.path.getsize(path) <= 1_000_000:
+        fail(name, "music file is %d KB, expected 100 to 1000 KB" % (os.path.getsize(path) // 1024))
+    else:
+        print("%-16s %5d KB mp3" % (name, os.path.getsize(path) // 1024))
+
 if failures:
     print("\nFAILED:")
     for f in failures:
