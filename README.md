@@ -49,7 +49,7 @@ A hit to a covered part does 1 less damage; a hit it stops completely is a glanc
 
 Each card also shows how your current build meets that opponent: how many ordinary hits each of you needs from each stance, armour included, and how fast each of you strikes.
 
-**Controls.** On a phone, the stances are in the left margin and Feint, Guard and Strike, each with its cost in ticks, in the right margin; on a 16:9 screen the same columns lie over the edges of the scene. After you choose, the right column shows Hold and the reactions you can afford. Tap the brush arrows at your fighter's feet to step back or forward. The menu button (top right) has New duel, Kit, Log, Sound, Fullscreen and Quit to title.
+**Controls.** Like a gamepad, in the bottom corners under the fighters. Left thumb: the sword guard (tsuba). Its top, centre and bottom are High (上), Mid (中) and Low (下), as their lines are; its two side holes step back («) and step in (»), with their cost in ticks. Right thumb: ink rings for Strike (刀), Guard (守), Feint (幻) and Wait (止), each with its cost. While you read a tell, the rings become Hold and Guard, and the back hole of the sword guard is the Step back reaction. The menu button (top right) has New duel, Kit, Log, Sound, Fullscreen and Quit to title.
 
 **Status bar.** Along the top, as in fighting games: health bars grow from the centre, with balance (teal) under them and armour (bronze) beside it; the bar flashes when a fighter is off balance. Under each name is the wound figure. The lead meter below shows whose cut would land first if both of you struck now: clock plus strike cost, so armour, a heavy weapon or wounded arms slow you even when you lead on the clock. The needle leans toward that fighter, by the lead in ticks (shown beside it; on a tie the tie winner cuts first). It sits in a gold end zone only when a fighter is more than 20 ticks behind on the clock and sits the round out. It moves once per round, and the words over it say what moved it ("You strike 30 · Kenji guard 20"), or, while you read a strike tell, whose cut would land first. While you read a tell, the box over the opponent shows it, with a bar for how often your reads are right.
 
@@ -70,6 +70,7 @@ A weapon two weight classes heavier than the guarding weapon breaks the guard. A
 - **Step in / Step out:** move one cell. 20 ticks, adjusted by agility.
 - **High / Mid / Low:** change stance. 10 ticks. Your strike and guard use the line of your stance.
 - **Guard:** blocks strikes until your next action. 20 ticks, adjusted by focus.
+- **Wait:** 10 ticks, the cheapest action, and it wins back a balance pip. It buys time: a fighter with a slow weapon can wait out of reach until their cut would land first.
 - **Strike:** hits if the opponent is within reach. The weapon's strike cost, adjusted by strength.
 - **Feint:** 10 ticks. It looks like a strike. An opponent who reacts to it loses 1 balance.
 

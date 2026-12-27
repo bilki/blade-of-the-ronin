@@ -4,7 +4,6 @@ import cats.effect.IO
 import ronin.game.DuelGame
 import ronin.game.GameMsg
 import ronin.game.Layout
-import ronin.game.StepArrows
 import ronin.game.Model as GameModel
 import ronin.rules.Action
 import ronin.rules.Archetypes
@@ -29,13 +28,6 @@ import scala.concurrent.duration.DurationInt
 object RoninApp extends TyrianIOApp[Msg, Model]:
 
   private val GameContainerId = "game-container"
-
-  /** The actions offered as labelled buttons, in order. Stances and techniques have their own buttons, and steps are the brush arrows drawn in the game at the player's feet. */
-  private val controls: List[(Action, String)] = List(
-    Action.Feint  -> "Feint",
-    Action.Guard  -> "Guard",
-    Action.Strike -> "Strike"
-  )
 
   private val bridge: TyrianIndigoBridge[IO, GameMsg, GameModel] =
     TyrianIndigoBridge[IO, GameMsg, GameModel]()
@@ -290,11 +282,6 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
           resolveRound(model, duel, reaction)
         case _ => (model, Cmd.None)
 
-    case Msg.CanvasTapped(x, y) =>
-      model.duel.flatMap(duel => StepArrows.actionAt(duel, model.busy, x, y)) match
-        case Some(step) => update(model)(Msg.PlayerChose(step))
-        case None       => (model, Cmd.None)
-
     case Msg.FullscreenToggled =>
       (model, Cmd.SideEffect(if Display.isFullscreen then Display.exitFullscreen() else Display.enterFullscreen()))
 
@@ -357,42 +344,71 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     if model.lesson.isDefined && allowed && !model.busy then s"$base expected".trim else base
 
   /** A control with a big label and a small line under it (a cost). Its accessible name is `name`. */
-  private def control(model: Model, name: String, big: String, small: String, cls: String, allowed: Boolean, msg: Msg, tip: String = ""): Html[Msg] =
+  /** A pad button: a kanji (or brush mark), the word under it for everyone who does not read kanji, and a cost
+    * badge. Its accessible name is `name`.
+    */
+  private def padButton(model: Model, name: String, mark: String, word: String, cost: String, cls: String, allowed: Boolean, msg: Msg, tip: String = ""): Html[Msg] =
     button(
-      List[Attr[Msg]](`class` := lessonClass(model, allowed, s"ctl $cls".trim), attribute("aria-label", name), onClick(msg), disabled(model.busy || !allowed)) ++
+      List[Attr[Msg]](`class` := lessonClass(model, allowed, s"pad-btn $cls".trim), attribute("aria-label", name), onClick(msg), disabled(model.busy || !allowed)) ++
         Option.when(tip.nonEmpty)(title := tip).toList
-    )(List[Html[Msg]](span(`class` := "ctl-big")(big)) ++ Option.when(small.nonEmpty)(span(`class` := "ctl-small")(small)).toList)
+    )(
+      List[Html[Msg]](span(`class` := "pad-mark")(mark)) ++
+        Option.when(word.nonEmpty)(span(`class` := "pad-word")(word)).toList ++
+        Option.when(cost.nonEmpty)(span(`class` := "pad-cost")(cost)).toList
+    )
 
-  private def actionButton(model: Model, duel: Duel, action: Action, label: String, extraClass: String = ""): Html[Msg] =
+  /** The kanji on each action's button. */
+  private def mark(action: Action): String = action match
+    case Action.Strike   => "刀"
+    case Action.Guard    => "守"
+    case Action.Feint    => "幻"
+    case Action.Wait     => "止"
+    case Action.StepIn   => "»"
+    case Action.StepOut  => "«"
+    case Action.SetStance(Stance.High) => "上"
+    case Action.SetStance(Stance.Mid)  => "中"
+    case Action.SetStance(Stance.Low)  => "下"
+    case Action.UseTechnique(id)       => if ronin.rules.Techniques.isStrike(id) then "刀" else "守"
+
+  private def actionButton(model: Model, duel: Duel, action: Action, label: String, slot: String): Html[Msg] =
     val legal   = duel.playerCanAct && duel.legalActions(FighterId.Player).contains(action)
     val allowed = legal && Lessons.allowsCommit(model.lesson, action)
-    control(model, label, label, s"${Balance.cost(duel.player, action)}", extraClass, allowed, Msg.PlayerChose(action))
+    val primary = if action == Action.Strike then " primary" else ""
+    padButton(model, label, mark(action), s"$label ${Balance.cost(duel.player, action)}", "", s"enso $slot$primary", allowed, Msg.PlayerChose(action))
 
-  /** After committing: hold the chosen action, or switch to Guard or Step back for the extra ticks and a balance pip. */
-  private def reactionButtons(model: Model, duel: Duel, p: ronin.rules.Pending): List[Html[Msg]] =
-    val extra = duel.reactionTicks(FighterId.Player)
-    val switches = p.reactions.map { a =>
-      val name = Narration.actionName(a)
-      control(model, s"$name +$extra", name, s"+$extra", "react", Lessons.allowsReaction(model.lesson, Some(a)), Msg.PlayerReacted(Some(a)),
-        s"Switch to $name: costs $extra extra ticks and a balance pip")
-    }
-    val chosen = Narration.actionName(p.playerAction)
-    val hold = control(model, s"Hold: $chosen", "Hold", chosen, "primary", Lessons.allowsReaction(model.lesson, None), Msg.PlayerReacted(None), "Keep the action you chose")
-    switches :+ hold
+  /** One of the tsuba's side holes: a step while choosing; while reacting, the back hole is the Step back reaction. */
+  private def stepButton(model: Model, duel: Duel, action: Action, slot: String): Html[Msg] =
+    val name = Narration.actionName(action)
+    duel.pending match
+      case Some(p) =>
+        val extra   = duel.reactionTicks(FighterId.Player)
+        val offered = action == Action.StepOut && p.reactions.contains(Action.StepOut)
+        val allowed = offered && Lessons.allowsReaction(model.lesson, Some(Action.StepOut))
+        padButton(model, if offered then s"$name +$extra" else name, mark(action), "", if offered then s"+$extra" else "", s"hole $slot", allowed,
+          Msg.PlayerReacted(Some(Action.StepOut)), s"Switch to $name: costs $extra extra ticks and a balance pip")
+      case None =>
+        val legal   = duel.playerCanAct && duel.legalActions(FighterId.Player).contains(action)
+        val allowed = legal && Lessons.allowsCommit(model.lesson, action)
+        padButton(model, name, mark(action), "", if duel.standoff then "" else s"${Balance.cost(duel.player, action)}", s"hole $slot", allowed, Msg.PlayerChose(action))
 
-  /** One segment of the stance widget. The current stance is filled; the one that beats the opponent's is outlined. */
+  /** A stance on the tsuba: High on top, Mid in the centre, Low below, as their lines are. The current stance is
+    * filled; the one that beats the opponent's is ringed in gold.
+    */
   private def stanceButton(model: Model, duel: Duel, stance: Stance): Html[Msg] =
     val label = Narration.stanceName(stance)
+    val slot  = stance match
+      case Stance.High => "up"
+      case Stance.Mid  => "centre"
+      case Stance.Low  => "down"
     val beats = if stance.beats(duel.opponent.stance) then " beats" else ""
+    val cls   = s"stance $slot$beats"
     if duel.standoff then
-      val allowed = Lessons.allowsStance(model.lesson, stance)
-      button(`class` := lessonClass(model, allowed, s"stance$beats"), onClick(Msg.OpeningStance(stance)), disabled(model.busy || !allowed))(label)
+      padButton(model, label, mark(Action.SetStance(stance)), "", "", cls, Lessons.allowsStance(model.lesson, stance), Msg.OpeningStance(stance))
     else if duel.player.stance == stance then
-      // The current stance: shown filled, nothing to do.
-      button(`class` := s"stance active$beats", onClick(Msg.NoOp))(label)
+      button(`class` := s"pad-btn $cls active", attribute("aria-label", label), onClick(Msg.NoOp))(span(`class` := "pad-mark")(mark(Action.SetStance(stance))))
     else
-      val allowed = Lessons.allowsCommit(model.lesson, Action.SetStance(stance))
-      button(`class` := s"stance$beats", onClick(Msg.PlayerChose(Action.SetStance(stance))), disabled(model.busy || !duel.playerCanAct || !allowed))(label)
+      val allowed = duel.playerCanAct && duel.pending.isEmpty && Lessons.allowsCommit(model.lesson, Action.SetStance(stance))
+      padButton(model, label, mark(Action.SetStance(stance)), "", "", cls, allowed, Msg.PlayerChose(Action.SetStance(stance)))
 
   /** One button per technique in the loadout. Disabled when the stance or situation does not allow it right now. */
   private def techniqueButtons(model: Model, duel: Duel): List[Html[Msg]] =
@@ -419,17 +435,21 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       )
     }
 
-  /** Stances in the left gutter. */
+  /** Left thumb: the sword guard. Stances up, centre and down; the two side holes step back and step in. */
   private def leftGutter(model: Model): Html[Msg] =
     div(`class` := "gutter gutter-left")(
-      model.duel.toList.flatMap { d =>
-        List(
-          div(`class` := "stance-widget combat-controls")(Stance.values.toList.map(stanceButton(model, d, _)))
+      model.duel.toList.map { d =>
+        div(`class` := "tsuba combat-controls")(
+          stanceButton(model, d, Stance.High),
+          stepButton(model, d, Action.StepOut, "left"),
+          stanceButton(model, d, Stance.Mid),
+          stepButton(model, d, Action.StepIn, "right"),
+          stanceButton(model, d, Stance.Low)
         )
       }
     )
 
-  /** The menu button at the top of the right gutter, the actions (or reactions) at the bottom. */
+  /** Right thumb: ink rings. Strike on top, Guard left, Feint right, Wait below; while reacting, Hold and Guard. */
   private def rightGutter(model: Model): Html[Msg] =
     val menu = button(`class` := (if model.menuOpen then "menu-button open" else "menu-button"), title := "Menu", attribute("aria-label", "Menu"), onClick(Msg.ToggleMenu))(
       span(), span(), span()
@@ -438,12 +458,25 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       if d.standoff then Nil
       else
         d.pending match
-          case Some(p) => List(div(`class` := "combat-controls")(reactionButtons(model, d, p)))
+          case Some(p) =>
+            val extra   = d.reactionTicks(FighterId.Player)
+            val chosen  = Narration.actionName(p.playerAction)
+            val hold    = padButton(model, s"Hold: $chosen", mark(p.playerAction), "Hold", "", "enso up primary", Lessons.allowsReaction(model.lesson, None),
+              Msg.PlayerReacted(None), "Keep the action you chose")
+            val guard   = Option.when(p.reactions.contains(Action.Guard))(
+              padButton(model, s"Guard +$extra", mark(Action.Guard), s"Guard +$extra", "", "enso left", Lessons.allowsReaction(model.lesson, Some(Action.Guard)),
+                Msg.PlayerReacted(Some(Action.Guard)), s"Switch to Guard: costs $extra extra ticks and a balance pip")
+            )
+            List(div(`class` := "enso-pad combat-controls")(hold :: guard.toList))
           case None =>
             val techs = if model.features.techniques then techniqueButtons(model, d) else Nil
             List(
-              div(`class` := "combat-controls")(
-                techs ++ controls.map((a, label) => actionButton(model, d, a, label, if a == Action.Strike then "primary" else ""))
+              div(`class` := "techs combat-controls")(techs),
+              div(`class` := "enso-pad combat-controls")(
+                actionButton(model, d, Action.Strike, "Strike", "up"),
+                actionButton(model, d, Action.Guard, "Guard", "left"),
+                actionButton(model, d, Action.Feint, "Feint", "right"),
+                actionButton(model, d, Action.Wait, "Wait", "down")
               )
             )
     }
@@ -529,33 +562,14 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       )
     )
 
-  /** A tap on the canvas, converted from page pixels to scene pixels while the event is still current. */
-  private val canvasTap: org.scalajs.dom.PointerEvent => Msg = e =>
-    val rect   = e.currentTarget.asInstanceOf[org.scalajs.dom.Element].getBoundingClientRect()
-    val (x, y) = Layout.toScene(e.clientX, e.clientY, rect.left, rect.top, rect.width, rect.height)
-    Msg.CanvasTapped(x, y)
-
-  /** The tap zones of the step arrows that can be used right now, as "x y width height" in scene pixels. Browser tests
-    * read them to know where to tap; nothing else uses them.
-    */
-  private def stepZones(model: Model): List[Attr[Msg]] =
-    model.duel.toList.flatMap { duel =>
-      StepArrows.Side.values.toList.collect {
-        case side if StepArrows.enabled(duel, model.busy, side) =>
-          val r    = StepArrows.hitRect(duel.player.position, side)
-          val name = if side == StepArrows.Side.InFront then "data-step-in" else "data-step-out"
-          attribute(name, s"${r.x} ${r.y} ${r.width} ${r.height}")
-      }
-    }
-
   private def duelView(model: Model): Html[Msg] =
     div(`class` := "play")(
       div(`class` := "stage")(
         List[Html[Msg]](
           leftGutter(model),
-          div(List[Attr[Msg]](`class` := "game-wrap") ++ stepZones(model))(
+          div(`class` := "game-wrap")(
             List[Html[Msg]](
-              div(id := GameContainerId, `class` := "game-frame", onEvent("pointerup", canvasTap))(),
+              div(id := GameContainerId, `class` := "game-frame")(),
               div(`class` := "hud-text")(hudText(model)),
               div(`class` := "labels")(model.labels.map(labelView)),
             ) ++ logView(model) ++ lessonView(model)

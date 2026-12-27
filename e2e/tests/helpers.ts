@@ -165,29 +165,19 @@ export async function isOver(page: Page): Promise<boolean> {
   return /Victory|Defeat/.test((await page.locator('.hud-message').textContent()) ?? '');
 }
 
-/** A step arrow's tap zone in scene pixels (480x270), or null while that step cannot be used. */
-export async function stepZone(page: Page, step: 'in' | 'out'): Promise<{ x: number; y: number; width: number; height: number } | null> {
-  const value = await page.locator('.game-wrap').getAttribute(`data-step-${step}`);
-  if (!value) return null;
-  const [x, y, width, height] = value.split(' ').map(Number);
-  return { x, y, width, height };
+/** The step buttons are the side holes of the sword guard (bottom left). */
+const stepButton = (page: Page, step: 'in' | 'out') => button(page, step === 'in' ? 'Step in' : 'Step back');
+
+/** Whether that step can be taken now. (The name keeps the old canvas arrows' helper, so the specs read the same.) */
+export async function stepZone(page: Page, step: 'in' | 'out'): Promise<boolean | null> {
+  const b = stepButton(page, step);
+  return (await b.count()) > 0 && (await b.isEnabled()) ? true : null;
 }
 
-/** Taps a point of the scene, given in scene pixels, at the matching place on the stretched canvas. */
-export async function tapScene(page: Page, testInfo: TestInfo, x: number, y: number): Promise<void> {
-  const frame = page.locator('.game-frame');
-  const box = await frame.boundingBox();
-  if (!box) throw new Error('the game canvas is not on screen');
-  const position = { x: (x * box.width) / 480, y: (y * box.height) / 270 };
-  if (testInfo.project.use.hasTouch) await frame.tap({ position });
-  else await frame.click({ position });
-}
-
-/** Taps the middle of a step arrow drawn on the canvas. */
+/** Presses a step hole on the sword guard. */
 export async function tapStep(page: Page, testInfo: TestInfo, step: 'in' | 'out'): Promise<void> {
-  const zone = await stepZone(page, step);
-  if (!zone) throw new Error(`the step ${step} arrow cannot be used now`);
-  await tapScene(page, testInfo, zone.x + zone.width / 2, zone.y + zone.height / 2);
+  if (!(await stepZone(page, step))) throw new Error(`the step ${step} cannot be taken now`);
+  await press(stepButton(page, step), testInfo);
 }
 
 /** Opens the pause menu and presses one of its items. */

@@ -60,7 +60,7 @@ class NarrationSuite extends munit.FunSuite:
     assertEquals(Narration.subline(mine), "Choose your action")
     val tell      = Tell(Some(TellKind.Strike), feint = false, Stance.High, 65)
     val reacting  = mine.copy(pending = Some(Pending(Action.Strike, Action.Wait, tell, None, List(Action.Guard))))
-    assertEquals(Narration.subline(reacting), "Strike chosen · read 65%")
+    assertEquals(Narration.subline(reacting), "Strike chosen")
     assertEquals(Narration.subline(duel.copy(standoff = true)), Narration.StandoffHint)
     assert(Narration.subline(duel.copy(winner = Some(Player))).contains("Menu"))
   }

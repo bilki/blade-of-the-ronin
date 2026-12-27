@@ -42,18 +42,6 @@ test('the menu holds the session controls, and Quit goes back to the title', asy
   await expect(page.locator('.title-screen')).toBeVisible();
 });
 
-test('on a phone the controls sit beside the canvas, not over it', async ({ page }, testInfo) => {
-  test.skip(!testInfo.project.use.hasTouch, 'phones are wider than 16:9; the desktop project is exactly 16:9');
-  await openGame(page);
-  await startDuel(page, testInfo, 'Kenji');
-  const canvas = (await page.locator('.game-frame').boundingBox())!;
-  const left = (await page.locator('.gutter-left .stance-widget').boundingBox())!;
-  const right = (await page.locator('.gutter-right .combat-controls').boundingBox())!;
-  expect(left.x + left.width).toBeLessThanOrEqual(canvas.x + 1);
-  expect(right.x).toBeGreaterThanOrEqual(canvas.x + canvas.width - 1);
-  for (const b of [left, right]) expect(b.width).toBeGreaterThanOrEqual(44);
-});
-
 test('portrait shows the landing screen instead of the game', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
@@ -87,7 +75,7 @@ test('the game starts even when the first render is slow', async ({ page }) => {
 
 // Chrome on a Galaxy S24 lays out 832x384 CSS px at 2.8125 device px each, and reports a camera cutout on one side.
 // Headless browsers have no cutout, so the page's test hook stands in for it.
-test('on an S24 with a camera cutout the canvas is 4x and the controls keep to its empty edges', async ({ browser }, testInfo) => {
+test('on an S24 with a camera cutout the canvas is 4x and the controls sit under the fighters, clear of the cutout', async ({ browser }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'sets up its own phone viewport; once is enough');
   const ctx = await browser.newContext({ viewport: { width: 832, height: 384 }, deviceScaleFactor: 2.8125, hasTouch: true, isMobile: true });
   await ctx.addInitScript(() => { (window as any).__roninInsets = { top: 0, right: 0, bottom: 0, left: 32 }; });
@@ -96,11 +84,11 @@ test('on an S24 with a camera cutout the canvas is 4x and the controls keep to i
   await startDuel(page, testInfo, 'Kenji');
   const canvas = (await page.locator('.game-frame').boundingBox())!;
   expect(Math.round((canvas.width * 2.8125) / 480)).toBe(4);
-  const edge = (14 * 4) / 2.8125; // the 14 empty scene px at each end, in CSS px
-  const left = (await page.locator('.gutter-left .stance-widget').boundingBox())!;
-  const right = (await page.locator('.gutter-right .combat-controls').boundingBox())!;
-  expect(left.x, 'clear of the cutout').toBeGreaterThanOrEqual(32);
-  expect(left.x + left.width).toBeLessThanOrEqual(canvas.x + edge + 1);
-  expect(right.x).toBeGreaterThanOrEqual(canvas.x + canvas.width - edge - 1);
+  const feet = canvas.y + (178 * canvas.width) / 480;
+  const tsuba = (await page.locator('.tsuba').boundingBox())!;
+  const enso = (await page.locator('.enso-pad').boundingBox())!;
+  expect(tsuba.x, 'clear of the cutout').toBeGreaterThanOrEqual(32);
+  expect(tsuba.y).toBeGreaterThanOrEqual(feet - 1);
+  expect(enso.y).toBeGreaterThanOrEqual(feet - 1);
   await ctx.close();
 });

@@ -10,11 +10,13 @@
 //   for the text face, 1 for headings, 0.75 in side columns narrower than 90 CSS px.
 // Fractional scales make some pixel rows thicker than others.
 (function () {
-  var MIN_GUTTER = 52; // CSS px: a button with a word like STRIKE at 2 device px per font pixel
+  var MIN_GUTTER = 0;  // the controls lie over the scene's bottom corners (only ground there), so no margin is needed
   // The columns may lie over the canvas's outer edge: a fighter's body starts 16 scene px into the end cells, so
   // 14 scene px on each side hold nothing but sky and ground.
-  var EDGE = 14;
-  var MIN_ROWS = 216;  // scene rows that must stay: everything drawn, the step arrows' tap zones included, is above
+  var EDGE = 0;
+  var MIN_ROWS = 216;
+  var FEET = 178;      // scene row of the fighters' feet: the controls must fit below it
+  var PADS = 128;      // CSS px the bottom-corner controls need  // scene rows that must stay: everything drawn, the step arrows' tap zones included, is above
   var root = document.documentElement;
   var observed = null;
   // Camera cutouts and rounded corners: the duel uses the whole screen, and only the side columns keep clear of them.
@@ -35,7 +37,11 @@
     var inset = insets();
     var h = (stage && stage.clientHeight ? stage.clientHeight : window.innerHeight) - inset.top - inset.bottom;
     var side = Math.max(inset.left, inset.right);
-    var fits = function (k, room) { return (480 * k) / dpr + 2 * (room + side) <= w + 2 * ((EDGE * k) / dpr) + 1e-6 && (MIN_ROWS * k) / dpr <= h + 1e-6; };
+    // The canvas sits at the top of the stage; the controls sit at its bottom corners, under the fighters' feet.
+    var below = function (k) { return h - (FEET * k) / dpr >= PADS - 1e-6; };
+    var fits = function (k, room) {
+      return (480 * k) / dpr + 2 * (room + side) <= w + 2 * ((EDGE * k) / dpr) + 1e-6 && (MIN_ROWS * k) / dpr <= h + 1e-6 && below(k);
+    };
     var top = Math.max(1, Math.floor(Math.min((w * dpr) / 480, (h * dpr) / MIN_ROWS) + 1e-6));
     var k = top;
     while (k > 1 && !fits(k, MIN_GUTTER)) k--;

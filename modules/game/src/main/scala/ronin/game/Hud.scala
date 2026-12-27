@@ -60,7 +60,13 @@ object Hud:
     val (face, h) = if Type.width(Brush, headline) <= CaptionWidth then (Brush, headline) else (Small, Type.fit(Small, headline, CaptionWidth))
     val head      = Type.centred(face, h, Layout.Width / 2, CaptionY, Palette.steel)
     val under     = Type.centred(Small, Type.fit(Small, second, CaptionWidth), Layout.Width / 2, CaptionY + Type.height(face) + 3, Palette.mist)
-    names ++ hint ++ head ++ under
+    // How often a tell like this is read right, beside the tell itself.
+    val read = duel.pending.map(_.tell).filter(t => !t.recovering && t.readableBy(duel.player)).toList.flatMap { t =>
+      val box = intentBox(duel)
+      Type.at(Small, s"${t.accuracy}%", box.x + box.width + 3, box.y + 2, Palette.steel) ++
+        Type.at(Small, "read", box.x + box.width + 3, box.y + 11, Palette.mist)
+    }
+    names ++ hint ++ head ++ under ++ read
 
   // --- drawing ---------------------------------------------------------------------------------
 

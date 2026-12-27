@@ -117,7 +117,7 @@ object Narration:
     else
       duel.pending match
         case Some(p) if p.tell.recovering => s"${actionName(p.playerAction)} chosen"
-        case Some(p)                      => s"${actionName(p.playerAction)} chosen · read ${p.tell.accuracy}%"
+        case Some(p)                      => s"${actionName(p.playerAction)} chosen"
         case None                         => "Choose your action"
 
   /** A short name for an action, as on its button. */
