@@ -49,9 +49,9 @@ final case class Difficulty(gapPx: Int, sway: Int, speed: Int, timeLimitMs: Int)
   *   - Guard: when an enemy strike would land (damage above zero) and leave the player at `LastDitchHealth` or less,
   *     lethal blows included. Always. Otherwise, when the strike would land by breaking the player's held guard,
   *     `GuardBreakChance` percent.
-  *   - Cooldown and cap: a moment needs more than `Cooldown` rounds since the last one and fewer than `MaxPerDuel` so
-  *     far. A last-ditch guard moment ignores only the cooldown (a blow that would nearly kill you gets its moment
-  *     unless the cap is spent), and it counts toward the cap like any other.
+  *   - Cooldown and cap: an ordinary moment needs more than `Cooldown` rounds since the last one and fewer than
+  *     `MaxPerDuel` so far. A last-ditch guard moment ignores both (a blow that would nearly kill you always gets its
+  *     moment), but it still counts in `used`, so it uses up the cap for the ordinary moments after it.
   *
   * All chances come from the moments' own seeded stream, not the duel's, so a failed moment leaves the duel exactly as
   * it would have played with moments off.
@@ -59,7 +59,7 @@ final case class Difficulty(gapPx: Int, sway: Int, speed: Int, timeLimitMs: Int)
 object Moments:
 
   /** Chance (percent) of an attack moment when the player's strike is eligible. */
-  val AttackChance: Int = 30
+  val AttackChance: Int = 75
 
   /** Chance (percent) of a guard moment when an enemy blow would break the player's guard and not leave them nearly dead. */
   val GuardBreakChance: Int = 60
@@ -106,13 +106,14 @@ object Moments:
 
   /** Assist: the chance (percent) to pass is `AssistBase`, plus `AssistPerGapPx` per pixel of gap above `BaseGapPx`,
     * minus `AssistPerSway` per sway level, kept between `AssistMin` and `AssistMax`. A mid-skill player, gap 11 and
-    * no sway, passes half the time.
+    * no sway, passes 8 percent of the time. It is a modest aid: a duel played on assist wins about 1 to 4 points more
+    * against a reader and 4 to 6 more against a brawler than the same duel with moments off.
     */
-  val AssistBase: Int      = 50
-  val AssistPerGapPx: Int  = 5
-  val AssistPerSway: Int   = 5
-  val AssistMin: Int       = 20
-  val AssistMax: Int       = 80
+  val AssistBase: Int      = 8
+  val AssistPerGapPx: Int  = 2
+  val AssistPerSway: Int   = 2
+  val AssistMin: Int       = 2
+  val AssistMax: Int       = 16
 
   /** Difficulty of a moment. The gap grows with the player's focus and a lighter weapon (the player's own: a tanto is
     * wider, a naginata narrower). Armour narrows it: the enemy's armour for an attack, the player's own for a guard.
@@ -184,7 +185,7 @@ final case class PendingMoment(
 /** Moment bookkeeping of a duel with moments on.
   *
   * @param used
-  *   Moments started so far.
+  *   Moments started so far, last-ditch ones included (so it may exceed `Moments.MaxPerDuel`).
   * @param round
   *   Rounds finished so far.
   * @param lastRound
@@ -196,7 +197,7 @@ final case class PendingMoment(
   */
 final case class MomentState(used: Int, round: Int, lastRound: Option[Int], rng: Rng, pending: Option[PendingMoment]):
 
-  /** True when an ordinary moment may start now: under the cap and past the cooldown. */
+  /** True when an ordinary moment may start now: under the cap and past the cooldown. A last-ditch one does not ask. */
   def available: Boolean = used < Moments.MaxPerDuel && lastRound.forall(round - _ > Moments.Cooldown)
 
 object MomentState:

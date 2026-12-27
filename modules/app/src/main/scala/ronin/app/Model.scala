@@ -16,7 +16,7 @@ import ronin.rules.TechniqueDef
 import ronin.rules.Weapon
 
 enum Screen derives CanEqual:
-  case Title, Loadout, Opponents, Duel, Skills
+  case Title, Loadout, Opponents, Duel, Skills, Practice
 
 enum Msg:
   case LaunchGame
@@ -66,6 +66,14 @@ enum Msg:
   case PlayerReacted(reaction: Option[Action])
 
 
+  // Practice (moments feature): one moment on its own, no duel
+  case OpenPractice
+  case PracticePick(kind: MomentKind)
+  case PracticeRetry
+  case PracticeAnother
+  case PracticeSway
+  case PracticeExit
+
   case FullscreenToggled
   case FullscreenChanged(active: Boolean)
   case StartClicked
@@ -114,6 +122,15 @@ final case class ShownLabel(id: Int, label: Narration.Label, x: Double, y: Doubl
   *   True while a moment mini-game runs in the game. All duel controls and the menu are off.
   * @param debugMoment
   *   `?moment=` with the moments feature: play this kind on the first duel, once.
+  * @param practice
+  *   Where the practice screen is, while it is open (`Screen.Practice`). A practice moment is played over a stand-in
+  *   duel that only the game scene knows: `duel` stays None and no moment is resolved in the rules.
+  * @param debugSeed
+  *   `?seed=` with the moments feature: every duel starts from this seed, for repeatable tests.
+  * @param debugPlaying
+  *   The kind of the `?moment=` debug moment while it runs. It has no pending moment in the duel, so this is how its outcome is named.
+  * @param momentOutcome
+  *   The last moment outcome (played, assist or practice), shown in a hidden status node with the moments feature.
   */
 final case class Model(
     gameReady: Boolean,
@@ -141,5 +158,9 @@ final case class Model(
     assist: Boolean = false,
     momentsSeen: Set[MomentKind] = Set.empty,
     momentActive: Boolean = false,
-    debugMoment: Option[MomentKind] = None
+    debugMoment: Option[MomentKind] = None,
+    practice: Option[Practice.State] = None,
+    momentOutcome: Option[MomentFlow.Outcome] = None,
+    debugPlaying: Option[MomentKind] = None,
+    debugSeed: Option[Long] = None
 )

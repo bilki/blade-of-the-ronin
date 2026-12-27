@@ -64,7 +64,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         muted = false,
         features = features,
         opponent = Archetypes.default,
-        debugMoment = MomentFlow.debugKind(features, org.scalajs.dom.window.location.search)
+        debugMoment = MomentFlow.debugKind(features, org.scalajs.dom.window.location.search),
+        debugSeed = MomentFlow.debugSeed(features, org.scalajs.dom.window.location.search)
       ),
       Cmd.Run(IO.sleep(50.millis))(_ => Msg.LaunchGame)
     )
@@ -75,7 +76,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
   /** The background piece: one for the title and selection screens, another for the tutorial and duels. */
   private def music(model: Model): Piece =
-    if model.screen == Screen.Duel then Piece.Duel else Piece.Menu
+    if model.screen == Screen.Duel || model.practice.exists(p => Practice.playing(p).isDefined) then Piece.Duel else Piece.Menu
 
   /** Every update, plus the caption and the music sent to the game whenever they change. */
   def update(model: Model): Msg => (Model, Cmd[IO, Msg]) = msg =>
@@ -120,14 +121,23 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         case None => playbackFinished(model)
 
     case Msg.FromGame(GameMsg.MomentDone(passed)) =>
-      (model.duel, model.momentActive) match
-        case (Some(duel), true) =>
+      (model.practice, model.duel, model.momentActive) match
+        case (Some(state), None, true) =>
+          // A practice moment: only the screen moves on. There is no duel and nothing to resolve.
+          val kind = Practice.playing(state)
+          val outcome = kind.map(MomentFlow.report(model.momentOutcome, _, passed, MomentFlow.Source.Practice))
+          (model.copy(practice = Some(Practice.done(state, passed)), momentActive = false, busy = false, momentsSeen = model.momentsSeen ++ kind, momentOutcome = outcome.orElse(model.momentOutcome)), Cmd.None)
+        case (_, Some(duel), true) =>
           val kind = duel.pendingMoment.map(_.kind)
           val seen = model.momentsSeen ++ kind
           if duel.pendingMoment.isDefined then resolveMoment(model.copy(momentActive = false, momentsSeen = seen), duel, Some(passed))
           else
             // A debug moment: nothing was pending, so there is nothing to resolve. Hand the scene back.
-            (model.copy(momentActive = false, busy = false, momentsSeen = seen), bridge.publish(GameMsg.Show(duel, Nil)))
+            val outcome = model.debugPlaying.map(MomentFlow.report(model.momentOutcome, _, passed, MomentFlow.Source.Played))
+            (
+              model.copy(momentActive = false, busy = false, momentsSeen = seen, debugPlaying = None, momentOutcome = outcome.orElse(model.momentOutcome)),
+              bridge.publish(GameMsg.Show(duel, Nil))
+            )
         case _ => (model, Cmd.None)
 
     case Msg.FromGame(GameMsg.EventShown(event, duel)) =>
@@ -154,6 +164,30 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
     case Msg.ToggleAssist =>
       (model.copy(assist = !model.assist), Cmd.None)
+
+    // --- practice (moments feature) ----------------------------------------------
+
+    case Msg.OpenPractice =>
+      if Practice.available(model.features) && model.gameReady then
+        (model.copy(screen = Screen.Practice, practice = Some(Practice.initial), duel = None, message = "", pending = ""), Cmd.None)
+      else (model, Cmd.None)
+
+    case Msg.PracticePick(kind) =>
+      model.practice.flatMap(Practice.pick(_, kind, model.momentsSeen.contains(kind))).fold((model, Cmd.None))(startPractice(model, _))
+
+    case Msg.PracticeRetry =>
+      model.practice.flatMap(Practice.retry).fold((model, Cmd.None))(startPractice(model, _))
+
+    case Msg.PracticeAnother =>
+      (model.copy(practice = model.practice.map(Practice.another)), Cmd.None)
+
+    case Msg.PracticeSway =>
+      (model.copy(practice = model.practice.map(Practice.cycleSway)), Cmd.None)
+
+    case Msg.PracticeExit =>
+      // Back to the title. The game scene gets a plain standoff again, as after quitting a duel.
+      if model.momentActive then (model, Cmd.None)
+      else (model.copy(screen = Screen.Title, practice = None, duel = None, busy = false, message = ""), bridge.publish(GameMsg.Show(PracticeDuel, Nil)))
 
     case Msg.FromMenu(msg) =>
       update(model.copy(menuOpen = false))(msg)
@@ -257,7 +291,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     case Msg.NewDuel =>
       (model, Cmd.Run(IO(scala.util.Random.nextLong()))(Msg.DuelSeeded(_)))
 
-    case Msg.DuelSeeded(seed) =>
+    case Msg.DuelSeeded(random) =>
+      val seed = model.debugSeed.getOrElse(random)
       val duel = Duel.initial(
         seed, model.rules, Progression.forDuel(model.features, model.loadout), Progression.foe(model.features, model.opponent),
         moments = Progression.moments(model.features)
@@ -275,7 +310,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
           lesson = None,
           busy = debug.isDefined,
           momentActive = debug.isDefined,
-          debugMoment = None
+          debugMoment = None,
+          debugPlaying = model.debugMoment.filter(_ => debug.isDefined)
         ),
         Cmd.Batch(bridge.publish(GameMsg.Show(duel, Nil)) :: debug.map(bridge.publish).toList)
       )
@@ -329,6 +365,19 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     case Msg.FullscreenChanged(active) =>
       (model.copy(fullscreen = active), Cmd.None)
 
+  /** The stand-in duel a practice moment is played over. It only gives the scene its fighters, the app never stores it. */
+  private val PracticeDuel: Duel = Duel.initial(0L)
+
+  /** Starts a practice moment: the scene is reset to the stand-in duel, then the mini-game is played over it. */
+  private def startPractice(model: Model, start: Practice.Start): (Model, Cmd[IO, Msg]) =
+    (
+      model.copy(practice = Some(start.state), momentActive = true, busy = true, menuOpen = false, message = ""),
+      Cmd.Batch(
+        bridge.publish(GameMsg.Show(PracticeDuel, Nil)),
+        bridge.publish(GameMsg.StartMoment(PracticeDuel, start.kind, start.difficulty, start.seenBefore))
+      )
+    )
+
   /** Playback of a Show is over and no moment follows: the player may act again. */
   private def playbackFinished(model: Model): (Model, Cmd[IO, Msg]) =
     val lesson = model.lesson.map(s => if s.phase == Lessons.Phase.Playing then s.copy(phase = Lessons.Phase.Done) else s)
@@ -342,7 +391,9 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         val (progressed, unlocked) = recordProgress(model, frames)
         val narrated = narrate(progressed, next, frames, unlocked)
         val noted    = if passed.isEmpty then narrated.copy(log = narrated.log :+ "Assist: the moment was played for you.") else narrated
-        (noted.copy(duel = Some(next), busy = true, momentActive = false), bridge.publish(GameMsg.Show(duel, frames)))
+        val source   = if passed.isEmpty then MomentFlow.Source.Assist else MomentFlow.Source.Played
+        val outcome  = MomentFlow.resolvedIn(frames).map((kind, result) => MomentFlow.report(model.momentOutcome, kind, result, source))
+        (noted.copy(duel = Some(next), busy = true, momentActive = false, momentOutcome = outcome.orElse(model.momentOutcome)), bridge.publish(GameMsg.Show(duel, frames)))
       case Left(error) =>
         // Never leave the duel paused with every control off: log the error and go back to the title.
         dom.console.error(s"resolveMoment failed: $error")
@@ -483,6 +534,16 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       )(t.name)
     }
 
+  /** The hidden status node of the moments feature: the last moment outcome, for screen readers and tests. It is always
+    * there with the feature on (so the live region exists before the first outcome) and never takes space.
+    */
+  private def momentResultView(model: Model): Html[Msg] =
+    val outcome = model.momentOutcome
+    div(
+      List[Attr[Msg]](id := "moment-result", `class` := "visually-hidden", attribute("role", "status"), attribute("aria-live", "polite"), attribute("aria-atomic", "true")) ++
+        outcome.toList.flatMap(_.attributes.map((k, v) => attribute("data-" + k, v)))
+    )(text(outcome.fold("")(_.text)))
+
   /** The caption as text, for screen readers and tests. The game draws it (`Hud.words`). */
   private def hudText(model: Model): List[Html[Msg]] =
     model.duel.toList.flatMap { duel =>
@@ -618,11 +679,15 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       h1(`class` := "game-title")(GameInfo.title),
       p(`class` := "title-tagline")("A duel is a choice made in secret."),
       div(`class` := "title-buttons")(
-        // Silent: this is usually the first tap, and audio may still be resuming from it, so a click could be cut off.
-        button(`class` := "title-start", attribute(MenuClicks.Silent, "true"), onClick(Msg.StartGame))("Start"),
-        button(`class` := "title-tutorial", attribute(MenuClicks.Silent, "true"), onClick(Msg.StartTutorial), disabled(!model.gameReady))(
-          if model.gameReady then "Tutorial" else "Loading..."
-        )
+        List[Html[Msg]](
+          // Silent: this is usually the first tap, and audio may still be resuming from it, so a click could be cut off.
+          button(`class` := "title-start", attribute(MenuClicks.Silent, "true"), onClick(Msg.StartGame))("Start"),
+          button(`class` := "title-tutorial", attribute(MenuClicks.Silent, "true"), onClick(Msg.StartTutorial), disabled(!model.gameReady))(
+            if model.gameReady then "Tutorial" else "Loading..."
+          )
+        ) ++ Option.when(Practice.available(model.features))(
+          button(`class` := "title-practice", onClick(Msg.OpenPractice), disabled(!model.gameReady))(if model.gameReady then "Practice" else "Loading...")
+        ).toList
       )
     )
 
@@ -650,6 +715,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       case Screen.Opponents => "shell on-opponents"
       case Screen.Duel      => "shell on-duel"
       case Screen.Skills    => "shell on-skills"
+      // While a practice moment runs, the game's canvas is shown as in a duel. Otherwise the practice panel is.
+      case Screen.Practice  => if model.practice.exists(p => Practice.playing(p).isDefined) then "shell on-duel on-practice-play" else "shell on-practice"
     ))(List[Html[Msg]](
       // Portrait landing: shown by CSS only in portrait. The game is not playable there.
       div(`class` := "landing")(
@@ -663,7 +730,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       titleView(model),
       LoadoutView.view(model),
       OpponentsView.view(model)
-    ) ++ (if model.features.skillWeb then List(SkillsView.view(model)) else Nil) ++ Tutorial.overlayView(model))
+    ) ++ (if Practice.available(model.features) then List(PracticeView.view(model), momentResultView(model)) else Nil) ++ (if model.features.skillWeb then List(SkillsView.view(model)) else Nil) ++ Tutorial.overlayView(model))
 
   def subscriptions(model: Model): Sub[IO, Msg] =
     Sub.Batch(

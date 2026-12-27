@@ -283,8 +283,8 @@ final case class Duel(
           case None => d = next; emit(events); events
           case Some(c) =>
             val (rng1, roll) = state.rng.nextInt(100)
-            // The cap of 3 holds for every moment; a last-ditch one ignores only the cooldown.
-            val fires        = state.used < Moments.MaxPerDuel && (c.lastDitch || state.available) && roll < c.chance
+            // A last-ditch guard moment ignores both the cooldown and the cap of 3; it still counts in `used`.
+            val fires        = (c.lastDitch || state.available) && roll < c.chance
             if !fires then
               d = next.withMoments(state.copy(rng = rng1))
               emit(events)
