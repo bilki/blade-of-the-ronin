@@ -102,7 +102,7 @@ object Lessons:
       "Standoff",
       "Sensei holds Low. High beats Mid, Mid beats Low, Low beats High. Take Mid to win the standoff.",
       Stance.Mid,
-      "You have the edge: the meter under the bars leans your way. The needle shows who acts first, and by how much."
+      "You have the edge: the meter under the bars leans your way. The needle shows whose cut lands first, by how much."
     ),
     Page.Round(
       "Footwork",
@@ -148,7 +148,7 @@ object Lessons:
       "Initiative",
       arrange(playerAt = 4, opponentAt = 6, playerAhead = 10),
       Action.Strike,
-      "The meter leans your way: you act sooner. Choose Strike.",
+      "The meter leans your way: your cut lands sooner. Choose Strike.",
       Action.Strike,
       "He will cut too, but yours lands first. A cut that lands stops the other. Hold.",
       None,

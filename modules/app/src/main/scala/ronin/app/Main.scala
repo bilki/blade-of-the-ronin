@@ -553,15 +553,17 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
   private def duelView(model: Model): Html[Msg] =
     div(`class` := "play")(
       div(`class` := "stage")(
-        leftGutter(model),
-        div(List[Attr[Msg]](`class` := "game-wrap") ++ stepZones(model))(
-          List[Html[Msg]](
-            div(id := GameContainerId, `class` := "game-frame", onEvent("pointerup", canvasTap))(),
-            div(`class` := "hud-text")(hudText(model)),
-            div(`class` := "labels")(model.labels.map(labelView)),
-          ) ++ logView(model) ++ lessonView(model) ++ menuView(model)
-        ),
-        rightGutter(model)
+        List[Html[Msg]](
+          leftGutter(model),
+          div(List[Attr[Msg]](`class` := "game-wrap") ++ stepZones(model))(
+            List[Html[Msg]](
+              div(id := GameContainerId, `class` := "game-frame", onEvent("pointerup", canvasTap))(),
+              div(`class` := "hud-text")(hudText(model)),
+              div(`class` := "labels")(model.labels.map(labelView)),
+            ) ++ logView(model) ++ lessonView(model)
+          ),
+          rightGutter(model)
+        ) ++ menuView(model)
       )
     )
 
