@@ -283,7 +283,8 @@ final case class Duel(
           case None => d = next; emit(events); events
           case Some(c) =>
             val (rng1, roll) = state.rng.nextInt(100)
-            val fires        = (c.lastDitch || state.available) && roll < c.chance
+            // The cap of 3 holds for every moment; a last-ditch one ignores only the cooldown.
+            val fires        = state.used < Moments.MaxPerDuel && (c.lastDitch || state.available) && roll < c.chance
             if !fires then
               d = next.withMoments(state.copy(rng = rng1))
               emit(events)
@@ -294,6 +295,7 @@ final case class Duel(
                 if !c.guard then MomentKind.Attack else if game == 0 then MomentKind.GuardMirror else MomentKind.GuardCatch
               val (passes, fails) =
                 if c.guard then (MomentOutcome.BlowPrevented, MomentOutcome.BlowLands) else (MomentOutcome.CutLands, MomentOutcome.CutStopped)
+              // Must equal the frames a replay emits up to this point; a new frame in the strike path shifts it.
               val shown = frames.size + (if c.guard then 0 else events.size) + 1
               val replay = MomentReplay(roundStart, playerAction, playerReacted, opponentAction, opponentReacted, decisions, shown)
               val pending = PendingMoment(

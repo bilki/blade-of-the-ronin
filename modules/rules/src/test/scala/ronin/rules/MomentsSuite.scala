@@ -161,12 +161,39 @@ class MomentsSuite extends munit.FunSuite:
       assert(round(d.copy(moments = d.moments.map(limit)), Strike, Guard)._1.pendingMoment.isEmpty)
   }
 
-  test("a last-ditch moment ignores the cooldown and the cap, and counts toward the cap") {
+  test("a last-ditch moment ignores the cooldown but not the cap") {
     val d      = duel(1, player = fighter(5, Mid).copy(health = 1), opponentFirst = true)
-    val capped = d.copy(moments = d.moments.map(_.copy(used = Moments.MaxPerDuel, lastRound = Some(0), round = 1)))
-    val (after, _) = round(capped, Wait, Strike)
+    val cooling = d.copy(moments = d.moments.map(_.copy(used = Moments.MaxPerDuel - 1, lastRound = Some(0), round = 1)))
+    val (after, _) = round(cooling, Wait, Strike)
     assert(after.pendingMoment.exists(_.lastDitch))
-    assertEquals(after.momentsUsed, Moments.MaxPerDuel + 1)
+    assertEquals(after.momentsUsed, Moments.MaxPerDuel)
+  }
+
+  test("a fourth last-ditch moment does not trigger") {
+    val d      = duel(1, player = fighter(5, Mid).copy(health = 1), opponentFirst = true)
+    val capped = d.copy(moments = d.moments.map(_.copy(used = Moments.MaxPerDuel)))
+    for s <- Seeds do
+      val c = capped.copy(rng = Rng(s), moments = Some(MomentState.fresh(s).copy(used = Moments.MaxPerDuel)))
+      val (after, _) = round(c, Wait, Strike)
+      assert(after.pendingMoment.isEmpty, s"seed $s")
+      assertEquals(after.momentsUsed, Moments.MaxPerDuel)
+  }
+
+  test("a technique used on an attack that passes keeps its effect (power strike: more damage, no TechniqueUsed event)") {
+    val power = Catalog.default.technique(Techniques.PowerStrike)
+    val me    = Fighter.from(Loadout(Stats.Default, Weapons.Katana, Armours.None, List(power)), 5, Mid)
+    val start = (s: Long) => duel(s, player = me, opponent = fighter(6, High))
+    val action = Action.UseTechnique(Techniques.PowerStrike)
+    val seeds  = Seeds.filter(s => kindOf(round(start(s), action, Guard)._1).contains(MomentKind.Attack))
+    assert(seeds.nonEmpty)
+    for s <- seeds do
+      val (paused, _) = round(start(s), action, Guard)
+      val (plainPaused, _) = round(start(s), Strike, Guard)
+      if kindOf(plainPaused).contains(MomentKind.Attack) then
+        val (powered, frames) = Duel.resolveMoment(paused, true).toOption.get
+        val (plain, _)        = Duel.resolveMoment(plainPaused, true).toOption.get
+        assert(powered.opponent.health <= plain.opponent.health, s"seed $s")
+        assert(!events(frames).exists(_.isInstanceOf[TechniqueUsed]), s"seed $s")
   }
 
   test("ordinary moments in a full duel stay within the cap") {

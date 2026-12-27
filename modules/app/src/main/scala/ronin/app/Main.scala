@@ -21,6 +21,7 @@ import ronin.rules.Mastery
 import ronin.rules.Ruleset
 import ronin.rules.Skills
 import ronin.rules.Stance
+import org.scalajs.dom
 import tyrian.*
 import tyrian.Html.*
 import tyrian.TyrianIndigoBridge
@@ -343,7 +344,12 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         val noted    = if passed.isEmpty then narrated.copy(log = narrated.log :+ "Assist: the moment was played for you.") else narrated
         (noted.copy(duel = Some(next), busy = true, momentActive = false), bridge.publish(GameMsg.Show(duel, frames)))
       case Left(error) =>
-        (model.copy(message = error, busy = false, momentActive = false), bridge.publish(GameMsg.Show(duel, Nil)))
+        // Never leave the duel paused with every control off: log the error and go back to the title.
+        dom.console.error(s"resolveMoment failed: $error")
+        (
+          model.copy(screen = Screen.Title, lesson = None, duel = None, busy = false, momentActive = false, logOpen = false, labels = Nil, message = error),
+          bridge.publish(GameMsg.Show(Duel.initial(0L), Nil))
+        )
 
   /** Plays the committed round with the player's hold (None) or reaction. */
   private def resolveRound(model: Model, duel: Duel, reaction: Option[Action]): (Model, Cmd[IO, Msg]) =
