@@ -97,10 +97,43 @@ object Sounds:
     val n = samples(0.05)
     finish(mix(times(sine(1500, n), env(n, 0.0005, 0.008)), scale(times(highpass(noise(n), 3000), env(n, 0.0005, 0.004)), 0.4)), peak = 0.8)
 
+  /** The freeze: a short rising whoosh into a low pulse, as the moment starts. */
+  private def momentStart(): Signal =
+    val n     = samples(0.3)
+    val shape = Array.tabulate(n)(i => StrictMath.pow(StrictMath.sin(math.Pi * i / n), 1.5))
+    val sweep = lowpass(highpass(noise(n), 400), i => 600 + 4200.0 * i / n)
+    val pulse = times(sine(520, n), env(n, 0.002, 0.08))
+    finish(mix(times(sweep, shape), scale(pulse, 0.6)), peak = 0.85)
+
+  /** The cut lands: a fast falling sweep, a crack and a ring of steel. */
+  private def slash(): Signal =
+    val n     = samples(0.32)
+    val sweep = times(lowpass(highpass(noise(n), 700), i => 5200 - 4200.0 * math.min(1.0, i.toDouble / samples(0.12))), env(n, 0.001, 0.07))
+    val crack = times(highpass(noise(n), 2000), env(n, 0.0005, 0.01))
+    val ringing = ring(List(1650, 2480, 3700), n, 0.12, List(1.0, 0.6, 0.35))
+    finish(mix(sweep, scale(crack, 0.7), scale(ringing, 0.5)))
+
+  /** The cut is stopped: a dull, dissonant clang. */
+  private def clang(): Signal =
+    val n     = samples(0.45)
+    val crack = times(highpass(noise(n), 1200), env(n, 0.0005, 0.014))
+    val metal = ring(List(880, 1330, 1960, 2870, 4100), n, 0.2, List(1.0, 0.8, 0.7, 0.5, 0.3))
+    val body  = times(sine(300, n), env(n, 0.0005, 0.04))
+    finish(mix(scale(crack, 0.9), metal, scale(body, 0.6)))
+
+  /** The blade is caught: a bright, light spark of two high notes. */
+  private def catchSpark(): Signal =
+    val n     = samples(0.3)
+    val tick  = times(highpass(noise(n), 3500), env(n, 0.0004, 0.008))
+    val first = ring(List(2200, 3300, 4400), n, 0.09, List(1.0, 0.5, 0.3))
+    val next  = delay(ring(List(2960, 4440), n, 0.12, List(1.0, 0.4)), 0.06)
+    finish(mix(scale(tick, 0.7), first, scale(next, 0.8)), peak = 0.88)
+
   /** In the order they are made, which is the order they draw from the random generator. */
   val all: List[(String, () => Signal)] = List(
     "strike-hit" -> strikeHit, "strike-whiff" -> strikeWhiff, "blocked" -> blocked, "parried" -> parried, "step" -> step,
-    "guard" -> guard, "balance-broken" -> balanceBroken, "victory" -> victory, "defeat" -> defeat, "ui-click" -> uiClick
+    "guard" -> guard, "balance-broken" -> balanceBroken, "victory" -> victory, "defeat" -> defeat, "ui-click" -> uiClick,
+    "moment-start" -> momentStart, "slash" -> slash, "clang" -> clang, "catch" -> catchSpark
   )
 
   def run(out: Output): Unit =
