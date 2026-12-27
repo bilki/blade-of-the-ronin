@@ -108,7 +108,7 @@ object Lessons:
       "Footwork",
       arrange(playerAt = 4, opponentAt = 7),
       Action.StepIn,
-      "You are out of reach. Tap the brush arrow in front of your feet to step in.",
+      "You are out of reach. Press the right-hand hole of the sword guard (bottom left) to step in.",
       Action.Wait,
       "",
       None,
@@ -120,7 +120,7 @@ object Lessons:
       Action.Strike,
       "Press Strike. Both of you choose in secret; then you see a tell of his choice.",
       Action.Wait,
-      "The box over him is his tell: he seems to wait. Tells are right as often as the % shown. Hold to strike.",
+      "The box over him is his tell: he seems to wait. Tells are right as often as the % beside it. Hold to strike.",
       None,
       "Your cut landed. A hit is clean (+1 damage) more often when your stance beats his."
     ),
@@ -198,7 +198,7 @@ object Lessons:
     ),
     Page.Info(
       "Ready",
-      "When nobody is in reach, or you are too unsteady to react, a round plays at once. Now build your fighter."
+      "Wait costs only 10 ticks and wins back balance: it buys time. With nobody in reach, a round plays at once."
     )
   )
 

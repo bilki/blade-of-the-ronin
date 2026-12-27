@@ -40,7 +40,6 @@ object DuelScene:
   def render(model: Model, seconds: Double): Batch[SceneNode] =
     Batch.fromList(
       background ++
-        stepArrows(model) ++
         fighter(model, FighterId.Player, seconds) ++
         fighter(model, FighterId.Opponent, seconds) ++
         strikeLine(model, seconds) ++
@@ -62,18 +61,6 @@ object DuelScene:
           box(x + start, y + dy, len, 1, RGBA.fromHexString(colors(c)).withAlpha(alpha))
         }
     }
-
-  /** The brush arrows at the player's feet. Dimmed while they cannot be used. */
-  private def stepArrows(model: Model): List[SceneNode] =
-    val duel = model.shown
-    if !StepArrows.shown(duel) then Nil
-    else
-      StepArrows.Side.values.toList.flatMap { side =>
-        val r     = StepArrows.drawRect(duel.player.position, side)
-        val rows  = if side == StepArrows.Side.InFront then StepArrows.sprite else StepArrows.sprite.map(_.reverse)
-        val alpha = if StepArrows.enabled(duel, model.playing, side) then 1.0 else 0.35
-        sprite(rows, StepArrows.colors, r.x, r.y, alpha)
-      }
 
   private def background: List[SceneNode] =
     List(

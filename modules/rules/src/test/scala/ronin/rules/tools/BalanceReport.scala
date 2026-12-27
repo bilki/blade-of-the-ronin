@@ -44,6 +44,17 @@ object BalanceReport:
       if !d.inReach(FighterId.Player) then Action.StepIn else if n % 2 == 0 then Action.Feint else Action.Strike
     override def react(d: Duel, p: Pending): Option[Action] = reader.react(d, p)
 
+  /** Waits for the first cut: strikes when its cut would land first, waits otherwise (out of the opponent's reach
+    * when it can), approaches when out of its own reach, and reacts like the reader.
+    */
+  val patient: Bot = new Bot:
+    def commit(d: Duel): Action =
+      if !d.inReach(FighterId.Player) then Action.StepIn
+      else if d.strikesFirst(FighterId.Player, Action.Strike, Action.Strike) then Action.Strike
+      else if d.inReach(FighterId.Opponent) && d.player.weapon.reach > d.opponent.weapon.reach then Action.StepOut
+      else Action.Wait
+    override def react(d: Duel, p: Pending): Option[Action] = reader.react(d, p)
+
   /** Plays one round with a bot, falling back to waiting when its choice is not possible. */
   def round(d: Duel, bot: Bot): Duel = roundFrames(d, bot)._1
 
@@ -103,7 +114,7 @@ object BalanceReport:
   def report(): Unit =
     val catalog = Catalog.default
     val foes    = catalog.archetypes
-    for (styleName, policy) <- List("reader (answers tells)" -> reader, "brawler (walks in and strikes)" -> brawler, "trickster (feints half the time)" -> trickster) do
+    for (styleName, policy) <- List("reader (answers tells)" -> reader, "brawler (walks in and strikes)" -> brawler, "trickster (feints half the time)" -> trickster, "patient (waits for the first cut)" -> patient) do
       println(s"\n=== $styleName, balanced attributes: win % against ${foes.map(_.name).mkString(" / ")}")
       for w <- catalog.weapons; a <- catalog.armours do
         val rs = foes.map(f => play(Loadout(Stats.Default, w, a, Nil), f, policy))

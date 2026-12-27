@@ -127,6 +127,10 @@ Goal: a wound changes how you fight for the rest of the duel, and the screen say
 
 Measured: the reader with a katana averages 55% (was 55%); no bot or preset moves more than 3 points. The changes add consequence, not difficulty.
 
+## Controls and Wait
+- **Gamepad layout**: the duel's controls sit in the bottom corners, over ground the fighters never stand on. Left thumb: a sword guard (tsuba) whose top, centre and bottom are the stances and whose side holes (hitsu-ana) are the steps; the old step arrows under the fighter are gone. Right thumb: ink rings (enso) with Strike on top, Guard and Feint at the sides, Wait below. Each button carries a pixel kanji and its word. The canvas scale is chosen so the controls fit under the fighters' feet.
+- **Wait costs 10 ticks** (was 20), still wins back a pip. Ticks never go down, so "recovering time" means being cheaper than anything else: a fighter with a 50-tick strike can let the other side spend and then cut first. Below 10 a wait against a 30-tick strike would open more than the 20-tick round window and cost the striker a whole round too, which is too strong. Measured with a new patient bot (strikes when its cut lands first, waits otherwise): at most 58% (Shinobi), against 57% before; the other bots lose 3 to 7 points, because the opponents' own waits got cheaper too.
+
 ## Physics-flavoured rules
 Pixel art limits what is worth simulating, so the goal is consistent rules, not a numeric physics engine:
 - Distance axis (side-on), reach per weapon, footwork to close or open spacing.

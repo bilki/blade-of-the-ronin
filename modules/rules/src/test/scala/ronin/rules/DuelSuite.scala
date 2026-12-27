@@ -165,7 +165,7 @@ class DuelSuite extends munit.FunSuite:
     assertEquals(Balance.cost(wounded, StepIn), 3 * Balance.Tick)
     assertEquals(Balance.cost(wounded, StepOut), 3 * Balance.Tick)
     assertEquals(Balance.cost(wounded, Guard), 3 * Balance.Tick)
-    assertEquals(Balance.cost(wounded, Wait), 2 * Balance.Tick)
+    assertEquals(Balance.cost(wounded, Wait), Balance.Tick)
     assertEquals(Balance.cost(wounded, SetStance(High)), 1 * Balance.Tick)
   }
 
@@ -322,7 +322,9 @@ class DuelSuite extends munit.FunSuite:
   test("guard lasts until the guarding fighter's next action") {
     val (d1, _) = act(duel(opponentClock = 1), Guard)
     assert(d1.player.guarding)
-    val (d2, _) = act(d1, Wait)
+    // The opponent waits until it is the player's turn again; the guard holds meanwhile.
+    var d2 = d1
+    while d2.actor.contains(Opponent) do d2 = act(d2, Wait)._1
     assert(d2.player.guarding)
     assertEquals(d2.actor, Some(Player))
     val (d3, _) = act(d2, Wait)

@@ -80,7 +80,7 @@ object Balance:
       case Action.StepIn | Action.StepOut => Derived.stepCost(fighter.stats) + fighter.wounds.legs * Tick + load
       case Action.Strike                  => strike
       case Action.Guard                   => guard
-      case Action.Wait                    => 2 * Tick
+      case Action.Wait                    => Tick
       case Action.SetStance(_)            => Tick
       case Action.Feint                   => Tick
       case Action.UseTechnique(id) =>
