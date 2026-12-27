@@ -69,7 +69,7 @@ Testing: the rules engine gets unit tests from slice 1, because the rules are pu
 **Goal:** short skill moments at the turning points of a duel (needle the gap, catch the blade, mirror). Status: built, switched off. Turn on with `?features=moments`.
 - Rules in `Moments.scala` (pure, seeded, off by default, a failed moment leaves the duel as with moments off), with `MomentsSuite`.
 - Close-up art from `tools/run moments`, four new sounds, three mini-games in Indigo with a pure state machine (`MomentLogic`), the Assist setting in the menu and a `?moment=` testing hook.
-- Not done: tuning with real players (the assist raises win rates by 15 to 34 points in the balance report), the dithered duotone and afterimages of the previews, a tutorial lesson, switching it on by default.
+- Not done: tuning with real players (the assist, retuned to an 8% base pass chance, adds 1 to 4 points for a reader and 4 to 6 for a brawler in the balance report), the dithered duotone and afterimages of the previews, a tutorial lesson, switching it on by default.
 
 ## After the alpha (not scheduled)
 Saves, player versus player, keyboard and gamepad support, mentors and campaign, more slots and weapons, projectile weapons, automated UI tests, licence decision.
