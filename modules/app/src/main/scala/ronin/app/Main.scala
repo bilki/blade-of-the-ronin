@@ -64,7 +64,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         muted = false,
         features = features,
         opponent = Archetypes.default,
-        debugMoment = MomentFlow.debugKind(features, org.scalajs.dom.window.location.search)
+        debugMoment = MomentFlow.debugKind(features, org.scalajs.dom.window.location.search),
+        debugSeed = MomentFlow.debugSeed(features, org.scalajs.dom.window.location.search)
       ),
       Cmd.Run(IO.sleep(50.millis))(_ => Msg.LaunchGame)
     )
@@ -124,14 +125,19 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         case (Some(state), None, true) =>
           // A practice moment: only the screen moves on. There is no duel and nothing to resolve.
           val kind = Practice.playing(state)
-          (model.copy(practice = Some(Practice.done(state, passed)), momentActive = false, busy = false, momentsSeen = model.momentsSeen ++ kind), Cmd.None)
+          val outcome = kind.map(MomentFlow.report(model.momentOutcome, _, passed, MomentFlow.Source.Practice))
+          (model.copy(practice = Some(Practice.done(state, passed)), momentActive = false, busy = false, momentsSeen = model.momentsSeen ++ kind, momentOutcome = outcome.orElse(model.momentOutcome)), Cmd.None)
         case (_, Some(duel), true) =>
           val kind = duel.pendingMoment.map(_.kind)
           val seen = model.momentsSeen ++ kind
           if duel.pendingMoment.isDefined then resolveMoment(model.copy(momentActive = false, momentsSeen = seen), duel, Some(passed))
           else
             // A debug moment: nothing was pending, so there is nothing to resolve. Hand the scene back.
-            (model.copy(momentActive = false, busy = false, momentsSeen = seen), bridge.publish(GameMsg.Show(duel, Nil)))
+            val outcome = model.debugPlaying.map(MomentFlow.report(model.momentOutcome, _, passed, MomentFlow.Source.Played))
+            (
+              model.copy(momentActive = false, busy = false, momentsSeen = seen, debugPlaying = None, momentOutcome = outcome.orElse(model.momentOutcome)),
+              bridge.publish(GameMsg.Show(duel, Nil))
+            )
         case _ => (model, Cmd.None)
 
     case Msg.FromGame(GameMsg.EventShown(event, duel)) =>
@@ -285,7 +291,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     case Msg.NewDuel =>
       (model, Cmd.Run(IO(scala.util.Random.nextLong()))(Msg.DuelSeeded(_)))
 
-    case Msg.DuelSeeded(seed) =>
+    case Msg.DuelSeeded(random) =>
+      val seed = model.debugSeed.getOrElse(random)
       val duel = Duel.initial(
         seed, model.rules, Progression.forDuel(model.features, model.loadout), Progression.foe(model.features, model.opponent),
         moments = Progression.moments(model.features)
@@ -303,7 +310,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
           lesson = None,
           busy = debug.isDefined,
           momentActive = debug.isDefined,
-          debugMoment = None
+          debugMoment = None,
+          debugPlaying = model.debugMoment.filter(_ => debug.isDefined)
         ),
         Cmd.Batch(bridge.publish(GameMsg.Show(duel, Nil)) :: debug.map(bridge.publish).toList)
       )
@@ -383,7 +391,9 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         val (progressed, unlocked) = recordProgress(model, frames)
         val narrated = narrate(progressed, next, frames, unlocked)
         val noted    = if passed.isEmpty then narrated.copy(log = narrated.log :+ "Assist: the moment was played for you.") else narrated
-        (noted.copy(duel = Some(next), busy = true, momentActive = false), bridge.publish(GameMsg.Show(duel, frames)))
+        val source   = if passed.isEmpty then MomentFlow.Source.Assist else MomentFlow.Source.Played
+        val outcome  = MomentFlow.resolvedIn(frames).map((kind, result) => MomentFlow.report(model.momentOutcome, kind, result, source))
+        (noted.copy(duel = Some(next), busy = true, momentActive = false, momentOutcome = outcome.orElse(model.momentOutcome)), bridge.publish(GameMsg.Show(duel, frames)))
       case Left(error) =>
         // Never leave the duel paused with every control off: log the error and go back to the title.
         dom.console.error(s"resolveMoment failed: $error")
@@ -523,6 +533,16 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         disabled(model.busy || !legal || !duel.playerCanAct)
       )(t.name)
     }
+
+  /** The hidden status node of the moments feature: the last moment outcome, for screen readers and tests. It is always
+    * there with the feature on (so the live region exists before the first outcome) and never takes space.
+    */
+  private def momentResultView(model: Model): Html[Msg] =
+    val outcome = model.momentOutcome
+    div(
+      List[Attr[Msg]](id := "moment-result", `class` := "visually-hidden", attribute("role", "status"), attribute("aria-live", "polite"), attribute("aria-atomic", "true")) ++
+        outcome.toList.flatMap(_.attributes.map((k, v) => attribute("data-" + k, v)))
+    )(text(outcome.fold("")(_.text)))
 
   /** The caption as text, for screen readers and tests. The game draws it (`Hud.words`). */
   private def hudText(model: Model): List[Html[Msg]] =
@@ -710,7 +730,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       titleView(model),
       LoadoutView.view(model),
       OpponentsView.view(model)
-    ) ++ (if Practice.available(model.features) then List(PracticeView.view(model)) else Nil) ++ (if model.features.skillWeb then List(SkillsView.view(model)) else Nil) ++ Tutorial.overlayView(model))
+    ) ++ (if Practice.available(model.features) then List(PracticeView.view(model), momentResultView(model)) else Nil) ++ (if model.features.skillWeb then List(SkillsView.view(model)) else Nil) ++ Tutorial.overlayView(model))
 
   def subscriptions(model: Model): Sub[IO, Msg] =
     Sub.Batch(

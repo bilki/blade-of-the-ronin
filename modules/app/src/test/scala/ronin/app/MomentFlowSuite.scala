@@ -46,8 +46,35 @@ class MomentFlowSuite extends munit.FunSuite:
     assertEquals(MomentFlow.debugKind(Features.Off, "?moment=attack"), None)
   }
 
+  test("the seed query needs the feature and a number") {
+    assertEquals(MomentFlow.debugSeed(on, "?features=moments&seed=12"), Some(12L))
+    assertEquals(MomentFlow.debugSeed(on, "?seed=abc"), None)
+    assertEquals(MomentFlow.debugSeed(on, "?features=moments"), None)
+    assertEquals(MomentFlow.debugSeed(Features.Off, "?seed=12"), None)
+  }
+
   test("the assist and a played moment both resolve the paused duel") {
     assert(Duel.autoResolve(paused).isRight)
     assert(Duel.resolveMoment(paused, passed = true).isRight)
     assert(Duel.resolveMoment(paused, passed = false).isRight)
+  }
+
+  test("an outcome has a sentence and attributes, and the sequence counts up") {
+    val first = MomentFlow.report(None, MomentKind.Attack, passed = true, MomentFlow.Source.Played)
+    assertEquals(first.text, "Needle the gap: passed.")
+    assertEquals(first.attributes, List("kind" -> "attack", "result" -> "pass", "source" -> "played", "seq" -> "1"))
+    val second = MomentFlow.report(Some(first), MomentKind.GuardCatch, passed = false, MomentFlow.Source.Assist)
+    assertEquals(second.text, "Assist: Catch the blade: failed.")
+    assertEquals(second.attributes, List("kind" -> "catch", "result" -> "fail", "source" -> "assist", "seq" -> "2"))
+    val third = MomentFlow.report(Some(second), MomentKind.GuardMirror, passed = true, MomentFlow.Source.Practice)
+    assertEquals(third.attributes.toMap, Map("kind" -> "mirror", "result" -> "pass", "source" -> "practice", "seq" -> "3"))
+    assertEquals(third.text, "Mirror: passed.")
+  }
+
+  test("the outcome of a resolved round is read from its frames") {
+    val p = paused.pendingMoment.get
+    val (_, frames) = Duel.resolveMoment(paused, passed = true).toOption.get
+    assertEquals(MomentFlow.resolvedIn(frames), Some((p.kind, true)))
+    val (_, assisted) = Duel.autoResolve(paused).toOption.get
+    assertEquals(MomentFlow.resolvedIn(assisted).map(_._1), Some(p.kind))
   }

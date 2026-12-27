@@ -121,9 +121,12 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
         val play   = if model.muted then Nil else sounds
         if next.finished then
           MomentInput.stop()
+          MomentTarget.clear()
           Outcome(model.copy(moment = None))
             .addGlobalEvents(Batch.fromList(tyrian.send(GameMsg.MomentDone(next.result.contains(true))) :: play))
-        else Outcome(model.copy(moment = Some(active.copy(run = next)))).addGlobalEvents(Batch.fromList(play))
+        else
+          MomentTarget.show(next)
+          Outcome(model.copy(moment = Some(active.copy(run = next)))).addGlobalEvents(Batch.fromList(play))
 
   /** Advances playback by one frame: age the current effect, or move on to the next queued frame. */
   private def tick(model: Model): Outcome[Model] =

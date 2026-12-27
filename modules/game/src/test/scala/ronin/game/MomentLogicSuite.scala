@@ -238,3 +238,56 @@ class MomentLogicSuite extends munit.FunSuite:
   }
 
   extension [A](a: A) private def pipe[B](f: A => B): B = f(a)
+
+class MomentTargetSuite extends munit.FunSuite:
+
+  private val d = Difficulty(11, 0, 100, 3000)
+
+  private def at(kind: MomentKind, ms: Int) =
+    MomentTarget.attributes((0 until ms / 10).foldLeft(MomentLogic.start(kind, d, seenBefore = true))((r, _) => MomentLogic.step(r, 10, Nil)))
+
+  test("the attack target is the live gap and the armour edges") {
+    val a = at(MomentKind.Attack, 500).toMap
+    assertEquals(a("kind"), "attack")
+    assertEquals(a("play"), "true")
+    assertEquals(a("gap-left"), "216")
+    assertEquals(a("gap-right"), "436")
+    assert(math.abs(a("gap-y").toDouble - 136) <= 34)
+  }
+
+  test("the catch target is the ring and the mirror target is the window") {
+    val c = at(MomentKind.GuardCatch, 500).toMap
+    assertEquals(c("kind"), "catch")
+    assert(c.contains("ring-x") && c.contains("ring-y") && c.contains("ring-r"))
+    val m = at(MomentKind.GuardMirror, 500).toMap
+    assertEquals(m("kind"), "mirror")
+    assertEquals(m("window-y"), "176")
+    assert(m("window-x").toDouble > 200 && m("window-x").toDouble < 380)
+  }
+
+  test("a finger held still on the aim passes the guard games") {
+    for kind <- List(MomentKind.GuardCatch, MomentKind.GuardMirror); frame <- List(10, 33, 100) do
+      val a    = MomentTarget.aim(kind, d)
+      val down = List(Pointer(a.x, a.y, down = true))
+      // Input counts from the start of play, so the finger goes down in the first frame of play.
+      val intro = (0 until (PlayStart - IntroStart) / 10).foldLeft(MomentLogic.start(kind, d, seenBefore = true))((r, _) => MomentLogic.step(r, 10, Nil))
+      val run0  = MomentLogic.step(intro, 10, Nil)
+      val end  = Iterator.iterate((run0, 0)) { (r, i) => (MomentLogic.step(r, frame, if i == 0 then down else Nil), i + 1) }.dropWhile(_._1.result.isEmpty).next()._1
+      assertEquals(end.result, Some(true), s"$kind at $frame ms frames")
+  }
+
+  test("a swipe at the aim height anywhere in the swipe window goes through the gap") {
+    for sway <- 0 to 2; tp <- List(0.0, 400.0, 1000.0, 1700.0) do
+      val dd = Difficulty(11, sway, 100 + 20 * sway, 3000)
+      val w  = MomentTarget.swipeWindow(tp, dd)
+      assert(w.to >= tp, s"window ends before $tp")
+      assert(w.to - w.from >= 150, s"window too short at sway $sway: $w")
+      for t <- BigDecimal(w.from) to BigDecimal(w.to) by 10 do
+        val (s1, _)      = swipeStep(Swipe.Empty, Pointer(210, w.y, down = true), t.toDouble, dd)
+        val (_, passed)  = swipeStep(s1, Pointer(470, w.y, down = true), t.toDouble, dd)
+        assert(passed, s"sway $sway, $w, at $t")
+  }
+
+  test("play is false before the intro is over") {
+    assertEquals(MomentTarget.attributes(MomentLogic.start(MomentKind.Attack, d, seenBefore = false)).toMap.apply("play"), "false")
+  }
