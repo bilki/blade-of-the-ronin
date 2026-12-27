@@ -44,7 +44,7 @@ object Hud:
   val TrackLead: Int   = 10
 
   /** Where the caption (headline) and its second line go, and how wide they may be. */
-  val CaptionY: Int     = 60
+  val CaptionY: Int     = 66
   val CaptionWidth: Int = 340
 
   /** X of a clock on the track. Clocks off the end are drawn at the end. */
@@ -68,7 +68,7 @@ object Hud:
     val hint      = if duel.standoff then Nil else Type.rightAligned(Small, "acts first", TrackLeft - 5, TrackY - 4, Palette.mist)
     val (face, h) = if Type.width(Brush, headline) <= CaptionWidth then (Brush, headline) else (Small, Type.fit(Small, headline, CaptionWidth))
     val head      = Type.centred(face, h, Layout.Width / 2, CaptionY, Palette.steel)
-    val under     = Type.centred(Small, Type.fit(Small, subline, CaptionWidth), Layout.Width / 2, CaptionY + Type.height(face) + 1, Palette.mist)
+    val under     = Type.centred(Small, Type.fit(Small, subline, CaptionWidth), Layout.Width / 2, CaptionY + Type.height(face) + 3, Palette.mist)
     names ++ hint ++ head ++ under
 
   // --- drawing ---------------------------------------------------------------------------------
