@@ -3,6 +3,7 @@ package ronin.game
 import indigo.*
 import ronin.rules.DuelEvent
 import ronin.rules.FighterId
+import ronin.rules.MomentKind
 import ronin.rules.StrikeResult
 
 /** Sound asset names and event-to-sound mapping. */
@@ -18,9 +19,14 @@ object Sound:
   val Defeat       : AssetName = AssetName("defeat")
   val BalanceBroken: AssetName = AssetName("balance-broken")
   val UiClick      : AssetName = AssetName("ui-click")
+  val MomentStart  : AssetName = AssetName("moment-start")
+  val Slash        : AssetName = AssetName("slash")
+  val Clang        : AssetName = AssetName("clang")
+  val Catch        : AssetName = AssetName("catch")
 
   val all: Set[AssetType] = Set(
-    StrikeHit, StrikeWhiff, Blocked, Parried, Step, Guard, Victory, Defeat, BalanceBroken, UiClick
+    StrikeHit, StrikeWhiff, Blocked, Parried, Step, Guard, Victory, Defeat, BalanceBroken, UiClick,
+    MomentStart, Slash, Clang, Catch
   ).map(name => AssetType.Audio(name, AssetPath(s"$name.wav")))
 
   /** Quiet sounds that happen often are a little lower so the clashes stay clear. */
@@ -41,3 +47,20 @@ object Sound:
     case DuelEvent.Ended(FighterId.Player)               => List(play(Victory))
     case DuelEvent.Ended(FighterId.Opponent)             => List(play(Defeat))
     case _                                               => Nil
+
+  /** Sounds for what changed in a moment between two frames: a bounced blade, and its result. */
+  def forMoment(before: MomentLogic.Run, after: MomentLogic.Run): List[GlobalEvent] =
+    def bounces(r: MomentLogic.Run): Int = r.play match
+      case MomentLogic.Play.Attack(s, _) => s.bounces
+      case _                             => 0
+    val bounce = if bounces(after) > bounces(before) then List(play(Clang)) else Nil
+    val result =
+      if before.result.isEmpty then
+        (after.kind, after.result) match
+          case (MomentKind.Attack, Some(true))  => List(play(Slash))
+          case (MomentKind.Attack, Some(false)) => List(play(Clang))
+          case (_, Some(true))                  => List(play(Catch))
+          case (_, Some(false))                 => List(play(Slash))
+          case _                                => Nil
+      else Nil
+    bounce ++ result

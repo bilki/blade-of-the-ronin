@@ -2,7 +2,9 @@ package ronin.game
 
 import ronin.rules.Duel
 import ronin.rules.DuelEvent
+import ronin.rules.Difficulty
 import ronin.rules.Frame
+import ronin.rules.MomentKind
 
 /** Messages exchanged between the Tyrian shell and the Indigo game through the bridge. */
 enum GameMsg derives CanEqual:
@@ -29,3 +31,12 @@ enum GameMsg derives CanEqual:
 
   /** Tyrian to Indigo: the headline and the line under it, drawn under the status bar. */
   case Caption(headline: String, subline: String)
+
+  /** Tyrian to Indigo: play a Hazama moment over the duel, which is frozen as `before` (the paused duel, with its
+    * `pendingMoment`). `kind` and `difficulty` are the pending moment's. `seenBefore` skips the hit-stop and the trigger.
+    * Answered by `MomentDone`.
+    */
+  case StartMoment(before: Duel, kind: MomentKind, difficulty: Difficulty, seenBefore: Boolean)
+
+  /** Indigo to Tyrian: the moment is over, including its outcome pictures. Call `Duel.resolveMoment(duel, passed)`. */
+  case MomentDone(passed: Boolean)
