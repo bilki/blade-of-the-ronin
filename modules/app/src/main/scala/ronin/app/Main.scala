@@ -424,7 +424,6 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     div(`class` := "gutter gutter-left")(
       model.duel.toList.flatMap { d =>
         List(
-          div(`class` := "gutter-label")("Stance"),
           div(`class` := "stance-widget combat-controls")(Stance.values.toList.map(stanceButton(model, d, _)))
         )
       }
@@ -439,11 +438,10 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       if d.standoff then Nil
       else
         d.pending match
-          case Some(p) => List(div(`class` := "gutter-label")("React"), div(`class` := "combat-controls")(reactionButtons(model, d, p)))
+          case Some(p) => List(div(`class` := "combat-controls")(reactionButtons(model, d, p)))
           case None =>
             val techs = if model.features.techniques then techniqueButtons(model, d) else Nil
             List(
-              div(`class` := "gutter-label")("Action"),
               div(`class` := "combat-controls")(
                 techs ++ controls.map((a, label) => actionButton(model, d, a, label, if a == Action.Strike then "primary" else ""))
               )

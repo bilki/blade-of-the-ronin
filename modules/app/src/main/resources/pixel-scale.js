@@ -10,7 +10,10 @@
 //   for the text face, 1 for headings, 0.75 in side columns narrower than 90 CSS px.
 // Fractional scales make some pixel rows thicker than others.
 (function () {
-  var MIN_GUTTER = 52; // CSS px: a 44 px-tall button, and a word like STRIKE at 2 device px per font pixel
+  var MIN_GUTTER = 52; // CSS px: a button with a word like STRIKE at 2 device px per font pixel
+  // The columns may lie over the canvas's outer edge: a fighter's body starts 16 scene px into the end cells, so
+  // 14 scene px on each side hold nothing but sky and ground.
+  var EDGE = 14;
   var MIN_ROWS = 216;  // scene rows that must stay: everything drawn, the step arrows' tap zones included, is above
   var root = document.documentElement;
   var observed = null;
@@ -19,6 +22,8 @@
   probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
   function insets() {
     if (!probe.isConnected && document.body) document.body.appendChild(probe);
+    // Browser tests set window.__roninInsets to stand in for a camera cutout, which headless browsers do not have.
+    if (window.__roninInsets) return window.__roninInsets;
     var s = getComputedStyle(probe);
     return { top: parseFloat(s.paddingTop) || 0, right: parseFloat(s.paddingRight) || 0, bottom: parseFloat(s.paddingBottom) || 0, left: parseFloat(s.paddingLeft) || 0 };
   }
@@ -30,7 +35,7 @@
     var inset = insets();
     var h = (stage && stage.clientHeight ? stage.clientHeight : window.innerHeight) - inset.top - inset.bottom;
     var side = Math.max(inset.left, inset.right);
-    var fits = function (k, room) { return (480 * k) / dpr + 2 * (room + side) <= w + 1e-6 && (MIN_ROWS * k) / dpr <= h + 1e-6; };
+    var fits = function (k, room) { return (480 * k) / dpr + 2 * (room + side) <= w + 2 * ((EDGE * k) / dpr) + 1e-6 && (MIN_ROWS * k) / dpr <= h + 1e-6; };
     var top = Math.max(1, Math.floor(Math.min((w * dpr) / 480, (h * dpr) / MIN_ROWS) + 1e-6));
     var k = top;
     while (k > 1 && !fits(k, MIN_GUTTER)) k--;
@@ -38,7 +43,9 @@
     if (!beside) k = top;
     var rows = Math.min(270, Math.floor((h * dpr) / k + 1e-6));
     var canvas = (480 * k) / dpr;
-    var gutter = beside ? (w - canvas) / 2 : Math.min(104, Math.max(60, w * 0.09));
+    // Beside the canvas, the column takes the margin, reaching at most EDGE scene px over the canvas, and at least
+    // its minimum width plus the cutout.
+    var gutter = beside ? Math.max(MIN_GUTTER + side, (w - canvas) / 2) : Math.min(104, Math.max(60, w * 0.09));
     root.style.setProperty('--scene-px', k / dpr + 'px');
     root.style.setProperty('--gutter', gutter + 'px');
     root.style.setProperty('--inset-left', inset.left + 'px');

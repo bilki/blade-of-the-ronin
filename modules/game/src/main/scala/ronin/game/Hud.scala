@@ -49,16 +49,17 @@ object Hud:
     import Type.Face.*
     val foe   = foeName(duel)
     val names = Type.at(Brush, "You", NameInset, NameY, Palette.spark) ++ Type.rightAligned(Brush, foe, Layout.Width - NameInset, NameY, Palette.spark)
-    // Over the meter: who leads (left), and why it moved or whose cut lands first (centre).
+    // Over the meter: whose cut lands first (while reading a strike tell, for the action chosen), else who leads.
     val hint =
       if settled.standoff then Nil
       else
-        val above = LeadMeter.strikeOrder(duel, foe).getOrElse(reason)
-        Type.rightAligned(Small, LeadMeter.status(settled, foe), LeadMeter.Centre - LeadMeter.HalfWidth - 5, LeadMeter.Y - 4, Palette.steel) ++
-          Type.centred(Small, Type.fit(Small, above, 2 * LeadMeter.HalfWidth + 40), LeadMeter.Centre, LeadMeter.Y - 15, Palette.mist)
+        val above = LeadMeter.strikeOrder(duel, foe).getOrElse(LeadMeter.status(settled, foe))
+        Type.centred(Small, above, LeadMeter.Centre, LeadMeter.Y - 15, Palette.steel)
+    // Under the headline: what the last round cost, unless there is something to say about the choice in hand.
+    val second = if subline == "Choose your action" && reason.nonEmpty then reason else subline
     val (face, h) = if Type.width(Brush, headline) <= CaptionWidth then (Brush, headline) else (Small, Type.fit(Small, headline, CaptionWidth))
     val head      = Type.centred(face, h, Layout.Width / 2, CaptionY, Palette.steel)
-    val under     = Type.centred(Small, Type.fit(Small, subline, CaptionWidth), Layout.Width / 2, CaptionY + Type.height(face) + 3, Palette.mist)
+    val under     = Type.centred(Small, Type.fit(Small, second, CaptionWidth), Layout.Width / 2, CaptionY + Type.height(face) + 3, Palette.mist)
     names ++ hint ++ head ++ under
 
   // --- drawing ---------------------------------------------------------------------------------
