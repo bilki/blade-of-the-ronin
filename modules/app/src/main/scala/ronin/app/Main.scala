@@ -305,7 +305,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         (model.copy(message = error), Cmd.None)
 
   /** Where a fighter's first label starts, in scene pixels: just above the head. Later ones stack upward. Wound labels go under the feet. */
-  private val LabelTop  = Layout.BodyTop - 14.0
+  private val LabelTop  = Layout.BodyTop - 24.0
   private val LabelLanes = 2
   private val WoundLabelY = Layout.GroundY + 10.0
   private val LabelStep = 16.0 // a label is 14 scene pixels tall

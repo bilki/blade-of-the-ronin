@@ -13,6 +13,7 @@ cp "$out/main.js" dist/
 cp assets/audio/*.wav dist/
 cp assets/fonts/*.png assets/fonts/*.woff dist/
 cp assets/stage/*.png dist/
+cp assets/fighters/*.png dist/
 # Licence terms ship with every copy of the game, as the third-party licences require.
 cp LICENSE THIRD_PARTY_NOTICES.md dist/
 touch dist/.nojekyll

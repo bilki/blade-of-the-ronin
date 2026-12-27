@@ -32,6 +32,8 @@ jobs:
         run: pip install fonttools==4.69.1 && python3 scripts/make-fonts.py --check
       - name: Check the stage is painted from its script
         run: python3 scripts/make-stage.py --check
+      - name: Check the fighters are drawn from their script
+        run: python3 scripts/make-fighters.py --check
       - name: Test
         run: sbt -batch test
       - name: Build site

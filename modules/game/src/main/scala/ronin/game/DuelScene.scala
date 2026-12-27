@@ -26,15 +26,15 @@ object DuelScene:
 
   /** Height of the line a stance attacks and guards. High is head height, Low is knee height. */
   private def lineY(stance: Stance): Int = stance match
-    case Stance.High => BodyTop - 6
-    case Stance.Mid  => BodyTop + 14
-    case Stance.Low  => BodyTop + 34
+    case Stance.High => BodyTop - 12
+    case Stance.Mid  => BodyTop + 12
+    case Stance.Low  => BodyTop + 32
 
   /** Height at which a hit lands on the body. */
   private def locationY(location: HitLocation): Int = location match
-    case HitLocation.Head  => BodyTop - 6
-    case HitLocation.Arms  => BodyTop + 12
-    case HitLocation.Torso => BodyTop + 20
+    case HitLocation.Head  => BodyTop - 12
+    case HitLocation.Arms  => BodyTop + 6
+    case HitLocation.Torso => BodyTop + 14
     case HitLocation.Legs  => BodyTop + 34
 
   def render(model: Model, seconds: Double): Batch[SceneNode] =
@@ -64,45 +64,16 @@ object DuelScene:
     }
 
   private def fighter(model: Model, id: FighterId, seconds: Double): List[SceneNode] =
-    val f     = model.shown.fighter(id)
-    val x     = bodyX(f.position)
-    val front = frontX(f.position, id)
-    val dir   = facing(id)
-    val flashing = model.effect.exists {
-      case Effect(DuelEvent.Struck(attacker, StrikeResult.Hit(_, _, _)), age) => attacker.other == id && age < 8
-      case _                                                                 => false
-    }
-    val own   = if id == FighterId.Player then Palette.ink else RGBA.fromHexString(model.shown.archetype.color)
-    val color = if flashing then Palette.steel else own
-
-    // A one-pixel ink outline keeps every fighter's colour clear of the mountain and the blossom behind it.
-    val outline = List(
-      box(x - 1, BodyTop - 1, BodyW + 2, BodyH + 1, Palette.ink),
-      box(x + 2, BodyTop - 13, 12, 13, Palette.ink)
-    )
-    val body = outline ++ List(
-      box(x, BodyTop, BodyW, BodyH, color),
-      box(x + 3, BodyTop - 12, 10, 12, color)
-    )
-    // The weapon shows the stance (raised, level or lowered) and its length shows the reach.
-    val length = f.weapon.reach * 10
-    val blade = f.stance match
-      case Stance.High =>
-        List(box(if dir > 0 then front + 2 else front - 4, BodyTop - 6 - length, 2, length + 4, Palette.steel))
-      case other =>
-        val y = lineY(other) - 1
-        List(box(if dir > 0 then front else front - length, y, length, 2, Palette.steel))
-    val guard =
-      if f.guarding then
-        List(box(if dir > 0 then front + 8 else front - 11, lineY(f.stance) - 8, 3, 16, Palette.steel))
-      else Nil
-    // Off balance: a flashing mark beside the head.
+    val f      = model.shown.fighter(id)
+    val sprite = FighterSprite.node(model.shown, id, FighterSprite.pick(model, id, seconds, DuelGame.EffectFrames))
+    // Off balance: a flashing mark over the head.
     val offBalance =
       if f.offBalance && !model.shown.isOver then
         val alpha = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(seconds * 14))
-        List(box(x + BodyW / 2 - 1, BodyTop - 26, 3, 7, Spark.withAlpha(alpha)), box(x + BodyW / 2 - 1, BodyTop - 17, 3, 3, Spark.withAlpha(alpha)))
+        val x     = bodyX(f.position) + BodyW / 2 - 1
+        List(box(x, BodyTop - 40, 3, 7, Spark.withAlpha(alpha)), box(x, BodyTop - 31, 3, 3, Spark.withAlpha(alpha)))
       else Nil
-    body ++ blade ++ guard ++ offBalance
+    sprite :: offBalance
 
   /** While the player reads a strike tell, a crimson line along the attacked height, as long as the weapon reaches.
     * The intent box over the opponent (`Hud`) says what the tell is.
@@ -128,9 +99,8 @@ object DuelScene:
           val len     = (reachPx * grow).toInt
           val y       = lineY(me.stance)
           val startX  = frontX(me.position, attacker)
-          val slash =
-            val color = if result == StrikeResult.Whiff then Palette.mist else Palette.steel
-            box(if facing(attacker) > 0 then startX else startX - len, y - 1, len, 4, color)
+          // The sprite draws the swing; the scene adds where it landed.
+          val slash: SceneNode = box(0, 0, 0, 0, Palette.steel)
           val impactX = frontX(target.position, attacker.other)
           result match
             case StrikeResult.Hit(damage, location, clean) if effect.age < 18 =>
@@ -148,7 +118,7 @@ object DuelScene:
               List(
                 slash,
                 box(impactX + facing(attacker.other) * 8 - 8, y - 8, 16, 16, pulse),
-                box(bodyX(me.position) + 3, BodyTop - 104, 10, 4, Spark)
+                box(bodyX(me.position) + 3, BodyTop - 34, 10, 4, Spark)
               )
             case _ => List(slash)
 

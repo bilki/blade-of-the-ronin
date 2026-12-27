@@ -17,6 +17,8 @@ import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 W, H = 480, 270
+# The path the fighters stand on (their feet are on row 202, see Layout.FeetY), and the grass below it.
+PATH_TOP, GRASS_TOP = 180, 206
 
 
 def hexc(s, a=255):
@@ -68,8 +70,8 @@ class Canvas:
 
 
 def sky(c):
-    """A banded gradient with ordered dithering between bands, from 0 to the path at row 168."""
-    top, bottom = 0, 168
+    """A banded gradient with ordered dithering between bands, from 0 to the path."""
+    top, bottom = 0, PATH_TOP
     for y in range(top, bottom):
         t = (y - top) / (bottom - top) * (len(SKY) - 1)
         i = min(int(t), len(SKY) - 2)
@@ -108,7 +110,7 @@ def hills(c, base, amp, color, phase, period):
     import math
     for x in range(W):
         top = int(base - amp * (0.6 * math.sin(x / period + phase) + 0.4 * math.sin(x / (period * 0.37) + phase * 2)))
-        for y in range(top, 168):
+        for y in range(top, PATH_TOP):
             c.set(x, y, color)
 
 
@@ -138,23 +140,23 @@ def torii(c, x, base, h=26, w=30):
 
 def ground(c):
     rng = random.Random(7)
-    c.rect(0, 168, W, 192, PATH)
-    c.rect(0, 168, W, 170, PATH_LIGHT)
+    c.rect(0, PATH_TOP, W, GRASS_TOP, PATH)
+    c.rect(0, PATH_TOP, W, PATH_TOP + 2, PATH_LIGHT)
     for _ in range(420):
-        x, y = rng.randrange(W), rng.randrange(170, 192)
+        x, y = rng.randrange(W), rng.randrange(PATH_TOP + 2, GRASS_TOP)
         c.set(x, y, rng.choice((PATH_DARK, PATH_LIGHT)))
-    for i, y0 in enumerate((192, 206, 226, 248)):
+    for i, y0 in enumerate((GRASS_TOP, GRASS_TOP + 14, GRASS_TOP + 30, GRASS_TOP + 48)):
         c.rect(0, y0, W, H, GRASS[i])
         # a ragged edge between bands
         for x in range(0, W, 2):
             if rng.random() < 0.5:
                 c.set(x, y0 - 1, GRASS[i])
     for _ in range(900):  # tufts
-        x, y = rng.randrange(W), rng.randrange(194, H)
-        c.set(x, y, GRASS[min(3, max(0, (y - 192) // 20 - 1))])
-        c.set(x, y - 1, GRASS[max(0, (y - 192) // 20 - 1)])
+        x, y = rng.randrange(W), rng.randrange(GRASS_TOP + 2, H)
+        c.set(x, y, GRASS[min(3, max(0, (y - GRASS_TOP) // 16 - 1))])
+        c.set(x, y - 1, GRASS[min(3, max(0, (y - GRASS_TOP) // 16 - 1))])
     for _ in range(180):  # fallen petals on the path and the grass
-        x, y = rng.randrange(W), rng.randrange(170, H)
+        x, y = rng.randrange(W), rng.randrange(PATH_TOP + 2, H)
         c.set(x, y, PETAL)
         if rng.random() < 0.4:
             c.set(x + 1, y, BLOSSOM[1])
@@ -189,13 +191,13 @@ def tree(c, root_x, mirror, seed):
     rng = random.Random(seed)
     s = -1 if mirror else 1
     # trunk: leaning in toward the arena, darker on the outer side
-    for y in range(84, 190):
-        lean = int((190 - y) * 0.18) * s
+    for y in range(84, GRASS_TOP - 2):
+        lean = int((GRASS_TOP - 2 - y) * 0.18) * s
         for k in range(9):
             x = root_x + lean + k * s
             c.set(x, y, TRUNK_DARK if k < 3 else TRUNK)
-    c.rect(root_x - 6 if not mirror else root_x - 8, 186, root_x + 14 if not mirror else root_x + 6, 190, TRUNK_DARK)  # roots
-    top_x = root_x + int(106 * 0.18) * s + 4 * s
+    c.rect(root_x - 6 if not mirror else root_x - 8, GRASS_TOP - 6, root_x + 14 if not mirror else root_x + 6, GRASS_TOP - 2, TRUNK_DARK)  # roots
+    top_x = root_x + int((GRASS_TOP - 86) * 0.18) * s + 4 * s
     branches = [(top_x, 98, top_x + 70 * s, 82, 4), (top_x, 104, top_x + 46 * s, 116, 3), (top_x, 100, top_x + 18 * s, 74, 3),
                 (top_x + 40 * s, 88, top_x + 96 * s, 96, 2)]
     for b in branches:
@@ -210,11 +212,11 @@ def stage():
     c = Canvas(W, H)
     sky(c)
     sun(c, 318, 118, 16)
-    fuji(c, 214, 84, 168, 160)
-    hills(c, 152, 7, HILL_FAR, 0.4, 38)
-    pagoda(c, 402, 158)
-    hills(c, 161, 4, HILL_NEAR, 2.1, 24)
-    torii(c, 104, 168)
+    fuji(c, 214, 84, PATH_TOP, 168)
+    hills(c, PATH_TOP - 16, 7, HILL_FAR, 0.4, 38)
+    pagoda(c, 402, PATH_TOP - 10)
+    hills(c, PATH_TOP - 7, 4, HILL_NEAR, 2.1, 24)
+    torii(c, 104, PATH_TOP)
     ground(c)
     tree(c, 0, mirror=False, seed=11)
     tree(c, W - 1, mirror=True, seed=12)
