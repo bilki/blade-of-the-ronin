@@ -1,0 +1,94 @@
+package ronin.game
+
+import indigo.*
+import ronin.rules.Duel
+import ronin.rules.DuelEvent
+import ronin.rules.FighterId
+import ronin.rules.Stance
+import ronin.rules.StrikeResult
+
+/** The fighters' sprites (`scripts/make-fighters.py`): which sheet a fighter wears, which move it plays, and the frame.
+  *
+  * A fighter plays a move while an event about it is on screen (the current `Effect`), spread over the effect's
+  * frames. Between events it rests: idle, holding its guard, swaying off balance, or, once the duel is over, held in
+  * the last frame of victory or defeat.
+  */
+object FighterSprite:
+
+  val assets: Set[AssetType] = FighterData.sheets.map(n => AssetType.Image(AssetName(n), AssetPath(s"$n.png"))).toSet
+
+  /** The sheet for a fighter: the player's in its weapon and armour, an opponent's in its own colour. */
+  def sheet(duel: Duel, id: FighterId): String =
+    val f     = duel.fighter(id)
+    val who   = if id == FighterId.Player then "player" else duel.archetype.id
+    val name  = s"fighter-$who-${f.weapon.id}-${f.armour.id}"
+    if FighterData.sheets.contains(name) then name else s"fighter-player-${f.weapon.id}-${f.armour.id}"
+
+  def stanceRow(s: Stance): Int = s match
+    case Stance.High => 0
+    case Stance.Mid  => 1
+    case Stance.Low  => 2
+
+  /** A move, the stance it is played in, and the frame. */
+  final case class Shown(move: String, stance: Int, frame: Int)
+
+  /** The move an event makes `id` play, if any. */
+  def moveFor(event: DuelEvent, id: FighterId, before: Duel, after: Duel): Option[String] = event match
+    case DuelEvent.Struck(attacker, _) if attacker == id => Some("strike")
+    case DuelEvent.Struck(_, StrikeResult.Hit(_, _, _))  => Some("hit")
+    case DuelEvent.Struck(_, StrikeResult.Parried)       => Some("parry")
+    case DuelEvent.Struck(_, StrikeResult.Blocked)       => Some("guard")
+    case DuelEvent.Moved(who, to) if who == id =>
+      // Toward the other fighter is a step; away is the hop back.
+      val forward = (to - before.fighter(id).position) * (if id == FighterId.Player then 1 else -1) > 0
+      Some(if forward then "step" else "react")
+    case DuelEvent.Guarded(who) if who == id       => Some("guard")
+    case DuelEvent.Feinted(who) if who == id       => Some("feint")
+    case DuelEvent.BalanceBroken(who) if who == id => Some("offbalance")
+    case DuelEvent.Ended(winner)                   => Some(if winner == id then "victory" else "defeat")
+    case _                                         => None
+
+  private def durations(move: String, stance: Int): Vector[Int] = FighterData.durations((move, stance))
+
+  /** The frame of a move `progress` of the way through it (0 to 1). */
+  def frameAt(move: String, stance: Int, progress: Double): Int =
+    val ds    = durations(move, stance)
+    val total = ds.sum.toDouble
+    val t     = math.max(0.0, math.min(0.999, progress)) * total
+    ds.scanLeft(0)(_ + _).tail.indexWhere(_ > t) match
+      case -1 => ds.size - 1
+      case i  => i
+
+  /** A looping move at `seconds`, at its own pace. */
+  def looping(move: String, stance: Int, seconds: Double): Int =
+    val ds    = durations(move, stance)
+    val total = ds.sum
+    val tick  = ((seconds * 60).toLong % total).toInt
+    ds.scanLeft(0)(_ + _).tail.indexWhere(_ > tick)
+
+  /** What `id` shows now. */
+  def pick(model: Model, id: FighterId, seconds: Double, effectFrames: Int): Shown =
+    val duel   = model.shown
+    val f      = duel.fighter(id)
+    val stance = stanceRow(f.stance)
+    val active = model.effect.flatMap(e => moveFor(e.event, id, e.before, duel).map(m => (m, e.age)))
+    active match
+      case Some((move, age)) => Shown(move, stance, frameAt(move, stance, age.toDouble / effectFrames))
+      case None =>
+        if duel.isOver then
+          val move = if duel.winner.contains(id) then "victory" else "defeat"
+          Shown(move, stance, durations(move, stance).size - 1)
+        else if f.offBalance then Shown("offbalance", stance, looping("offbalance", stance, seconds))
+        else if f.guarding then Shown("guard", stance, durations("guard", stance).size - 1)
+        else Shown("idle", stance, looping("idle", stance, seconds))
+
+  /** The sprite, its hips over the centre of the fighter's cell and its feet on the path; the opponent faces left. */
+  def node(duel: Duel, id: FighterId, shown: Shown): SceneNode =
+    val size   = FighterData.FrameSize
+    val row    = FighterData.moves.indexOf(shown.move) * 3 + shown.stance
+    val centre = Layout.bodyX(duel.fighter(id).position) + Layout.BodyW / 2
+    val flip   = id == FighterId.Opponent
+    val x      = if flip then centre - (size - 1 - FighterData.HipColumn) else centre - FighterData.HipColumn
+    Graphic(x, Layout.GroundY - FighterData.FeetRow, size, size, Material.Bitmap(AssetName(sheet(duel, id))))
+      .withCrop(shown.frame * size, row * size, size, size)
+      .flipHorizontal(flip)

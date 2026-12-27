@@ -40,7 +40,7 @@ object Hud:
   /** The intent box's top-left corner, over the opponent's head. */
   def intentBox(duel: Duel): Layout.Rect =
     val cx = Layout.bodyX(duel.opponent.position) + Layout.BodyW / 2
-    Layout.Rect(cx - 18, Layout.BodyTop - 40, 36, 20)
+    Layout.Rect(cx - 18, Layout.BodyTop - 50, 36, 20)
 
   /** The words: names, the track's hint, the headline and the line under it. A headline too wide for the display
     * face falls back to the text face, and is cut short if even that is too wide.

@@ -6,10 +6,12 @@ object Layout:
   val Height: Int = 270
 
   val CellWidth: Int = 48
-  val GroundY: Int   = 190
+  /** The row the fighters' feet stand on. */
+  val GroundY: Int   = 202
   val BodyW: Int     = 16
-  val BodyH: Int     = 40
-  val BodyTop: Int   = GroundY - BodyH - 12
+  /** From the shoulders to the feet; the head is above, centred about 12 rows over the shoulders. */
+  val BodyH: Int     = 50
+  val BodyTop: Int   = GroundY - BodyH
 
   /** Left edge of a fighter's body standing on `position`. */
   def bodyX(position: Int): Int = position * CellWidth + (CellWidth - BodyW) / 2

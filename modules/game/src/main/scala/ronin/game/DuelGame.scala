@@ -8,7 +8,7 @@ import ronin.rules.Frame
 import tyrian.TyrianIndigoBridge
 
 /** What is currently being animated and for how many frames. */
-final case class Effect(event: DuelEvent, age: Int)
+final case class Effect(event: DuelEvent, age: Int, before: Duel)
 
 /** Presentation state. The rules live in the Tyrian shell; this model only plays back what it is sent. */
 final case class Model(
@@ -37,7 +37,7 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
   val ViewportHeight: Int = 270
 
   /** Frames each event stays on screen (60 frames per second). */
-  val EffectFrames: Int = 28
+  val EffectFrames: Int = DuelGame.EffectFrames
 
   val eventFilters: EventFilters = EventFilters.Permissive
 
@@ -51,7 +51,7 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
             .withClearColor(RGBA.fromHexString("14110f"))
         )
         .withSubSystems(tyrian)
-        .withAssets(Sound.all ++ Type.assets ++ SakuraStage.assets)
+        .withAssets(Sound.all ++ Type.assets ++ SakuraStage.assets ++ FighterSprite.assets)
         .withFonts(Type.fonts)
     )
 
@@ -100,7 +100,7 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
           case frame :: rest =>
             val sounds = if model.muted then Nil else Sound.forEvent(frame.event)
             val shown  = tyrian.send(GameMsg.EventShown(frame.event, frame.duel))
-            Outcome(model.copy(shown = frame.duel, queue = rest, effect = Some(Effect(frame.event, 0))))
+            Outcome(model.copy(shown = frame.duel, queue = rest, effect = Some(Effect(frame.event, 0, model.shown))))
               .addGlobalEvents(Batch.fromList(shown :: sounds))
 
           case Nil if model.playing =>
@@ -116,3 +116,7 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
 
   def present(context: Context[Unit], model: Model, viewModel: Unit): Outcome[SceneUpdateFragment] =
     Outcome(SceneUpdateFragment(DuelScene.render(model, context.frame.time.running.toDouble)))
+
+object DuelGame:
+  /** Frames each event stays on screen (60 frames per second). */
+  val EffectFrames: Int = 28
