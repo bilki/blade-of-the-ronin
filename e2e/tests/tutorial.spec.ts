@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { button, holdButton, press, stepZone, tapStep, waitForTitle } from './helpers';
 
 test('the title screen offers a regular start and the tutorial', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/?features=none');
   await waitForTitle(page);
   await expect(button(page, 'Start')).toBeEnabled();
   await expect(page.locator('.loadout')).toBeHidden();
@@ -10,7 +10,7 @@ test('the title screen offers a regular start and the tutorial', async ({ page }
 
 test('the tutorial walks through every lesson and ends on the regular start', async ({ page }, testInfo) => {
   test.setTimeout(180_000);
-  await page.goto('/');
+  await page.goto('/?features=none');
   await waitForTitle(page);
   await press(button(page, 'Tutorial'), testInfo);
   const lesson = page.locator('.lesson');

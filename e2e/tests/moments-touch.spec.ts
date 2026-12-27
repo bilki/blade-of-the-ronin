@@ -19,7 +19,7 @@ async function controlsBack(page: import('@playwright/test').Page) {
 
 for (const kind of kinds) {
   test(`touch: the ${kind} moment is passed with a real touch`, async ({ page }, testInfo) => {
-    const errors = await openMoments(page, `features=moments&moment=${kind}`);
+    const errors = await openMoments(page, `moment=${kind}`);
     await toDuel(page, testInfo);
     const finger = await Finger.on(page);
     expect(await waitForPlay(page)).toBe(kind);
@@ -32,7 +32,7 @@ for (const kind of kinds) {
   });
 
   test(`touch: the ${kind} moment fails when nobody touches`, async ({ page }, testInfo) => {
-    const errors = await openMoments(page, `features=moments&moment=${kind}`);
+    const errors = await openMoments(page, `moment=${kind}`);
     await toDuel(page, testInfo);
     await waitForPlay(page);
     const r = await nextResult(page, 0);
@@ -43,7 +43,7 @@ for (const kind of kinds) {
 }
 
 test('touch: a swipe through the armour instead of the gap bounces and the moment goes on to fail', async ({ page }, testInfo) => {
-  await openMoments(page, 'features=moments&moment=attack');
+  await openMoments(page, 'moment=attack');
   await toDuel(page, testInfo);
   const finger = await Finger.on(page);
   await waitForPlay(page);
@@ -58,7 +58,7 @@ test('touch: a swipe through the armour instead of the gap bounces and the momen
 
 test('touch: a finger that is not on the ring or in the window fails the guard moments', async ({ page }, testInfo) => {
   for (const kind of ['catch', 'mirror'] as const) {
-    await page.goto(`/?features=moments&moment=${kind}`);
+    await page.goto(`/?moment=${kind}`);
     await expect(page.locator('.title-screen button.title-tutorial')).toHaveText('Tutorial', { timeout: 30_000 });
     await toDuel(page, testInfo);
     const finger = await Finger.on(page);
@@ -73,7 +73,7 @@ test('touch: a finger that is not on the ring or in the window fails the guard m
 
 test('assist: moments play themselves, one outcome each, and no mini-game ever runs', async ({ page }, testInfo) => {
   await watchTargets(page);
-  const errors = await openMoments(page, 'features=moments&seed=25');
+  const errors = await openMoments(page, 'seed=25');
   await toDuel(page, testInfo);
   await expect(page.locator('.hud-message')).toContainText('Standoff');
   // No outcome yet, and the node exists from the start.
@@ -104,7 +104,7 @@ test('assist: moments play themselves, one outcome each, and no mini-game ever r
 });
 
 test('assist off: a moment from the duel is played, announced as played, and a second one follows', async ({ page }, testInfo) => {
-  const errors = await openMoments(page, 'features=moments&seed=25');
+  const errors = await openMoments(page, 'seed=25');
   await toDuel(page, testInfo);
   await expect(page.locator('.hud-message')).toContainText('Standoff');
   await press(button(page, 'Mid'), testInfo);
@@ -127,7 +127,7 @@ test('assist off: a moment from the duel is played, announced as played, and a s
 });
 
 test('practice: each moment is passed with touch and announced as practice', async ({ page }, testInfo) => {
-  const errors = await openMoments(page, 'features=moments');
+  const errors = await openMoments(page, '');
   const finger = await Finger.on(page);
   await press(page.locator('.title-practice'), testInfo);
   let seq = 0;
@@ -149,7 +149,7 @@ test('practice: each moment is passed with touch and announced as practice', asy
 });
 
 test('practice: miss, retry, pick another, back to the title', async ({ page }, testInfo) => {
-  const errors = await openMoments(page, 'features=moments');
+  const errors = await openMoments(page, '');
   const finger = await Finger.on(page);
   await press(page.locator('.title-practice'), testInfo);
   await press(page.locator('.practice-card button[data-kind=catch]'), testInfo);
@@ -170,9 +170,9 @@ test('practice: miss, retry, pick another, back to the title', async ({ page }, 
   expect(errors).toEqual([]);
 });
 
-test('feature off: no practice, no outcome node, no target, and ?moment= and ?seed= do nothing', async ({ page }, testInfo) => {
+test('moments off: no practice, no outcome node, no target, and ?moment= and ?seed= do nothing', async ({ page }, testInfo) => {
   await watchTargets(page);
-  const errors = await openMoments(page, 'moment=attack&seed=25');
+  const errors = await openMoments(page, 'features=none&moment=attack&seed=25');
   await expect(page.locator('.title-practice')).toHaveCount(0);
   await expect(page.locator('#moment-result')).toHaveCount(0);
   await toDuel(page, testInfo);
@@ -188,7 +188,7 @@ test('feature off: no practice, no outcome node, no target, and ?moment= and ?se
 });
 
 test('the hidden outcome node takes no room and draws nothing', async ({ page }, testInfo) => {
-  await openMoments(page, 'features=moments');
+  await openMoments(page, '');
   const box = await page.locator('#moment-result').boundingBox();
   expect(box === null || (box.width <= 1 && box.height <= 1)).toBe(true);
   const size = () => page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]);

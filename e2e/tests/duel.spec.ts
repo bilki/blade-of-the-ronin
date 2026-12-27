@@ -44,7 +44,7 @@ test('the menu holds the session controls, and Quit goes back to the title', asy
 
 test('portrait shows the landing screen instead of the game', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
+  await page.goto('/?features=none');
   await expect(page.locator('.landing')).toBeVisible();
   await expect(page.locator('.landing')).toContainText('landscape');
   await expect(page.locator('.loadout')).toBeHidden();
