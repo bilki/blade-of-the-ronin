@@ -63,9 +63,9 @@ class MomentsSuite extends munit.FunSuite:
 
   // Triggers ------------------------------------------------------------------
 
-  test("an attack moment fires on a blocked cut, about a third of the time") {
+  test("an attack moment fires on a blocked cut, about three times in four") {
     val fired = Seeds.count(s => kindOf(blocked(s)._1).contains(MomentKind.Attack))
-    assert(fired > 30 && fired < 90, s"$fired of ${Seeds.size}")
+    assert(fired > 60 * Seeds.size / 100 && fired < 90 * Seeds.size / 100, s"$fired of ${Seeds.size}")
   }
 
   test("an attack moment fires on an armour glance") {
@@ -161,22 +161,30 @@ class MomentsSuite extends munit.FunSuite:
       assert(round(d.copy(moments = d.moments.map(limit)), Strike, Guard)._1.pendingMoment.isEmpty)
   }
 
-  test("a last-ditch moment ignores the cooldown but not the cap") {
-    val d      = duel(1, player = fighter(5, Mid).copy(health = 1), opponentFirst = true)
+  test("a last-ditch moment ignores the cooldown and the cap") {
+    val d       = duel(1, player = fighter(5, Mid).copy(health = 1), opponentFirst = true)
     val cooling = d.copy(moments = d.moments.map(_.copy(used = Moments.MaxPerDuel - 1, lastRound = Some(0), round = 1)))
     val (after, _) = round(cooling, Wait, Strike)
     assert(after.pendingMoment.exists(_.lastDitch))
     assertEquals(after.momentsUsed, Moments.MaxPerDuel)
   }
 
-  test("a fourth last-ditch moment does not trigger") {
-    val d      = duel(1, player = fighter(5, Mid).copy(health = 1), opponentFirst = true)
-    val capped = d.copy(moments = d.moments.map(_.copy(used = Moments.MaxPerDuel)))
+  test("a last-ditch moment fires when the cap is already spent, and still counts in used") {
+    val d = duel(1, player = fighter(5, Mid).copy(health = 1), opponentFirst = true)
     for s <- Seeds do
-      val c = capped.copy(rng = Rng(s), moments = Some(MomentState.fresh(s).copy(used = Moments.MaxPerDuel)))
+      val c = d.copy(rng = Rng(s), moments = Some(MomentState.fresh(s).copy(used = Moments.MaxPerDuel)))
       val (after, _) = round(c, Wait, Strike)
-      assert(after.pendingMoment.isEmpty, s"seed $s")
-      assertEquals(after.momentsUsed, Moments.MaxPerDuel)
+      assert(after.pendingMoment.exists(_.lastDitch), s"seed $s")
+      assertEquals(after.momentsUsed, Moments.MaxPerDuel + 1)
+  }
+
+  test("a guard-break moment that is not last-ditch is still blocked at the cap") {
+    val p = fighter(5, Mid, stats = Stats(3, 3, 3, 5))
+    val d = duel(1, player = p, opponent = fighter(6, High), opponentFirst = true)
+    assert(Seeds.count(s => guardBreak(s)._1.pendingMoment.isDefined) > 0, "no seed starts a guard-break moment when fresh")
+    for s <- Seeds do
+      val c = d.copy(rng = Rng(s), moments = Some(MomentState.fresh(s).copy(used = Moments.MaxPerDuel)))
+      assert(round(c, Guard, Strike)._1.pendingMoment.isEmpty, s"seed $s")
   }
 
   test("a technique used on an attack that passes keeps its effect (power strike: more damage, no TechniqueUsed event)") {
@@ -406,10 +414,12 @@ class MomentsSuite extends munit.FunSuite:
     val easy = Difficulty(14, 0, 100, 3000)
     val hard = Difficulty(8, 2, 140, 3000)
     assert(Moments.assistChance(easy) > Moments.assistChance(Difficulty(11, 0, 100, 3000)))
-    assertEquals(Moments.assistChance(Difficulty(11, 0, 100, 3000)), 50)
+    assertEquals(Moments.assistChance(Difficulty(11, 0, 100, 3000)), Moments.AssistBase)
     assert(Moments.assistChance(hard) < Moments.assistChance(easy))
     val passes = (1L to 1000L).count(s => Moments.assistPasses(Difficulty(11, 0, 100, 3000), s))
-    assert(passes > 440 && passes < 560, passes)
+    assert(passes > 40 && passes < 130, passes)
+    assertEquals(Moments.assistChance(Difficulty(60, 0, 100, 3000)), Moments.AssistMax)
+    assertEquals(Moments.assistChance(Difficulty(1, 2, 140, 3000)), Moments.AssistMin)
     assertEquals(Moments.assistPasses(easy, 7), Moments.assistPasses(easy, 7))
   }
 

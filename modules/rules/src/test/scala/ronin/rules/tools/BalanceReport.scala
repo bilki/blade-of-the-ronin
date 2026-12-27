@@ -117,7 +117,7 @@ object BalanceReport:
   def momentStats(policy: Bot, seeds: Int = Seeds): Unit =
     println(s"  constants: attack ${Moments.AttackChance}%, guard break ${Moments.GuardBreakChance}%, last-ditch ${Moments.LastDitchChance}% at ${Moments.LastDitchHealth} health or less, cooldown ${Moments.Cooldown} rounds, cap ${Moments.MaxPerDuel}, gap ${Moments.MinGapPx} to ${Moments.MaxGapPx} px, time ${Moments.TimeLimitMs} ms, mirror 1 in ${Moments.MirrorOneIn}")
     for foe <- Catalog.default.archetypes do
-      var attacks, guards, passes, wins = 0
+      var attacks, guards, passes, wins, lastDitch = 0
       for seed <- 1 to seeds do
         var d     = Duel.start(seed.toLong, loadout = Loadout.Default, archetype = foe.withoutTechniques, moments = true)._1
         var steps = 0
@@ -125,6 +125,7 @@ object BalanceReport:
           d.pendingMoment match
             case Some(m) =>
               if m.kind == MomentKind.Attack then attacks += 1 else guards += 1
+              if m.lastDitch then lastDitch += 1
               if Moments.assistPasses(m.difficulty, d.moments.get.rng.state) then passes += 1
               d = Duel.autoResolve(d).fold(e => sys.error(e), _._1)
             case None =>
@@ -137,7 +138,7 @@ object BalanceReport:
         if d.winner.contains(FighterId.Player) then wins += 1
       val all   = attacks + guards
       val off   = play(Loadout.Default, foe, policy, seeds).winRate
-      println(f"  ${foe.name}%-10s moments per duel ${all.toDouble / seeds}%4.2f (attack ${attacks.toDouble / seeds}%4.2f, guard ${guards.toDouble / seeds}%4.2f), assist passes ${pct(passes.toDouble / math.max(1, all))}%%, win ${pct(wins.toDouble / seeds)}%% with moments, ${pct(off)}%% without")
+      println(f"  ${foe.name}%-10s moments per duel ${all.toDouble / seeds}%4.2f (attack ${attacks.toDouble / seeds}%4.2f, guard ${guards.toDouble / seeds}%4.2f, last-ditch ${lastDitch.toDouble / seeds}%4.2f), assist passes ${pct(passes.toDouble / math.max(1, all))}%%, win ${pct(wins.toDouble / seeds)}%% with moments, ${pct(off)}%% without (${(wins.toDouble / seeds - off) * 100}%+.1f points)")
 
   def report(): Unit =
     val catalog = Catalog.default
@@ -161,23 +162,24 @@ object BalanceReport:
 class BalanceReportSuite extends munit.FunSuite:
   override val munitTimeout = scala.concurrent.duration.Duration(20, "min")
 
-  private def requested: Boolean =
+  /** BALANCE_REPORT=1 runs everything; BALANCE_REPORT=moments runs only the quick Hazama moment statistics. */
+  private def requested(only: String*): Boolean =
     val env = scala.scalajs.js.Dynamic.global.process.env.BALANCE_REPORT
-    !scala.scalajs.js.isUndefined(env) && env.toString == "1"
+    !scala.scalajs.js.isUndefined(env) && (env.toString == "1" || only.contains(env.toString))
 
   test("attribute matrix") {
-    assume(requested, "set BALANCE_REPORT=1 to print the balance report")
+    assume(requested(), "set BALANCE_REPORT=1 to print the balance report")
     println("\n=== reader"); BalanceReport.attributeMatrix(BalanceReport.reader)
     println("=== brawler"); BalanceReport.attributeMatrix(BalanceReport.brawler)
   }
 
   test("balance report") {
-    assume(requested, "set BALANCE_REPORT=1 to print the balance report")
+    assume(requested(), "set BALANCE_REPORT=1 to print the balance report")
     BalanceReport.report()
   }
 
   test("hazama moment stats") {
-    assume(requested, "set BALANCE_REPORT=1 to print the balance report")
+    assume(requested("moments"), "set BALANCE_REPORT=1 (or moments) to print the balance report")
     println("\n=== Hazama moments, reader"); BalanceReport.momentStats(BalanceReport.reader)
     println("=== Hazama moments, brawler"); BalanceReport.momentStats(BalanceReport.brawler)
   }
