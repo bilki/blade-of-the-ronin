@@ -75,7 +75,7 @@ object LeadMeter:
     case DuelEvent.Feinted(`who`)           => Some("feint")
     case DuelEvent.Reacted(`who`, _)        => Some("react")
     case DuelEvent.Interrupted(`who`)       => Some("cut off")
-    case DuelEvent.Recovering(`who`)        => Some("rest")
+    case DuelEvent.Recovering(`who`)        => Some("recover")
     case _                                  => None
 
   /** What moved the needle in the last round, in words: each fighter's actions and the ticks they cost, e.g.

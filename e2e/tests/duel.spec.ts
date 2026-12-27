@@ -84,3 +84,23 @@ test('the game starts even when the first render is slow', async ({ page }) => {
   });
   await openGame(page);
 });
+
+// Chrome on a Galaxy S24 lays out 832x384 CSS px at 2.8125 device px each, and reports a camera cutout on one side.
+// Headless browsers have no cutout, so the page's test hook stands in for it.
+test('on an S24 with a camera cutout the canvas is 4x and the controls keep to its empty edges', async ({ browser }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'sets up its own phone viewport; once is enough');
+  const ctx = await browser.newContext({ viewport: { width: 832, height: 384 }, deviceScaleFactor: 2.8125, hasTouch: true, isMobile: true });
+  await ctx.addInitScript(() => { (window as any).__roninInsets = { top: 0, right: 0, bottom: 0, left: 32 }; });
+  const page = await ctx.newPage();
+  await openGame(page);
+  await startDuel(page, testInfo, 'Kenji');
+  const canvas = (await page.locator('.game-frame').boundingBox())!;
+  expect(Math.round((canvas.width * 2.8125) / 480)).toBe(4);
+  const edge = (14 * 4) / 2.8125; // the 14 empty scene px at each end, in CSS px
+  const left = (await page.locator('.gutter-left .stance-widget').boundingBox())!;
+  const right = (await page.locator('.gutter-right .combat-controls').boundingBox())!;
+  expect(left.x, 'clear of the cutout').toBeGreaterThanOrEqual(32);
+  expect(left.x + left.width).toBeLessThanOrEqual(canvas.x + edge + 1);
+  expect(right.x).toBeGreaterThanOrEqual(canvas.x + canvas.width - edge - 1);
+  await ctx.close();
+});
