@@ -111,7 +111,8 @@ buildSite := {
   IO.createDirectory(dist)
   val pages   = Seq("index.html", "style.css").map(n => base / "modules/app/src/main/resources" / n)
   val media   = (assets / "audio" * ("*.wav" || "*.mp3")).get ++ (assets / "fonts" * ("*.png" || "*.woff")).get ++
-    (assets / "stage" * "*.png").get ++ (assets / "fighters" * "*.png").get
+    (assets / "stage" * "*.png").get ++ (assets / "fighters" * "*.png").get ++
+    (assets / "moments" * "*.png").get
   // Licence terms ship with every copy of the game, as the third-party licences require.
   val licences = Seq(base / "LICENSE", base / "THIRD_PARTY_NOTICES.md")
   IO.copy((pages ++ media ++ licences :+ (linked / "main.js")).map(f => f -> dist / f.getName))
