@@ -1,14 +1,13 @@
 package ronin.game
 
 import indigo.*
-import ronin.rules.Balance
 import ronin.rules.Duel
 import ronin.rules.Fighter
 import ronin.rules.Stance
 import ronin.rules.TellKind
 import ronin.rules.Wounds
 
-/** The fighting-game status bar along the top of the scene, the turn-order track under it, and the intent box over the
+/** The fighting-game status bar along the top of the scene, the lead meter under it (`LeadMeter`), and the intent box over the
   * opponent. Shapes only: the words (names, caption) are drawn by the app over the canvas, at the places given here.
   */
 object Hud:
@@ -34,24 +33,9 @@ object Hud:
   /** The wound figures, under the names at the outer ends. */
   val DollY: Int = 33
 
-  /** The turn-order track. */
-  val TrackY: Int     = 52
-  val TrackLeft: Int  = 150
-  val TrackWidth: Int = 180
-
-  /** Ticks shown on the track, starting a little before the earlier clock. */
-  val TrackSpan: Int   = 60
-  val TrackLead: Int   = 10
-
   /** Where the caption (headline) and its second line go, and how wide they may be. */
   val CaptionY: Int     = 66
   val CaptionWidth: Int = 340
-
-  /** X of a clock on the track. Clocks off the end are drawn at the end. */
-  def trackX(duel: Duel, clock: Int): Int =
-    val origin = math.min(duel.player.nextActAt, duel.opponent.nextActAt) - TrackLead
-    val at     = (clock - origin).toDouble / TrackSpan
-    TrackLeft + (math.max(0.0, math.min(1.0, at)) * TrackWidth).toInt
 
   /** The intent box's top-left corner, over the opponent's head. */
   def intentBox(duel: Duel): Layout.Rect =
@@ -61,11 +45,17 @@ object Hud:
   /** The words: names, the track's hint, the headline and the line under it. A headline too wide for the display
     * face falls back to the text face, and is cut short if even that is too wide.
     */
-  def words(duel: Duel, headline: String, subline: String): List[SceneNode] =
+  def words(duel: Duel, settled: Duel, reason: String, headline: String, subline: String): List[SceneNode] =
     import Type.Face.*
-    val foe       = duel.archetype.name.split(' ').headOption.getOrElse(duel.archetype.name)
-    val names     = Type.at(Brush, "You", NameInset, NameY, Palette.spark) ++ Type.rightAligned(Brush, foe, Layout.Width - NameInset, NameY, Palette.spark)
-    val hint      = if duel.standoff then Nil else Type.rightAligned(Small, "acts first", TrackLeft - 5, TrackY - 4, Palette.mist)
+    val foe   = foeName(duel)
+    val names = Type.at(Brush, "You", NameInset, NameY, Palette.spark) ++ Type.rightAligned(Brush, foe, Layout.Width - NameInset, NameY, Palette.spark)
+    // Over the meter: who leads (left), and why it moved or whose cut lands first (centre).
+    val hint =
+      if settled.standoff then Nil
+      else
+        val above = LeadMeter.strikeOrder(duel, foe).getOrElse(reason)
+        Type.rightAligned(Small, LeadMeter.status(settled, foe), LeadMeter.Centre - LeadMeter.HalfWidth - 5, LeadMeter.Y - 4, Palette.steel) ++
+          Type.centred(Small, Type.fit(Small, above, 2 * LeadMeter.HalfWidth + 40), LeadMeter.Centre, LeadMeter.Y - 15, Palette.mist)
     val (face, h) = if Type.width(Brush, headline) <= CaptionWidth then (Brush, headline) else (Small, Type.fit(Small, headline, CaptionWidth))
     val head      = Type.centred(face, h, Layout.Width / 2, CaptionY, Palette.steel)
     val under     = Type.centred(Small, Type.fit(Small, subline, CaptionWidth), Layout.Width / 2, CaptionY + Type.height(face) + 3, Palette.mist)
@@ -79,11 +69,13 @@ object Hud:
   private val Back  = Palette.ink.withAlpha(0.85)
   private val Empty = RGBA.fromHexString("2a2420")
 
-  def render(duel: Duel, seconds: Double): List[SceneNode] =
+  def foeName(duel: Duel): String = duel.archetype.name.split(' ').headOption.getOrElse(duel.archetype.name)
+
+  def render(duel: Duel, settled: Duel, seconds: Double): List[SceneNode] =
     val pulse = 0.5 + 0.5 * Math.sin(seconds * 12)
     bars(duel.player, left = true, seconds) ++ bars(duel.opponent, left = false, seconds) ++ centre ++
       doll(NameInset + 4, DollY, duel.player.wounds) ++ doll(Layout.Width - NameInset - 4, DollY, duel.opponent.wounds) ++
-      (if duel.standoff then Nil else track(duel)) ++ intent(duel, pulse)
+      LeadMeter.render(settled) ++ intent(duel, pulse)
 
   /** A health bar growing from the centre, a segment per health point, with the posture (balance) bar under it. */
   private def bars(f: Fighter, left: Boolean, seconds: Double): List[SceneNode] =
@@ -132,25 +124,6 @@ object Hud:
       box(cx - 3, y + 14, 2, 8, woundColor(w.legs)),
       box(cx + 1, y + 14, 2, 8, woundColor(w.legs))
     )
-
-  /** The turn-order track: who acts sooner is further left. The shaded stretch is this round's window: a fighter
-    * whose marker is past its end is still recovering and sits the round out.
-    */
-  private def track(duel: Duel): List[SceneNode] =
-    val lo      = math.min(duel.player.nextActAt, duel.opponent.nextActAt)
-    val windowX = trackX(duel, lo)
-    val windowW = trackX(duel, lo + Balance.RoundWindow) - windowX
-    def marker(clock: Int, color: RGBA, up: Boolean): List[SceneNode] =
-      val x = trackX(duel, clock)
-      val y = if up then TrackY - 8 else TrackY + 2
-      List(box(x - 3, y, 7, 6, Palette.steel), box(x - 2, y + 1, 5, 4, color), box(x, if up then TrackY - 2 else TrackY, 1, 2, Palette.steel))
-    List(
-      box(TrackLeft - 2, TrackY - 1, TrackWidth + 4, 3, Back),
-      box(TrackLeft, TrackY, TrackWidth, 1, Palette.mist.withAlpha(0.6)),
-      box(windowX, TrackY - 2, windowW, 5, Palette.spark.withAlpha(0.3)),
-      box(windowX + windowW, TrackY - 3, 1, 7, Palette.spark)
-    ) ++ marker(duel.player.nextActAt, Palette.ink, up = true) ++
-      marker(duel.opponent.nextActAt, RGBA.fromHexString(duel.archetype.color), up = false)
 
   /** The tell, as an icon over the opponent, while the player decides whether to react. Its bottom bar is the read
     * accuracy: how often a tell like this is right.

@@ -19,7 +19,11 @@ final case class Model(
     playing: Boolean,
     muted: Boolean,
     headline: String = "",
-    subline: String = ""
+    subline: String = "",
+    settled: Duel = Duel.initial(0L),
+    roundStart: Duel = Duel.initial(0L),
+    round: List[Frame] = Nil,
+    reason: String = ""
 )
 
 type Bridge = TyrianIndigoBridge[IO, GameMsg, Model]
@@ -68,7 +72,9 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
       tick(model)
 
     case tyrian.TyrianEvent.Receive(GameMsg.Show(before, frames)) =>
-      Outcome(model.copy(shown = before, queue = frames, effect = None, playing = frames.nonEmpty))
+      // The lead meter keeps showing the last settled state until this playback is over, so it moves once per round.
+      val fresh = if frames.isEmpty then model.copy(settled = before, reason = if before.standoff then "" else model.reason) else model
+      Outcome(fresh.copy(shown = before, queue = frames, effect = None, playing = frames.nonEmpty, roundStart = before, round = frames))
 
     case tyrian.TyrianEvent.Receive(GameMsg.SetMuted(muted)) =>
       // Unmuting is confirmed with a click. Muting is silent.
@@ -98,7 +104,9 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
               .addGlobalEvents(Batch.fromList(shown :: sounds))
 
           case Nil if model.playing =>
-            Outcome(model.copy(effect = None, playing = false)).addGlobalEvents(tyrian.send(GameMsg.PlaybackFinished))
+            val reason = LeadMeter.reason(model.roundStart, model.shown, model.round, Hud.foeName(model.shown))
+            Outcome(model.copy(effect = None, playing = false, settled = model.shown, reason = reason))
+              .addGlobalEvents(tyrian.send(GameMsg.PlaybackFinished))
 
           case Nil =>
             Outcome(model.copy(effect = None))
