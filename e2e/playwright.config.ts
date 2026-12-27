@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * Browser smoke tests against the built site. Build it first with scripts/build-site.sh, then run `npx playwright test` here.
+ * Browser smoke tests against the built site. Build it first with `sbt buildSite` in the repository root, then run `npx playwright test` here.
  * Both projects use Chrome's strict autoplay rule, the setting under which the sound bugs of the alpha appeared.
  * Set CHROMIUM_PATH to use a Chromium that is already installed instead of Playwright's own.
  */

@@ -2,7 +2,7 @@ package ronin.game
 
 import indigo.*
 
-/** The sakura stage: a painted backdrop (`scripts/make-stage.py`), clouds drifting across the upper sky, and cherry
+/** The sakura stage: a painted backdrop (`sbt "tools/run stage"`), clouds drifting across the upper sky, and cherry
   * petals falling and swaying. Petals are drawn in two layers: most behind the fighters, a few larger ones in front.
   * Everything moves on the clock alone, so the scene needs no state of its own.
   */

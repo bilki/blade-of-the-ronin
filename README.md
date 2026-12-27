@@ -157,7 +157,8 @@ A node is learned when its parents are learned and its mastery target is reached
 | App shell and UI (menus, loadout, skill web) | Tyrian, embedding Indigo through `tyrian-indigo-bridge` |
 | Rules engine | Pure Scala module with no Indigo or Tyrian dependency, shared by the game and tests (uses ujson to read the data files) |
 | Content | JSON data files in `assets/data/` (weapons, armour, techniques, skill web), embedded at build time |
-| Audio | 10 synthesised WAV sound effects (`scripts/generate-audio.py`) and 2 composed MP3 music loops (`scripts/make-music.py`) in `assets/audio/`, no samples used, played by the Indigo audio engine with a small compatibility shim (`audio-shim.js`). `scripts/check-audio.py` checks the files and runs in CI |
+| Audio | 10 synthesised WAV sound effects and 2 composed MP3 music loops in `assets/audio/`, made by the `tools` module (no samples used) and played by the Indigo audio engine with a small compatibility shim (`AudioShim.scala`). `sbt "tools/run check-audio"` checks the files and runs in CI |
+| Asset tools | `modules/tools`, a JVM Scala module that draws the stage and fighters, synthesises the sounds and music, checks the audio and writes the third-party notices. The Kenzan fonts are still built by a Python script (`scripts/make-fonts.py`, it needs fontTools) and the browser tests are TypeScript |
 | Hosting | GitHub Pages, deployed by GitHub Actions |
 
 Pinned versions: Indigo 0.22.0, Tyrian 0.14.0, ujson 4.4.3, Scala 3.10.1, Scala.js sbt plugin 1.23.0, sbt 1.13.2. Slice 0 verified this combination builds and runs. sbt 2.x is not used because `sbt-scalajs` 1.23.0 targets sbt 1.x.
@@ -171,6 +172,7 @@ modules/
   rules/      pure combat and progression rules (cross-platform Scala)
   game/       Indigo duel scene
   app/        Tyrian shell that hosts the game
+  tools/      JVM asset generators and checks (sbt "tools/run <command>")
 assets/       placeholder art, generated sounds, data files
 docs/         DESIGN.md, ROADMAP.md
 .github/workflows/   CI and Pages deploy
@@ -178,9 +180,9 @@ docs/         DESIGN.md, ROADMAP.md
 
 ## Sound
 
-The sound effects are generated, not recorded. To change one, edit `scripts/generate-audio.py`, run it, and run `python3 scripts/check-audio.py`, which fails on files that are too quiet, have a DC offset, or sit too low to play on a phone speaker. Indigo loads and plays every sound. `modules/app/src/main/resources/audio-shim.js` loads before the game and works around three problems in Indigo 0.22.0's audio player, which no Indigo release fixes yet (checked up to 0.30.0-M6). It gives Indigo one shared audio context instead of one per sound, resumes it on taps, and hides `webkitAudioContext` so Indigo avoids a decoding path that no longer works. Details are in `docs/DESIGN.md`. The speaker button in the duel mutes everything, including menu clicks.
+The sound effects are generated, not recorded. To change one, edit `Sounds.scala` in `modules/tools`, run `sbt "tools/run sounds"`, then `sbt "tools/run check-audio"`, which fails on files that are too quiet, have a DC offset, or sit too low to play on a phone speaker. Indigo loads and plays every sound. `AudioShim.scala` in the app runs before the game starts and works around three problems in Indigo 0.22.0's audio player, which no Indigo release fixes yet (checked up to 0.30.0-M6). It gives Indigo one shared audio context instead of one per sound, resumes it on taps, and hides `webkitAudioContext` so Indigo avoids a decoding path that no longer works. Details are in `docs/DESIGN.md`. The speaker button in the duel mutes everything, including menu clicks.
 
-The music is composed in code too. `scripts/make-music.py` writes two 48-second loops in the in scale on D (D Eb G A Bb), with synthesised koto, shakuhachi, a reed drone and, in the duel piece, taiko: `music-menu.mp3` for the title and selection screens and `music-duel.mp3` for the tutorial and duels. Each loop's note releases and reverb are wrapped around to its start so it repeats without a seam. It needs ffmpeg with libmp3lame (on the PATH, in `$FFMPEG`, or from `pip install imageio-ffmpeg`) and takes about 40 seconds, so CI only checks that the files are there. The game plays one piece at a time at a quarter of full volume, well under the effects (`Music.scala`). It fades a new piece in over 2 seconds and the old one out over 0.75 seconds. Mute stops it, and the audio pauses while the tab is in the background.
+The music is composed in code too. `sbt "tools/run music"` (`Music.scala` in `modules/tools`) writes two 48-second loops in the in scale on D (D Eb G A Bb), with synthesised koto, shakuhachi, a reed drone and, in the duel piece, taiko: `music-menu.mp3` for the title and selection screens and `music-duel.mp3` for the tutorial and duels. Each loop's note releases and reverb are wrapped around to its start so it repeats without a seam. It needs ffmpeg with libmp3lame (on the PATH, or in `$FFMPEG`), so CI only checks that the files are there. The game plays one piece at a time at a quarter of full volume, well under the effects (`Music.scala`). It fades a new piece in over 2 seconds and the old one out over 0.75 seconds. Mute stops it, and the audio pauses while the tab is in the background.
 
 If sound misbehaves on a device, open the game with `?debug=audio`. A status line at the bottom shows the audio state, how many sounds Indigo started, how many of them started while audio was not running, and the last error.
 
@@ -190,11 +192,11 @@ If sound misbehaves on a device, open the game with `?debug=audio`. A status lin
 
 ## Editing game data
 
-**Stage.** The duel is fought on a spring evening: Fuji at dusk, a torii and a pagoda, two cherry trees, clouds drifting and petals falling (some in front of the fighters). `python3 scripts/make-stage.py` paints the backdrop and clouds into `assets/stage/` from code (no assets from elsewhere); CI runs it with `--check`. The petals are animated in `SakuraStage.scala`.
+**Stage.** The duel is fought on a spring evening: Fuji at dusk, a torii and a pagoda, two cherry trees, clouds drifting and petals falling (some in front of the fighters). `sbt "tools/run stage"` paints the backdrop and clouds into `assets/stage/` from code (no assets from elsewhere); CI runs it with `--check`. The petals are animated in `SakuraStage.scala`.
 
-**Fighters.** Pixel-art samurai of about 70 px, drawn by `python3 scripts/make-fighters.py` into sprite sheets in `assets/fighters/` (CI runs it with `--check`). Each sheet is one fighter's look: the player in any weapon (katana, tanto, naginata) and armour (kimono, leather, lamellar), and each opponent in its own gear and colour. Every move is drawn per stance, since a High guard, cut or feint is not a Low one: idle, step, strike, guard, feint, parry, step back, hit, off balance, victory and defeat. `FighterSprite.scala` picks the move from the event on screen.
+**Fighters.** Pixel-art samurai of about 70 px, drawn by `sbt "tools/run fighters"` into sprite sheets in `assets/fighters/` (CI runs it with `--check`). Each sheet is one fighter's look: the player in any weapon (katana, tanto, naginata) and armour (kimono, leather, lamellar), and each opponent in its own gear and colour. Every move is drawn per stance, since a High guard, cut or feint is not a Low one: idle, step, strike, guard, feint, parry, step back, hit, off balance, victory and defeat. `FighterSprite.scala` picks the move from the event on screen.
 
-**Fonts.** The game draws its text in Kenzan, its own pixel fonts: a 14 px display face (capitals, with kanji and katakana shapes such as 口 for O and 尺 for R) and a 9 px text face with small capitals. The pixels are in `scripts/fonts/kenzan.py`; `pip install fonttools` once, then `python3 scripts/make-fonts.py` writes the Indigo atlases (`assets/fonts/*.png`), their glyph tables (`FontData.scala`) and the web fonts (`assets/fonts/*.woff`). CI runs it with `--check`. The canvas is shown at a whole number of device pixels per scene pixel (`pixel-scale.js`), so pixel rows never differ in thickness; on a short screen up to 54 rows of empty grass at the bottom are cut off to keep the larger scale.
+**Fonts.** The game draws its text in Kenzan, its own pixel fonts: a 14 px display face (capitals, with kanji and katakana shapes such as 口 for O and 尺 for R) and a 9 px text face with small capitals. The pixels are in `scripts/fonts/kenzan.py`; `pip install fonttools` once, then `python3 scripts/make-fonts.py` writes the Indigo atlases (`assets/fonts/*.png`), their glyph tables (`FontData.scala`) and the web fonts (`assets/fonts/*.woff`). CI runs it with `--check`. The canvas is shown at a whole number of device pixels per scene pixel (`PixelScale.scala`), so pixel rows never differ in thickness; on a short screen up to 54 rows of empty grass at the bottom are cut off to keep the larger scale.
 
 Weapons, armour, techniques, the skill web and opponents live in `assets/data/*.json`. The build embeds them, so after editing a file run `sbt test` (it checks that the files parse and are consistent) and rebuild. New weapons and armour need no code. A new technique also needs its effect in `Duel.scala` and an id in `Techniques`. Skill nodes need no code: each has a grid position, parents, a mastery trigger (`tells`, `weapon:<id>`, `stance:<High|Mid|Low>` or `technique:<id>`) and one effect (`unlockTechnique`, `revealTell`, `bonusPoints` or `bonusSlots`). Parents must come before their children in the file. An opponent in `opponents.json` is a loadout (stats, weapon, armour, techniques) plus how it fights: `behaviour` has weight tables for `closing` (you are out of its reach), `inReach`, and optionally `crowded` (you are closer than `preferredRange`), `afterStrike` and `afterGuard`. Weights are relative, and the keys are `strike`, `guard`, `wait`, `stepIn`, `stepOut`, `stance`, `feint` and `technique`. `reactChance` (0 to 100) is how often it reacts to a strike tell. The tests check that every opponent has a valid loadout and only plans legal actions.
 
@@ -204,7 +206,7 @@ Requirements: JDK 21 or newer and [sbt](https://www.scala-sbt.org/).
 
 ```
 sbt test                 # run tests
-scripts/build-site.sh    # optimised build into ./dist
+sbt buildSite            # optimised build into ./dist
 cd dist && python3 -m http.server 8080   # then open http://localhost:8080
 ```
 
@@ -215,7 +217,7 @@ For quick iteration use `sbt ~app/fastLinkJS` and point a copy of `modules/app/s
 `e2e/` holds Playwright smoke tests that run the built site in Chromium, as a desktop browser and as a Galaxy S24 in landscape, both with Chrome's strict autoplay rule. They cover the flows that broke during the alpha: playing a duel to the end, the portrait landing screen, one shared audio context that only starts on the first tap, battle sounds, menu clicks, mute, and starting in a browser that defines `webkitAudioContext`. They take about four minutes, so they do not run on every push. The `Browser tests` workflow runs them when a release or pre-release is published, against the release's tag, and on demand from the Actions tab with "Run workflow" (on any branch, for example before publishing). Pushes and pull requests still run the rules tests and the sound and notices checks.
 
 ```
-scripts/build-site.sh
+sbt buildSite
 cd e2e
 npm ci
 npx playwright install chromium
@@ -236,4 +238,4 @@ No secrets, API keys or tokens are committed to this repository, now or later. A
 
 Proprietary. Copyright (c) 2026 bilki, all rights reserved. See `LICENSE`.
 
-The game bundles open source libraries (Indigo, Tyrian, Scala, Scala.js, cats, cats-effect, fs2, upickle and others), all under permissive licences (MIT, Apache-2.0, BSD-3-Clause) that allow closed-source commercial distribution as long as their notices go with the game. `THIRD_PARTY_NOTICES.md` holds those notices and is copied into every build. After adding or upgrading a dependency, run `python3 scripts/third-party-notices.py` to regenerate it. CI fails if the file no longer matches the bundled libraries.
+The game bundles open source libraries (Indigo, Tyrian, Scala, Scala.js, cats, cats-effect, fs2, upickle and others), all under permissive licences (MIT, Apache-2.0, BSD-3-Clause) that allow closed-source commercial distribution as long as their notices go with the game. `THIRD_PARTY_NOTICES.md` holds those notices and is copied into every build. After adding or upgrading a dependency, run `sbt thirdPartyNotices` to regenerate it. CI fails if the file no longer matches the bundled libraries.

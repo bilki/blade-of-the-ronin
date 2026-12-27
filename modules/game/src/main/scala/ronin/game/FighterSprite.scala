@@ -7,7 +7,7 @@ import ronin.rules.FighterId
 import ronin.rules.Stance
 import ronin.rules.StrikeResult
 
-/** The fighters' sprites (`scripts/make-fighters.py`): which sheet a fighter wears, which move it plays, and the frame.
+/** The fighters' sprites (drawn by `sbt "tools/run fighters"`): which sheet a fighter wears, which move it plays, and the frame.
   *
   * A fighter plays a move while an event about it is on screen (the current `Effect`), spread over the effect's
   * frames. Between events it rests: idle, holding its guard, swaying off balance, or, once the duel is over, held in

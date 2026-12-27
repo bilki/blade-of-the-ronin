@@ -2,7 +2,7 @@ package ronin.game
 
 import indigo.*
 
-/** The background loops, made by `scripts/make-music.py`. One plays at a time, quietly under the sound effects. */
+/** The background loops, made by `sbt "tools/run music"` (Music.scala in modules/tools). One plays at a time, quietly under the sound effects. */
 enum Piece(val asset: AssetName) derives CanEqual:
   /** Title and selection screens. */
   case Menu extends Piece(AssetName("music-menu"))

@@ -21,3 +21,4 @@ dist/
 
 # Local sbt tooling
 .tools/
+__pycache__/
