@@ -24,20 +24,13 @@ jobs:
           java-version: "21"
           cache: sbt
       - uses: sbt/setup-sbt@v1
-      - name: Check sound files
-        run: python3 scripts/check-audio.py
-      - name: Check third-party notices
-        run: python3 scripts/third-party-notices.py --check
       - name: Check the fonts are built from their source
         run: pip install fonttools==4.69.1 && python3 scripts/make-fonts.py --check
-      - name: Check the stage is painted from its script
-        run: python3 scripts/make-stage.py --check
-      - name: Check the fighters are drawn from their script
-        run: python3 scripts/make-fighters.py --check
-      - name: Test
-        run: sbt -batch test
-      - name: Build site
-        run: scripts/build-site.sh
+      # One sbt run for the checks: sound files, third-party notices, and the stage and fighters drawn from their code.
+      - name: Check generated files
+        run: sbt -batch "tools/run check-audio" "thirdPartyNotices --check" "tools/run stage --check" "tools/run fighters --check"
+      - name: Test and build site
+        run: sbt -batch test buildSite
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

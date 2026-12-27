@@ -1,5 +1,5 @@
 /* Kenzan: the game's own pixel fonts (scripts/make-fonts.py). A pixel is 100 font units, so a size of
-   (rows x one font pixel) keeps every glyph pixel on whole device pixels. pixel-scale.js sets the pixel sizes:
+   (rows x one font pixel) keeps every glyph pixel on whole device pixels. PixelScale.scala sets the pixel sizes:
    --scene-px: CSS px per canvas pixel (a whole number of device pixels), --text-px: CSS px per font pixel elsewhere. */
 @font-face { font-family: "Kenzan Brush"; src: url("kenzan-brush.woff") format("woff"); font-display: block; }
 @font-face { font-family: "Kenzan Small"; src: url("kenzan-small.woff") format("woff"); font-display: block; }

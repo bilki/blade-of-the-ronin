@@ -77,6 +77,55 @@ lazy val app = (project in file("modules/app"))
     libraryDependencies += "io.indigoengine" %%% "tyrian-io" % tyrianVersion
   )
 
+// Asset generators and checks, run on the JVM: `sbt "tools/run <command> [--check]"`, see ronin.tools.Main.
+lazy val tools = (project in file("modules/tools"))
+  .settings(
+    name := "ronin-tools",
+    publish / skip := true,
+    libraryDependencies ++= Seq(
+      "com.lihaoyi"   %% "ujson" % ujsonVersion,
+      "org.scalameta" %% "munit" % munitVersion % Test
+    ),
+    // Run from the repository root, in its own JVM, so paths like assets/ resolve and sys.exit sets the exit code.
+    Compile / mainClass    := Some("ronin.tools.Main"),
+    run / fork             := true,
+    run / baseDirectory    := (ThisBuild / baseDirectory).value,
+    run / javaOptions      += "-Xmx2g",
+    run / connectInput     := false,
+    run / outputStrategy   := Some(StdoutOutput)
+  )
+
 lazy val root = (project in file("."))
-  .aggregate(rules, game, app)
+  .aggregate(rules, game, app, tools)
   .settings(name := "blade-of-the-ronin", publish / skip := true)
+
+// Builds the optimised site into ./dist, ready to serve statically (GitHub Pages).
+lazy val buildSite = taskKey[File]("Builds the optimised site into dist/")
+buildSite := {
+  val _       = (app / Compile / fullLinkJS).value
+  val linked  = (app / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value
+  val base    = (ThisBuild / baseDirectory).value
+  val dist    = base / "dist"
+  val assets  = base / "assets"
+  IO.delete(dist)
+  IO.createDirectory(dist)
+  val pages   = Seq("index.html", "style.css").map(n => base / "modules/app/src/main/resources" / n)
+  val media   = (assets / "audio" * ("*.wav" || "*.mp3")).get ++ (assets / "fonts" * ("*.png" || "*.woff")).get ++
+    (assets / "stage" * "*.png").get ++ (assets / "fighters" * "*.png").get
+  // Licence terms ship with every copy of the game, as the third-party licences require.
+  val licences = Seq(base / "LICENSE", base / "THIRD_PARTY_NOTICES.md")
+  IO.copy((pages ++ media ++ licences :+ (linked / "main.js")).map(f => f -> dist / f.getName))
+  IO.touch(dist / ".nojekyll")
+  streams.value.log.info(s"Site written to $dist")
+  dist
+}
+
+// THIRD_PARTY_NOTICES.md from the libraries bundled into main.js; `thirdPartyNotices --check` only verifies it.
+lazy val thirdPartyNotices = inputKey[Unit]("Writes THIRD_PARTY_NOTICES.md, or with --check fails if it is out of date")
+thirdPartyNotices := Def.inputTaskDyn {
+  val args      = Def.spaceDelimited("--check").parsed
+  val classpath = (app / Runtime / fullClasspath).value.files.filter(_.getName.endsWith(".jar"))
+  val listFile  = target.value / "app-classpath.txt"
+  IO.write(listFile, classpath.mkString(java.io.File.pathSeparator))
+  (tools / Compile / runMain).toTask(s" ronin.tools.Notices $listFile ${args.mkString(" ")}")
+}.evaluated

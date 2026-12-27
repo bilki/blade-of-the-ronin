@@ -619,4 +619,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     )
 
 @main def start(): Unit =
+  // Both must be in place before the app renders and the game asks for audio.
+  AudioShim.install()
+  PixelScale.install()
   RoninApp.launch("app")
