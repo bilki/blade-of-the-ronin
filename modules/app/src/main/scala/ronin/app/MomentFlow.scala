@@ -28,14 +28,14 @@ object MomentFlow:
   /** The bridge message that starts a mini-game. */
   def start(duel: Duel, play: Step.Play): GameMsg = GameMsg.StartMoment(duel, play.kind, play.difficulty, play.seenBefore)
 
-  /** The kind the `?moment=` debug query asks for. It only counts together with the moments feature. Documented use:
-    * `?features=moments&moment=attack|catch|mirror` plays that moment as soon as the first duel starts, for testing.
+  /** The kind the `?moment=` debug query asks for. It only counts while moments are on. Documented use:
+    * `?moment=attack|catch|mirror` plays that moment as soon as the first duel starts, for testing.
     */
   def debugKind(features: Features, query: String): Option[MomentKind] =
     if features.moments then Features.param(query, "moment").flatMap(MomentDebug.parse) else None
 
-  /** The duel seed the `?seed=` debug query asks for, with the moments feature only. Every duel then starts from it, so
-    * the duel plays the same each time. For tests: `?features=moments&seed=12`.
+  /** The duel seed the `?seed=` debug query asks for, while moments are on. Every duel then starts from it, so
+    * the duel plays the same each time. For tests: `?seed=12`.
     */
   def debugSeed(features: Features, query: String): Option[Long] =
     if features.moments then Features.param(query, "seed").flatMap(_.toLongOption) else None

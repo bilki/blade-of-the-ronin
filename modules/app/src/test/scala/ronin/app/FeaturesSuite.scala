@@ -6,12 +6,24 @@ class FeaturesSuite extends munit.FunSuite:
 
   private val catalog = Catalog.default
 
-  test("everything hidden is off unless asked for") {
-    assertEquals(Features.parse(""), Features.Off)
-    assertEquals(Features.parse("?"), Features.Off)
-    assertEquals(Features.parse("?foo=bar"), Features.Off)
+  test("skills and techniques are off unless asked for, moments are on") {
+    val default = Features(skillWeb = false, techniques = false, moments = true)
+    assertEquals(Features.parse(""), default)
+    assertEquals(Features.parse("?"), default)
+    assertEquals(Features.parse("?foo=bar"), default)
+    assertEquals(Features.parse("?features="), default)
     assertEquals(Features.Off, Features(skillWeb = false, techniques = false, moments = false))
     assert(!Features.Off.moments)
+  }
+
+  test("features=none turns everything off, moments=off turns only moments off") {
+    assertEquals(Features.parse("?features=none"), Features.Off)
+    assertEquals(Features.parse("?features=skills,none,techniques"), Features.Off)
+    assertEquals(Features.parse("?features=NONE&moments=on"), Features.Off)
+    assertEquals(Features.parse("?moments=off"), Features(false, false, false))
+    assertEquals(Features.parse("?moments=OFF&features=skills,techniques"), Features(true, true, false))
+    assertEquals(Features.parse("?moments=on"), Features(false, false, true))
+    assertEquals(Features.parse("?moments=nope"), Features(false, false, true))
   }
 
   test("features are read from the query string") {
@@ -22,11 +34,11 @@ class FeaturesSuite extends munit.FunSuite:
     assertEquals(Features.parse("?features=Skills, TECHNIQUES"), Features(true, true))
     assertEquals(Features.parse("?features=moments"), Features(skillWeb = false, techniques = false, moments = true))
     assertEquals(Features.parse("?features=skills,moments"), Features(true, false, true))
+    assertEquals(Features.parse("?features=skills"), Features(true, false, true))
   }
 
   test("unknown feature names are ignored") {
     assertEquals(Features.parse("?features=skills,teleport"), Features(skillWeb = true, techniques = false))
-    assertEquals(Features.parse("?features="), Features.Off)
   }
 
   test("with the skill web off everything is open from the start, whatever the mastery") {
@@ -171,15 +183,16 @@ class LoadoutEditingSuite extends munit.FunSuite:
     assert(result.isValid)
   }
 
-  test("a duel has moments only when the feature is on") {
+  test("a duel has moments unless they are turned off") {
     assert(!Progression.moments(Features.Off))
-    assert(Progression.moments(Features.parse("?features=moments")))
+    assert(!Progression.moments(Features.parse("?moments=off")))
+    assert(Progression.moments(Features.parse("")))
     def duel(on: Boolean) = Duel.initial(5L, moments = Progression.moments(Features(false, false, on)))
     assert(!duel(false).momentsEnabled)
     assert(duel(true).momentsEnabled)
   }
 
   test("query parameters are read by name, lowercased") {
-    assertEquals(Features.param("?features=moments&moment=ATTACK", "moment"), Some("attack"))
+    assertEquals(Features.param("?features=skills&moment=ATTACK", "moment"), Some("attack"))
     assertEquals(Features.param("?x=1", "moment"), None)
   }
