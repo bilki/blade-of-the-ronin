@@ -84,7 +84,8 @@ test('on an S24 with a camera cutout the canvas is 4x and the controls sit under
   await startDuel(page, testInfo, 'Kenji');
   const canvas = (await page.locator('.game-frame').boundingBox())!;
   expect(Math.round((canvas.width * 2.8125) / 480)).toBe(4);
-  const feet = canvas.y + (178 * canvas.width) / 480;
+  // The fighters' feet are at scene row 178; the controls may reach 12 rows above them (end cells only).
+  const feet = canvas.y + ((178 - 12) * canvas.width) / 480;
   const tsuba = (await page.locator('.tsuba').boundingBox())!;
   const enso = (await page.locator('.enso-pad').boundingBox())!;
   expect(tsuba.x, 'clear of the cutout').toBeGreaterThanOrEqual(32);

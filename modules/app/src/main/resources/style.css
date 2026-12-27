@@ -91,15 +91,15 @@ button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .tsuba .hole .pad-cost { top: auto; bottom: -9px; right: auto; left: 50%; transform: translateX(-50%); }
 
 /* The enso: brush rings in a diamond, Strike on top. */
-.enso-pad { width: 180px; height: 124px; }
+.enso-pad { width: 160px; height: 124px; }
 .enso-pad .enso { width: 42px; height: 42px; border-radius: 50%; background: #efe2c6; color: #14110f; border: 0;
   box-shadow: 0 0 0 4px #14110f, 0 2px 0 4px #000; }
 .enso-pad .enso::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 4px solid transparent; border-right-color: #efe2c6; transform: rotate(-40deg); pointer-events: none; }
 .enso-pad .enso .pad-mark { font-size: var(--mark-big); }
 .enso-pad .enso.primary { background: #c23a2a; color: #fff4e6; }
 .enso-pad .enso.up { top: 0; left: calc(50% - 21px); }
-.enso-pad .enso.left { top: 36px; left: 6px; }
-.enso-pad .enso.right { top: 36px; right: 6px; }
+.enso-pad .enso.left { top: 36px; left: 0; }
+.enso-pad .enso.right { top: 36px; right: 0; }
 .enso-pad .enso.down { top: 70px; left: calc(50% - 21px); }
 .techs { display: flex; gap: 4px; }
 .techs .ctl.tech { position: static; font: inherit; font-size: var(--small); min-height: 30px; padding: 2px 6px; color: #f1e6d2;
