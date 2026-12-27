@@ -14,9 +14,7 @@
   // The columns may lie over the canvas's outer edge: a fighter's body starts 16 scene px into the end cells, so
   // 14 scene px on each side hold nothing but sky and ground.
   var EDGE = 0;
-  var MIN_ROWS = 216;
-  var FEET = 178;      // scene row of the fighters' feet: the controls must fit below it
-  var PADS = 128;      // CSS px the bottom-corner controls need  // scene rows that must stay: everything drawn, the step arrows' tap zones included, is above
+  var MIN_ROWS = 216; // scene rows that must stay: everything drawn is above
   var root = document.documentElement;
   var observed = null;
   // Camera cutouts and rounded corners: the duel uses the whole screen, and only the side columns keep clear of them.
@@ -37,10 +35,10 @@
     var inset = insets();
     var h = (stage && stage.clientHeight ? stage.clientHeight : window.innerHeight) - inset.top - inset.bottom;
     var side = Math.max(inset.left, inset.right);
-    // The canvas sits at the top of the stage; the controls sit at its bottom corners, under the fighters' feet.
-    var below = function (k) { return h - (FEET * k) / dpr >= PADS - 1e-6; };
+    // The canvas takes the largest scale; the controls lie over its bottom corners, where the ground is. They may
+    // reach a few rows above the fighters' feet, which only matters at the arena's end cells.
     var fits = function (k, room) {
-      return (480 * k) / dpr + 2 * (room + side) <= w + 2 * ((EDGE * k) / dpr) + 1e-6 && (MIN_ROWS * k) / dpr <= h + 1e-6 && below(k);
+      return (480 * k) / dpr + 2 * (room + side) <= w + 2 * ((EDGE * k) / dpr) + 1e-6 && (MIN_ROWS * k) / dpr <= h + 1e-6;
     };
     var top = Math.max(1, Math.floor(Math.min((w * dpr) / 480, (h * dpr) / MIN_ROWS) + 1e-6));
     var k = top;

@@ -32,7 +32,8 @@ test('on a phone every control is at least 26 CSS pixels, and none covers the fi
   await openGame(page);
   await startDuel(page, testInfo, 'Hanzo');
   const canvas = (await page.locator('.game-frame').boundingBox())!;
-  const feet = canvas.y + (178 * canvas.width) / 480;
+  // The fighters' feet are at scene row 178; the controls may reach 12 rows above them (end cells only).
+  const feet = canvas.y + ((178 - 12) * canvas.width) / 480;
   for (const b of await page.locator('.tsuba .pad-btn, .enso-pad .pad-btn').all()) {
     const box = (await b.boundingBox())!;
     expect(Math.min(box.width, box.height), await b.getAttribute('aria-label') ?? '').toBeGreaterThanOrEqual(26);
