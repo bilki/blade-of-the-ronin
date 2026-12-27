@@ -10,17 +10,27 @@
 //   for the text face, 1 for headings, 0.75 in side columns narrower than 90 CSS px.
 // Fractional scales make some pixel rows thicker than others.
 (function () {
-  var MIN_GUTTER = 64; // CSS px: room for a 44 px button with its frame and padding, and a word like STRIKE
+  var MIN_GUTTER = 52; // CSS px: a 44 px-tall button, and a word like STRIKE at 2 device px per font pixel
   var MIN_ROWS = 216;  // scene rows that must stay: everything drawn, the step arrows' tap zones included, is above
   var root = document.documentElement;
   var observed = null;
+  // Camera cutouts and rounded corners: the duel uses the whole screen, and only the side columns keep clear of them.
+  var probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+  function insets() {
+    if (!probe.isConnected && document.body) document.body.appendChild(probe);
+    var s = getComputedStyle(probe);
+    return { top: parseFloat(s.paddingTop) || 0, right: parseFloat(s.paddingRight) || 0, bottom: parseFloat(s.paddingBottom) || 0, left: parseFloat(s.paddingLeft) || 0 };
+  }
   function devicePx(css, dpr) { return Math.max(1, Math.round(css * dpr)) / dpr + 'px'; }
   function apply() {
     var dpr = window.devicePixelRatio || 1;
     var stage = document.querySelector('.stage');
     var w = stage && stage.clientWidth ? stage.clientWidth : window.innerWidth;
-    var h = stage && stage.clientHeight ? stage.clientHeight : window.innerHeight;
-    var fits = function (k, room) { return (480 * k) / dpr + 2 * room <= w + 1e-6 && (MIN_ROWS * k) / dpr <= h + 1e-6; };
+    var inset = insets();
+    var h = (stage && stage.clientHeight ? stage.clientHeight : window.innerHeight) - inset.top - inset.bottom;
+    var side = Math.max(inset.left, inset.right);
+    var fits = function (k, room) { return (480 * k) / dpr + 2 * (room + side) <= w + 1e-6 && (MIN_ROWS * k) / dpr <= h + 1e-6; };
     var top = Math.max(1, Math.floor(Math.min((w * dpr) / 480, (h * dpr) / MIN_ROWS) + 1e-6));
     var k = top;
     while (k > 1 && !fits(k, MIN_GUTTER)) k--;
@@ -31,11 +41,13 @@
     var gutter = beside ? (w - canvas) / 2 : Math.min(104, Math.max(60, w * 0.09));
     root.style.setProperty('--scene-px', k / dpr + 'px');
     root.style.setProperty('--gutter', gutter + 'px');
+    root.style.setProperty('--inset-left', inset.left + 'px');
+    root.style.setProperty('--inset-right', inset.right + 'px');
     root.style.setProperty('--rows', String(rows));
     root.dataset.gutters = beside ? 'beside' : 'over';
     root.style.setProperty('--text-px', Math.max(1, Math.ceil(dpr * 1.25 - 1e-6)) / dpr + 'px');
     root.style.setProperty('--ui-px', devicePx(1, dpr));
-    root.style.setProperty('--btn-px', devicePx(gutter >= 90 ? 1 : 0.75, dpr));
+    root.style.setProperty('--btn-px', devicePx(gutter - side >= 90 ? 1 : 0.75, dpr));
     if (stage && stage !== observed && window.ResizeObserver) {
       observed = stage;
       new ResizeObserver(apply).observe(stage);

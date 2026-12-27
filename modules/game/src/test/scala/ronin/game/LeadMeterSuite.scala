@@ -7,23 +7,38 @@ import ronin.rules.FighterId.*
 class LeadMeterSuite extends munit.FunSuite:
 
   private def duel(player: Int, opponent: Int): Duel =
-    val d = Duel.start(1L, archetype = Catalog.default.archetype("kenji"))._1
+    // Kenji without his armour, so both fighters' strikes cost the same.
+    val kenji = Catalog.default.archetype("kenji")
+    val d     = Duel.start(1L, archetype = kenji.copy(loadout = kenji.loadout.copy(armour = Armours.None)))._1
     d.copy(player = d.player.copy(nextActAt = player), opponent = d.opponent.copy(nextActAt = opponent))
 
-  test("the needle leans toward whoever acts first, by the lead, and stops at the ends") {
+  test("the lead is whose cut would land first: clock plus strike cost") {
+    val even = duel(100, 100)
+    assertEquals(LeadMeter.lead(even), 0) // same katana, same stats
+    assertEquals(LeadMeter.lead(duel(100, 110)), 10)
+    // The same clock lead, but heavier armour slows your strike: his cut lands first.
+    val armoured = duel(100, 110).pipe(d => d.copy(player = d.player.copy(armour = Armours.Lamellar)))
+    assertEquals(LeadMeter.lead(armoured), 10 - Armours.Lamellar.encumbrance)
+  }
+
+  test("the needle leans toward whoever cuts first, stays out of the zones unless someone is recovering") {
     assertEquals(LeadMeter.needleX(duel(100, 100)), LeadMeter.Centre)
     assertEquals(LeadMeter.needleX(duel(100, 110)), LeadMeter.Centre - 10 * LeadMeter.PxPerTick)
     assertEquals(LeadMeter.needleX(duel(110, 100)), LeadMeter.Centre + 10 * LeadMeter.PxPerTick)
-    assertEquals(LeadMeter.needleX(duel(0, 500)), LeadMeter.Centre - LeadMeter.HalfWidth)
+    assert(LeadMeter.needleX(duel(100, 100 + Balance.RoundWindow)) > LeadMeter.Centre - LeadMeter.ZoneFrom * LeadMeter.PxPerTick)
+    assertEquals(LeadMeter.needleX(duel(100, 100 + Balance.RoundWindow + 1)), LeadMeter.Centre - LeadMeter.HalfWidth)
   }
 
-  test("the status names who leads and by how much, or who is recovering") {
-    assertEquals(LeadMeter.status(duel(100, 100), "Kenji"), "Even")
-    assertEquals(LeadMeter.status(duel(100, 110), "Kenji"), "You first +10")
-    assertEquals(LeadMeter.status(duel(115, 100), "Kenji"), "Kenji first +15")
+  test("the status names whose cut lands first and by how much, the tie winner on a tie, or who is recovering") {
+    assertEquals(LeadMeter.status(duel(100, 100).copy(tieWinner = Player), "Kenji"), "Tie: you cut first")
+    assertEquals(LeadMeter.status(duel(100, 100).copy(tieWinner = Opponent), "Kenji"), "Tie: Kenji cuts first")
+    assertEquals(LeadMeter.status(duel(100, 110), "Kenji"), "You cut first +10")
+    assertEquals(LeadMeter.status(duel(115, 100), "Kenji"), "Kenji cuts first +15")
     assertEquals(LeadMeter.status(duel(100, 100 + Balance.RoundWindow + 1), "Kenji"), "Kenji recovering")
     assertEquals(LeadMeter.status(duel(100 + Balance.RoundWindow + 1, 100), "Kenji"), "You recover")
   }
+
+  extension [A](a: A) private def pipe[B](f: A => B): B = f(a)
 
   test("the reason is words and the ticks each fighter spent") {
     val before = duel(100, 100)

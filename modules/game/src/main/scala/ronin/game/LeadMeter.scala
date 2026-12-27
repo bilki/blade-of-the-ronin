@@ -8,9 +8,11 @@ import ronin.rules.DuelEvent
 import ronin.rules.FighterId
 import ronin.rules.Frame
 
-/** The lead meter under the status bar: one needle for the gap between the two clocks. Centre is even; toward a
-  * fighter's side, that fighter acts first, by as many ticks as the needle is from the centre. Past the round window
-  * (`Balance.RoundWindow`) the other fighter is recovering and sits the round out: the needle reaches that end's zone.
+/** The lead meter under the status bar: whose cut would land first if both struck now. A strike lands at the
+  * fighter's clock plus their strike's cost (weapon, strength, wounds, armour), so the needle shows the gap between
+  * the two landing times: toward a fighter's side, that fighter cuts first, by as many ticks as the needle is from the
+  * centre. When a fighter is so far behind on the clock that they sit the round out (`Duel.recovering`), the needle is
+  * pinned in the other end's gold zone.
   *
   * It moves once per round: it shows the duel as it stood when the last round finished playing (`settled`), with a
   * few words saying what each fighter's actions cost.
@@ -26,20 +28,34 @@ object LeadMeter:
 
   val HalfWidth: Int = MaxLead * PxPerTick
 
-  /** Ticks you lead by: positive when you act first, negative when the opponent does. */
-  def lead(duel: Duel): Int = duel.opponent.nextActAt - duel.player.nextActAt
+  /** Ticks your cut would land before theirs: positive when yours lands first, negative when theirs does. */
+  def lead(duel: Duel): Int =
+    duel.strikeLandsAt(FighterId.Opponent, Action.Strike) - duel.strikeLandsAt(FighterId.Player, Action.Strike)
 
-  /** X of the needle: toward the player's side (left) when the player leads, never past the ends. */
-  def needleX(duel: Duel): Int = Centre - math.max(-MaxLead, math.min(MaxLead, lead(duel))) * PxPerTick
+  /** The gold zone starts this many ticks from the centre. */
+  val ZoneFrom: Int = Balance.RoundWindow
 
-  /** The word over the meter: who acts first and by how much, or who is recovering. */
+  /** X of the needle: toward the player's side (left) when the player's cut lands first, never past the ends, and in
+    * the far zone when a fighter is recovering.
+    */
+  def needleX(duel: Duel): Int =
+    val shown =
+      if duel.recovering(FighterId.Opponent) then MaxLead
+      else if duel.recovering(FighterId.Player) then -MaxLead
+      else math.max(-(ZoneFrom - 1), math.min(ZoneFrom - 1, lead(duel)))
+    Centre - shown * PxPerTick
+
+  /** The words beside the meter: whose cut lands first and by how much, or who is recovering. On a tie the tie
+    * winner cuts first.
+    */
   def status(duel: Duel, foe: String): String =
     val l = lead(duel)
     if duel.recovering(FighterId.Opponent) then s"$foe recovering"
     else if duel.recovering(FighterId.Player) then "You recover"
-    else if l > 0 then s"You first +$l"
-    else if l < 0 then s"$foe first +${-l}"
-    else "Even"
+    else if l > 0 then s"You cut first +$l"
+    else if l < 0 then s"$foe cuts first +${-l}"
+    else if duel.tieWinner == FighterId.Player then "Tie: you cut first"
+    else s"Tie: $foe cuts first"
 
   /** While the player reads a strike tell having chosen a strike: whose cut would land first. */
   def strikeOrder(duel: Duel, foe: String): Option[String] =
@@ -80,7 +96,7 @@ object LeadMeter:
     if settled.standoff then Nil
     else
       val left   = Centre - HalfWidth
-      val window = Balance.RoundWindow * PxPerTick
+      val window = ZoneFrom * PxPerTick
       val zone   = HalfWidth - window
       val x      = needleX(settled)
       val leader =
