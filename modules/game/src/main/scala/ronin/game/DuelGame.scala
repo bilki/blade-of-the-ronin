@@ -23,7 +23,9 @@ final case class Model(
     settled: Duel = Duel.initial(0L),
     roundStart: Duel = Duel.initial(0L),
     round: List[Frame] = Nil,
-    reason: String = ""
+    reason: String = "",
+    music: MusicState = Music.Silent,
+    wantedMusic: Option[Piece] = None
 )
 
 type Bridge = TyrianIndigoBridge[IO, GameMsg, Model]
@@ -51,7 +53,7 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
             .withClearColor(RGBA.fromHexString("14110f"))
         )
         .withSubSystems(tyrian)
-        .withAssets(Sound.all ++ Type.assets ++ SakuraStage.assets ++ FighterSprite.assets)
+        .withAssets(Sound.all ++ Music.assets ++ Type.assets ++ SakuraStage.assets ++ FighterSprite.assets)
         .withFonts(Type.fonts)
     )
 
@@ -69,7 +71,7 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
       Outcome(model.copy(announcedReady = true)).addGlobalEvents(tyrian.send(GameMsg.Ready))
 
     case FrameTick =>
-      tick(model)
+      tick(model.copy(music = Music.step(model.music, if model.muted then None else model.wantedMusic)))
 
     case tyrian.TyrianEvent.Receive(GameMsg.Show(before, frames)) =>
       // The lead meter keeps showing the last settled state until this playback is over, so it moves once per round.
@@ -78,10 +80,15 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
 
     case tyrian.TyrianEvent.Receive(GameMsg.SetMuted(muted)) =>
       // Unmuting is confirmed with a click. Muting is silent.
-      Outcome(model.copy(muted = muted)).addGlobalEvents(Batch.fromList(if muted then Nil else List(Sound.play(Sound.UiClick))))
+      // Muting stops the music at once; unmuting fades it back in.
+      val music = if muted then Music.Silent else model.music
+      Outcome(model.copy(muted = muted, music = music)).addGlobalEvents(Batch.fromList(if muted then Nil else List(Sound.play(Sound.UiClick))))
 
     case tyrian.TyrianEvent.Receive(GameMsg.Caption(headline, subline)) =>
       Outcome(model.copy(headline = headline, subline = subline))
+
+    case tyrian.TyrianEvent.Receive(GameMsg.PlayMusic(piece)) =>
+      Outcome(model.copy(wantedMusic = Some(piece)))
 
     case tyrian.TyrianEvent.Receive(GameMsg.UiClick) =>
       Outcome(model).addGlobalEvents(Batch.fromList(if model.muted then Nil else List(Sound.play(Sound.UiClick))))
@@ -115,7 +122,7 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
     _ => Outcome(viewModel)
 
   def present(context: Context[Unit], model: Model, viewModel: Unit): Outcome[SceneUpdateFragment] =
-    Outcome(SceneUpdateFragment(DuelScene.render(model, context.frame.time.running.toDouble)))
+    Outcome(SceneUpdateFragment(DuelScene.render(model, context.frame.time.running.toDouble)).withAudio(Music.audio(model.music)))
 
 object DuelGame:
   /** Frames each event stays on screen (60 frames per second). */

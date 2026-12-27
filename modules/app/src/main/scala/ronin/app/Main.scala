@@ -5,6 +5,7 @@ import ronin.game.DuelGame
 import ronin.game.GameMsg
 import ronin.game.Layout
 import ronin.game.Model as GameModel
+import ronin.game.Piece
 import ronin.rules.Action
 import ronin.rules.Archetypes
 import ronin.rules.Balance
@@ -69,12 +70,18 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
   private def caption(model: Model): (String, String) =
     (model.message, if model.busy then "" else model.duel.fold("")(Narration.subline))
 
-  /** Every update, plus the caption sent to the game whenever it changes. */
+  /** The background piece: one for the title and selection screens, another for the tutorial and duels. */
+  private def music(model: Model): Piece =
+    if model.screen == Screen.Duel then Piece.Duel else Piece.Menu
+
+  /** Every update, plus the caption and the music sent to the game whenever they change. */
   def update(model: Model): Msg => (Model, Cmd[IO, Msg]) = msg =>
     val (next, cmd) = step(model)(msg)
     val (h, s)      = caption(next)
-    if next.gameReady && caption(next) != caption(model) then (next, Cmd.Batch(cmd, bridge.publish(GameMsg.Caption(h, s))))
-    else (next, cmd)
+    val captionCmd  = if next.gameReady && caption(next) != caption(model) then List(bridge.publish(GameMsg.Caption(h, s))) else Nil
+    val musicCmd    =
+      if next.gameReady && (!model.gameReady || music(next) != music(model)) then List(bridge.publish(GameMsg.PlayMusic(music(next)))) else Nil
+    if captionCmd.isEmpty && musicCmd.isEmpty then (next, cmd) else (next, Cmd.Batch(cmd :: captionCmd ++ musicCmd))
 
   private def step(model: Model): Msg => (Model, Cmd[IO, Msg]) =
     case Msg.LaunchGame =>

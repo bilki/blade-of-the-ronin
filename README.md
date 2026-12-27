@@ -157,7 +157,7 @@ A node is learned when its parents are learned and its mastery target is reached
 | App shell and UI (menus, loadout, skill web) | Tyrian, embedding Indigo through `tyrian-indigo-bridge` |
 | Rules engine | Pure Scala module with no Indigo or Tyrian dependency, shared by the game and tests (uses ujson to read the data files) |
 | Content | JSON data files in `assets/data/` (weapons, armour, techniques, skill web), embedded at build time |
-| Audio | 10 synthesised WAV files in `assets/audio/` (`scripts/generate-audio.py`, no samples used), played by the Indigo audio engine with a small compatibility shim (`audio-shim.js`). `scripts/check-audio.py` checks the files and runs in CI |
+| Audio | 10 synthesised WAV sound effects (`scripts/generate-audio.py`) and 2 composed MP3 music loops (`scripts/make-music.py`) in `assets/audio/`, no samples used, played by the Indigo audio engine with a small compatibility shim (`audio-shim.js`). `scripts/check-audio.py` checks the files and runs in CI |
 | Hosting | GitHub Pages, deployed by GitHub Actions |
 
 Pinned versions: Indigo 0.22.0, Tyrian 0.14.0, ujson 4.4.3, Scala 3.10.1, Scala.js sbt plugin 1.23.0, sbt 1.13.2. Slice 0 verified this combination builds and runs. sbt 2.x is not used because `sbt-scalajs` 1.23.0 targets sbt 1.x.
@@ -179,6 +179,8 @@ docs/         DESIGN.md, ROADMAP.md
 ## Sound
 
 The sound effects are generated, not recorded. To change one, edit `scripts/generate-audio.py`, run it, and run `python3 scripts/check-audio.py`, which fails on files that are too quiet, have a DC offset, or sit too low to play on a phone speaker. Indigo loads and plays every sound. `modules/app/src/main/resources/audio-shim.js` loads before the game and works around three problems in Indigo 0.22.0's audio player, which no Indigo release fixes yet (checked up to 0.30.0-M6). It gives Indigo one shared audio context instead of one per sound, resumes it on taps, and hides `webkitAudioContext` so Indigo avoids a decoding path that no longer works. Details are in `docs/DESIGN.md`. The speaker button in the duel mutes everything, including menu clicks.
+
+The music is composed in code too. `scripts/make-music.py` writes two 48-second loops in the in scale on D (D Eb G A Bb), with synthesised koto, shakuhachi, a reed drone and, in the duel piece, taiko: `music-menu.mp3` for the title and selection screens and `music-duel.mp3` for the tutorial and duels. Each loop's note releases and reverb are wrapped around to its start so it repeats without a seam. It needs ffmpeg with libmp3lame (on the PATH, in `$FFMPEG`, or from `pip install imageio-ffmpeg`) and takes about 40 seconds, so CI only checks that the files are there. The game plays one piece at a time at a quarter of full volume, well under the effects (`Music.scala`). It fades a new piece in over 2 seconds and the old one out over 0.75 seconds. Mute stops it, and the audio pauses while the tab is in the background.
 
 If sound misbehaves on a device, open the game with `?debug=audio`. A status line at the bottom shows the audio state, how many sounds Indigo started, how many of them started while audio was not running, and the last error.
 
