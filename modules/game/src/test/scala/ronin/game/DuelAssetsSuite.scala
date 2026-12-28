@@ -78,3 +78,11 @@ class DuelAssetsSuite extends munit.FunSuite:
     assert(parts.count(_.startsWith("sheet:")) <= 2)
     assert(paths(DuelAssets.assets(parts)).count(_.startsWith("fighter-")) <= 2)
   }
+
+  test("the moment pictures and the moment sounds are separate parts, so audio is not decoded when only the art is wanted") {
+    assert(paths(DuelAssets.assets(Set(DuelAssets.Moments))).forall(_.endsWith(".png")))
+    assert(paths(DuelAssets.assets(Set(DuelAssets.MomentSounds))).forall(_.endsWith(".wav")))
+    assert(DuelAssets.forLoadout(Loadout.Default, true).contains(DuelAssets.MomentSounds))
+    assert(!DuelAssets.forLoadout(Loadout.Default, false).contains(DuelAssets.MomentSounds))
+  }
+
