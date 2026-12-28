@@ -118,6 +118,18 @@ buildSite := {
   // Licence terms ship with every copy of the game, as the third-party licences require.
   val licences = Seq(base / "LICENSE", base / "THIRD_PARTY_NOTICES.md")
   IO.copy((pages ++ media ++ licences :+ (linked / "main.js")).map(f => f -> dist / f.getName))
+  // The sizes of the files the game downloads, inlined into index.html (no request of its own). The startup bar and the
+  // per-duel bars use them to weigh a file by its bytes, see LoadProgress.scala and docs/PERFORMANCE.md.
+  // The bars match files by name alone (LoadProgress.fileName), and the site is flat: two files with one name would count as one.
+  val names = (media :+ (linked / "main.js")).map(_.getName)
+  require(names.distinct.size == names.size, s"Duplicate asset file names, the progress bars would confuse them: ${names.diff(names.distinct).distinct.mkString(", ")}")
+  val sized    = (media :+ (linked / "main.js")).map(f => f.getName -> f.length).sortBy(_._1)
+  val manifest = sized.map { case (name, bytes) => s""""$name":$bytes""" }.mkString("{", ",", "}")
+  val index    = dist / "index.html"
+  val marker   = """<script id="asset-manifest" type="application/json">{}</script>"""
+  val html     = IO.read(index)
+  require(html.contains(marker), "index.html lost the asset manifest placeholder")
+  IO.write(index, html.replace(marker, marker.replace("{}", manifest)))
   IO.touch(dist / ".nojekyll")
   streams.value.log.info(s"Site written to $dist")
   dist

@@ -22,6 +22,8 @@ enum Msg:
   case LaunchGame
   case GameLaunched
   case LaunchFailed(reason: String)
+  /** Time is up for the game to answer `Ready` after launch. `hidden`: the tab is in the background. */
+  case ReadyTimeout(hidden: Boolean)
   case FromGame(msg: GameMsg)
 
   // Lazy assets: the duel's sheets and sounds load after the title screen. See `AssetLoading`.
@@ -29,6 +31,18 @@ enum Msg:
   case AssetsTimeout(key: String, hidden: Boolean)
   case RetryAssets
   case CancelAssets
+  /** The pointer or focus is on this opponent's card: its sheet is worth loading ahead. */
+  case PeekOpponent(archetype: Archetype)
+  /** The bundle a parked start waited for has landed and the main thread has been idle since: start it now. */
+  case ReplayStart(start: Msg)
+  /** Retry after a failure, and start `start` when its assets are in. */
+  case RetryStart(start: Msg)
+  /** The browser was idle: the next prefetch bundle may start (`AssetLoading.idleReached`). */
+  case IdleReached
+  /** Time to read the browser's Resource Timing entries, while something loads. */
+  case ProgressTick
+  /** The files the browser has finished downloading, by name. */
+  case Downloaded(names: Set[String])
 
   // Loadout screen
   case AdjustStat(stat: StatKind, delta: Int)
@@ -134,9 +148,18 @@ final case class ShownLabel(id: Int, label: Narration.Label, x: Double, y: Doubl
   * @param assets
   *   What the game has loaded and what it is loading. See `AssetLoading`.
   * @param blocked
-  *   A start (duel, tutorial, practice) that waits for its assets. While it does, a loading or error panel covers the screen.
+  *   A start (duel, tutorial, practice) that waits for its assets. While it does, its button shows the progress and a way
+  *   to cancel, or the error and a way to retry. Nothing covers the screen, and leaving the screen cancels the start.
+  * @param peek
+  *   The opponent whose card the pointer or focus is on, for `Prefetch`.
+  * @param launched
+  *   True once Indigo has been launched, before the game is ready. For the startup bar.
+  * @param manifest
+  *   File sizes written by the build into `index.html`. Empty in a development build. For the progress bars.
   * @param assetTimeout
   *   Seconds a bundle may take before it counts as failed. `?assettimeout=N` shortens it, for the browser tests.
+  * @param readyTimeout
+  *   Seconds the game may take to answer `Ready` after launch before the startup bar fails. `?readytimeout=N` shortens it.
   * @param debugSeed
   *   `?seed=` with the moments feature: every duel starts from this seed, for repeatable tests.
   * @param debugPlaying
@@ -177,5 +200,9 @@ final case class Model(
     debugSeed: Option[Long] = None,
     assets: AssetLoading.State = AssetLoading.initial,
     blocked: Option[Msg] = None,
-    assetTimeout: Int = AssetLoading.TimeoutSeconds
+    assetTimeout: Int = AssetLoading.TimeoutSeconds,
+    readyTimeout: Int = AssetLoading.ReadySeconds,
+    peek: Option[Archetype] = None,
+    launched: Boolean = false,
+    manifest: LoadProgress.Manifest = Map.empty
 )

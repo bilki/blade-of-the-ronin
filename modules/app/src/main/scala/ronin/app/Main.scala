@@ -66,6 +66,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         opponent = Archetypes.default,
         debugMoment = MomentFlow.debugKind(features, org.scalajs.dom.window.location.search),
         debugSeed = MomentFlow.debugSeed(features, org.scalajs.dom.window.location.search),
+        manifest = Timing.manifest(),
+        readyTimeout = Features.param(org.scalajs.dom.window.location.search, "readytimeout").flatMap(_.toIntOption).filter(_ > 0).getOrElse(AssetLoading.ReadySeconds),
         assetTimeout = Features.param(org.scalajs.dom.window.location.search, "assettimeout").flatMap(_.toIntOption).filter(_ > 0).getOrElse(AssetLoading.TimeoutSeconds)
       ),
       Cmd.Run(IO.sleep(50.millis))(_ => Msg.LaunchGame)
@@ -85,23 +87,51 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
   private def timeout(key: String, seconds: Int): Cmd[IO, Msg] =
     Cmd.Run(IO.sleep(seconds.seconds) *> IO(org.scalajs.dom.document.hidden))(hidden => Msg.AssetsTimeout(key, hidden))
 
+  /** Waits for the game to answer `Ready` after it launched; `Msg.ReadyTimeout` says the startup bar has waited long enough. */
+  private def readyTimeout(model: Model): Cmd[IO, Msg] =
+    Cmd.Run(IO.sleep(model.readyTimeout.seconds) *> IO(org.scalajs.dom.document.hidden))(Msg.ReadyTimeout(_))
+
   /** Asks the game for whatever the screens want and it has not loaded yet, one bundle at a time (see `AssetLoading`).
+    * A pressed start gets its parts at once. The rest is prefetched one part per bundle, each after an idle moment of
+    * the main thread (`Timing.whenIdle`), so loads never pile onto a frame or onto each other.
     * A bundle that does not answer in time counts as failed, so a stuck request never leaves the player waiting.
     */
   private def syncAssets(model: Model): (Model, List[Cmd[IO, Msg]]) =
     if !model.gameReady then (model, Nil)
     else
-      val (assets, request) = AssetLoading.want(model.assets, AssetLoading.wanted(model))
-      val cmds = request.toList.flatMap { r =>
+      val (assets, request) = AssetLoading.want(model.assets, AssetLoading.wanted(model), AssetLoading.urgent(model))
+      val bundle = request.toList.flatMap { r =>
         List(bridge.publish(GameMsg.LoadAssets(r.key, r.parts)), timeout(r.key, model.assetTimeout))
       }
-      (model.copy(assets = assets), cmds)
+      if AssetLoading.needsIdle(assets) then
+        (model.copy(assets = AssetLoading.idleAsked(assets)), bundle :+ Cmd.Run(IO.async_[Unit](cb => Timing.whenIdle(() => cb(Right(())))))(_ => Msg.IdleReached))
+      else (model.copy(assets = assets), bundle)
+
+  /** The screen a parked start lives on. Leaving it cancels the start, so a duel never begins behind the player's back. */
+  private def startScreen(start: Msg): Screen = start match
+    case Msg.PickOpponent(_)                      => Screen.Opponents
+    case Msg.PracticePick(_) | Msg.PracticeRetry => Screen.Practice
+    case _                                        => Screen.Title
+
+  /** The startup bar of the page shell, from the model: moves while the game starts, goes when it is ready. */
+  private def startupBar(prev: Model, next: Model): List[Cmd[IO, Msg]] =
+    def shown(m: Model) = LoadProgress.Startup.progress(m.launched, m.gameReady, LoadProgress.Startup.bootBar(m.manifest, m.assets.downloaded))
+    if prev.gameReady && next.gameReady then Nil
+    else if next.gameReady then List(Cmd.SideEffect(IO(Timing.startupDone())))
+    else
+      val (f, l) = shown(next)
+      if prev == next || shown(prev) == (f, l) then Nil else List(Cmd.SideEffect(IO(Timing.startup(f, l))))
 
   /** Every update, plus the caption and the music sent to the game whenever they change. */
   def update(model: Model): Msg => (Model, Cmd[IO, Msg]) = msg =>
-    val (stepped, stepCmd) = step(model)(msg)
+    val (raw, stepCmd) = step(model)(msg)
+    // A parked start that is no longer on its own screen was abandoned.
+    val stepped = raw.blocked match
+      case Some(start) if raw.screen != startScreen(start) && !AssetLoading.isStart(msg) => raw.copy(blocked = None)
+      case _                                                                            => raw
     val (next, assetCmds)  = syncAssets(stepped)
-    val cmd                = if assetCmds.isEmpty then stepCmd else Cmd.Batch(stepCmd :: assetCmds)
+    val barCmds            = startupBar(model, next)
+    val cmd                = if assetCmds.isEmpty && barCmds.isEmpty then stepCmd else Cmd.Batch(stepCmd :: assetCmds ++ barCmds)
     val (h, s)             = caption(next)
     val captionCmd  = if next.gameReady && caption(next) != caption(model) then List(bridge.publish(GameMsg.Caption(h, s))) else Nil
     val musicCmd    =
@@ -117,8 +147,16 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     case Msg.FromGame(GameMsg.AssetsLoaded(key)) =>
       val next = model.copy(assets = AssetLoading.loaded(model.assets, key))
       next.blocked match
-        case Some(start) if next.assets.ready(AssetLoading.needed(next, start)) => update(next.copy(blocked = None))(start)
-        case _                                                                  => (next, Cmd.None)
+        // Not at once: Indigo is still decoding the bundle's sounds and uploading its atlases (long tasks of 0.2 to 0.6 s),
+        // and a moment that starts inside them loses its first frames of input. Wait for an idle moment, then start.
+        case Some(start) if next.assets.ready(AssetLoading.needed(next, start)) =>
+          (next, Cmd.Run(IO.async_[Unit](cb => Timing.whenIdle(() => cb(Right(())))))(_ => Msg.ReplayStart(start)))
+        case _ => (next, Cmd.None)
+
+    case Msg.ReplayStart(start) =>
+      // Cancelled, left or changed meanwhile: nothing to do.
+      if model.blocked.contains(start) && model.assets.ready(AssetLoading.needed(model, start)) then update(model.copy(blocked = None))(start)
+      else (model, Cmd.None)
 
     case Msg.FromGame(GameMsg.AssetsFailed(key, message)) =>
       (model.copy(assets = AssetLoading.failed(model.assets, key, message)), Cmd.None)
@@ -131,6 +169,21 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
     case Msg.RetryAssets =>
       (model.copy(assets = AssetLoading.retry(model.assets)), Cmd.None)
+
+    case Msg.RetryStart(start) =>
+      (model.copy(assets = AssetLoading.retry(model.assets), blocked = Some(start)), Cmd.None)
+
+    case Msg.PeekOpponent(a) =>
+      if model.peek.exists(_.id == a.id) then (model, Cmd.None) else (model.copy(peek = Some(a)), Cmd.None)
+
+    case Msg.IdleReached =>
+      (model.copy(assets = AssetLoading.idleReached(model.assets)), Cmd.None)
+
+    case Msg.ProgressTick =>
+      (model, Cmd.Run(IO(Timing.finished()))(Msg.Downloaded(_)))
+
+    case Msg.Downloaded(names) =>
+      (model.copy(assets = AssetLoading.downloaded(model.assets, names)), Cmd.None)
 
     case Msg.CancelAssets =>
       (model.copy(blocked = None), Cmd.None)
@@ -149,9 +202,18 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         (model, Cmd.Run(launch)(identity))
 
     case Msg.LaunchFailed(reason) =>
-      (model.copy(startError = Some(reason)), Cmd.None)
+      (model.copy(startError = Some(reason)), Cmd.SideEffect(IO(Timing.startupFail())))
 
-    case Msg.GameLaunched | Msg.NoOp =>
+    case Msg.GameLaunched =>
+      (model.copy(launched = true), readyTimeout(model))
+
+    case Msg.ReadyTimeout(hidden) =>
+      if model.gameReady || model.startError.isDefined then (model, Cmd.None)
+      // A background tab is throttled: wait another round instead of calling a slow start a failure.
+      else if hidden then (model, readyTimeout(model))
+      else (model, Cmd.SideEffect(IO(Timing.startupFail())))
+
+    case Msg.NoOp =>
       (model, Cmd.None)
 
     case Msg.FromGame(GameMsg.Ready) =>
@@ -720,27 +782,6 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       )
     }
 
-  /** Covers the screen while a start waits for its assets: a short loading line, or what went wrong and a way to try again. */
-  private def assetsView(model: Model): List[Html[Msg]] =
-    model.blocked.toList.map { _ =>
-      model.assets.failure match
-        case Some(reason) =>
-          div(`class` := "assets-status failed", attribute("role", "alert"), attribute("data-state", "failed"))(
-            div(`class` := "assets-box")(
-              p(`class` := "assets-text")("The duel could not be loaded. Check your connection and try again."),
-              p(`class` := "assets-detail")(reason),
-              div(`class` := "assets-buttons")(
-                button(`class` := "assets-retry primary", onClick(Msg.RetryAssets))("Retry"),
-                button(`class` := "assets-cancel", onClick(Msg.CancelAssets))("Cancel")
-              )
-            )
-          )
-        case None =>
-          div(`class` := "assets-status loading", attribute("role", "status"), attribute("data-state", "loading"))(
-            div(`class` := "assets-box")(p(`class` := "assets-text")("Loading the duel..."))
-          )
-    }
-
   /** The first screen: a regular start, or the guided tutorial. */
   private def titleView(model: Model): Html[Msg] =
     div(`class` := "title-screen")(
@@ -750,9 +791,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         List[Html[Msg]](
           // Silent: this is usually the first tap, and audio may still be resuming from it, so a click could be cut off.
           button(`class` := "title-start", attribute(MenuClicks.Silent, "true"), onClick(Msg.StartGame))("Start"),
-          button(`class` := "title-tutorial", attribute(MenuClicks.Silent, "true"), onClick(Msg.StartTutorial), disabled(!model.gameReady))(
-            if model.gameReady then "Tutorial" else "Loading..."
-          )
+          LoadView.button(model, Msg.StartTutorial, "Tutorial", "title-tutorial", List(attribute(MenuClicks.Silent, "true")))
         ) ++ Option.when(Practice.available(model.features))(
           button(`class` := "title-practice", onClick(Msg.OpenPractice), disabled(!model.gameReady))(if model.gameReady then "Practice" else "Loading...")
         ).toList
@@ -798,7 +837,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       titleView(model),
       LoadoutView.view(model),
       OpponentsView.view(model)
-    ) ++ assetsView(model) ++ (if Practice.available(model.features) then List(PracticeView.view(model), momentResultView(model)) else Nil) ++ (if model.features.skillWeb then List(SkillsView.view(model)) else Nil) ++ Tutorial.overlayView(model))
+    ) ++ (if Practice.available(model.features) then List(PracticeView.view(model), momentResultView(model)) else Nil) ++ (if model.features.skillWeb then List(SkillsView.view(model)) else Nil) ++ Tutorial.overlayView(model))
 
   def subscriptions(model: Model): Sub[IO, Msg] =
     Sub.Batch(
@@ -806,6 +845,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       Sub.fromEvent[IO, org.scalajs.dom.Event, Msg]("fullscreenchange", org.scalajs.dom.document)(_ =>
         Some(Msg.FullscreenChanged(Display.isFullscreen))
       ),
+      // While anything loads, the browser's download log is read a few times a second for the progress bars.
+      if !model.gameReady || model.assets.loading then Sub.every[IO](200.millis, "load-progress").map(_ => Msg.ProgressTick) else Sub.None,
       // Menu buttons click. The duel's own controls at the bottom make combat sounds instead.
       MenuClicks.sub(Msg.MenuButtonPressed)
     )
@@ -813,5 +854,6 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 @main def start(): Unit =
   // Both must be in place before the app renders and the game asks for audio.
   AudioShim.install()
+  PerfOverlay.install() // only with ?debug=perf, and before Indigo makes its WebGL context
   PixelScale.install()
   RoninApp.launch("app")

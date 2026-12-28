@@ -18,6 +18,8 @@ export async function openMoments(page: Page, query: string): Promise<string[]> 
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(`/?${query}`);
   await expect(page.locator('.title-screen button.title-tutorial')).toHaveText('Tutorial', { timeout: 30_000 });
+  // The startup bar fades out once the game is ready; a screenshot taken during the fade would differ from a later one.
+  await expect(page.locator('#boot')).toBeHidden();
   return errors;
 }
 

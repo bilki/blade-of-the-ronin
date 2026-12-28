@@ -10,8 +10,8 @@ import ronin.rules.Weapon
 /** Which assets the game loads when. The title, loadout and opponent screens need only the boot set. The rest is split
   * into named parts that the shell asks for as the player gets near a duel, and waits for before it starts one.
   *
-  * Every asset belongs to exactly one part: `Boot`, `Shared` (the duel's music and sounds), `Moments` (the Hazama
-  * moments' pictures and sounds), or the sheet part of one fighter sheet.
+  * Every asset belongs to exactly one part: `Boot`, `Shared` (the duel's music and sounds), `Moments` and `MomentSounds` (the Hazama
+  * moments' pictures, and sounds), or the sheet part of one fighter sheet.
   */
 object DuelAssets:
 
@@ -25,8 +25,11 @@ object DuelAssets:
   /** The duel music and the duel's sounds. */
   val Shared: Part = "duel"
 
-  /** Moment sprites and sounds. Needed when moments are on, which is the default. */
+  /** Moment sprites. Needed when moments are on, which is the default. Pictures only, so it can be fetched early. */
   val Moments: Part = "moments"
+
+  /** Moment sounds. Their own part so the decode of audio waits until a moment can happen (see `ronin.app.Prefetch`). */
+  val MomentSounds: Part = "moment-sounds"
 
   private def sheetAsset(name: String): AssetType = AssetType.Image(AssetName(name), AssetPath(s"$name.png"))
 
@@ -43,7 +46,8 @@ object DuelAssets:
     Map(
       Boot    -> (Type.assets ++ SakuraStage.assets ++ Sound.menu + Music.asset(Piece.Menu) ++ standInSheets.map(sheetAsset)),
       Shared  -> (Sound.duel + Music.asset(Piece.Duel)),
-      Moments -> (Sound.moments ++ MomentArt.assets)
+      Moments -> MomentArt.assets,
+      MomentSounds -> Sound.moments
     ) ++ FighterData.sheets.filterNot(standInSheets.contains).map(n => sheetPart(n) -> Set(sheetAsset(n)))
 
   /** Everything the game can load, as before the split. */
@@ -66,7 +70,7 @@ object DuelAssets:
 
   /** The parts of the player's sheet and the duel's sounds, for the loadout screen, where the opponent is not chosen yet. */
   def forLoadout(weapon: Weapon, armour: Armour, moments: Boolean): Set[Part] =
-    Set(sheetPart(FighterSprite.sheetFor("player", weapon, armour)), Shared).filterNot(_ == Boot) ++ (if moments then Set(Moments) else Set.empty)
+    Set(sheetPart(FighterSprite.sheetFor("player", weapon, armour)), Shared).filterNot(_ == Boot) ++ (if moments then Set(Moments, MomentSounds) else Set.empty)
 
   def forLoadout(loadout: Loadout, moments: Boolean): Set[Part] = forLoadout(loadout.weapon, loadout.armour, moments)
 

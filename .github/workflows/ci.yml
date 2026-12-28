@@ -45,9 +45,9 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
-      - name: Browser smoke tests (lazy assets, preload, audio, moments)
+      - name: Browser smoke tests (lazy assets, load progress, perf overlay, preload, audio, moments)
         working-directory: e2e
-        run: npx playwright test --project=desktop lazy-assets preload audio.spec music.spec moments.spec
+        run: npx playwright test --project=desktop lazy-assets load-progress perf-overlay preload audio.spec music.spec moments.spec
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

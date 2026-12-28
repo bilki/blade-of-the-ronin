@@ -74,9 +74,11 @@ Testing: the rules engine gets unit tests from slice 1, because the rules are pu
 ## Load size and performance
 **Goal:** a faster first visit on a phone. Status: done (branches `perf/shrink-bundle`, `perf/lazy-assets`). Numbers in `docs/PERFORMANCE.md`.
 - Closure Compiler for `main.js`, indexed-colour fighter PNGs, half-rate audio.
-- Loading model: a small boot set, then per-duel bundles loaded while the player is on the loadout and opponent screens, with a loading and a failure state (Retry, Cancel).
+- Loading model: a small boot set, then per-duel parts loaded one at a time in idle time from the title, loadout and opponent screens, with a loading bar from the first paint and progress, Cancel and Retry on the buttons that start a duel (`feat/load-progress`). Nothing blocks the menus.
+- CPU and memory: `?debug=perf` overlay and `scripts/measure-session.mjs` (CPU, heap, DOM nodes, long tasks across a session, desktop and phone profiles), with budgets in `docs/PERFORMANCE.md`. No leak across duels was found.
 - Measured and dropped: preload hints (title 2 s later on Fast 3G) and `defer` for `main.js` (no change).
-- Not done: Safari/iOS check, releasing loaded sheets (Indigo 0.22.0 cannot), splitting `main.js`, a service worker (out of scope).
+- Not done (found by the session measurements): a lower frame rate while a menu covers the canvas (the loop costs 11 to 12 % of a core on menus; Indigo has only a fixed frame limit and the duel counts 60 Hz frames), smaller boot atlases (each sheet bundle repacks into 4096 x 4096 atlases and the replaced ones linger until garbage collection, a peak of about 800 MB estimated).
+- Not done: Safari/iOS check, releasing loaded sheets (Indigo 0.22.0 cannot), splitting `main.js`, a service worker (out of scope), byte progress inside a file (the browser reports a file only when it has arrived), moving atlas repacking and audio decoding off the main thread (Indigo 0.22.0 does both on it, see `docs/PERFORMANCE.md`).
 
 ## After the alpha (not scheduled)
 Saves, player versus player, keyboard and gamepad support, mentors and campaign, more slots and weapons, projectile weapons, automated UI tests, licence decision.

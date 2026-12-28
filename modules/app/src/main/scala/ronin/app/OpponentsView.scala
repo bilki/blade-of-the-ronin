@@ -21,7 +21,11 @@ object OpponentsView:
     val techniques =
       if model.features.techniques && l.techniques.nonEmpty then List(p(`class` := "opp-tech")(s"Techniques: ${l.techniques.map(_.name).mkString(", ")}"))
       else Nil
-    div(`class` := (if model.opponent.id == a.id then "opponent last" else "opponent"))(
+    div(
+      `class` := (if model.opponent.id == a.id then "opponent last" else "opponent"),
+      onMouseOver(Msg.PeekOpponent(a)),
+      onClick(Msg.PeekOpponent(a))
+    )(
       List[Html[Msg]](
         div(`class` := "opp-head")(
           span(`class` := "opp-swatch", attribute("style", s"background:#${a.color}"))(),
@@ -35,7 +39,8 @@ object OpponentsView:
       ) ++ techniques ++ List[Html[Msg]](
         matchup(model, shown),
         p(`class` := "opp-tips")(a.tips),
-        button(`class` := "begin", onClick(Msg.PickOpponent(a)), disabled(!model.gameReady))(if model.gameReady then "Duel" else "Loading...")
+        // Focus does not bubble from the button to the card, so the button itself reports a keyboard visit.
+        LoadView.button(model, Msg.PickOpponent(a), "Duel", "begin", List(onFocus(Msg.PeekOpponent(a))))
       )
     )
 

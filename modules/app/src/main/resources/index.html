@@ -8,6 +8,51 @@
   </head>
   <body>
     <div id="app"></div>
-    <script src="main.js"></script>
+    <!-- The startup bar. It is in the page, not in the app, so it shows from the first paint, while main.js downloads. -->
+    <div id="boot" class="boot" role="progressbar" aria-label="Loading the game" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-state="loading" data-mode="sweep">
+      <span class="boot-row"><span id="boot-label" class="boot-label">Downloading</span><span id="boot-percent" class="boot-percent"></span></span>
+      <span class="boot-track"><span id="boot-fill" class="boot-fill"></span></span>
+      <button id="boot-reload" class="boot-reload" type="button">Reload</button>
+    </div>
+    <!-- File sizes, written by `sbt buildSite` (build.sbt). `{}` in a development build: the bars then weigh every file the same. -->
+    <script id="asset-manifest" type="application/json">{}</script>
+    <script>
+      // Startup bar. main.js is a plain script tag below: it is compiled while it downloads, which a fetch plus a blob URL
+      // would lose (title 0.15 to 0.64 s later when measured, docs/PERFORMANCE.md). A script tag reports no progress, so
+      // while it downloads the bar sweeps instead of counting. The app (Timing.scala) takes over once it runs and the bar
+      // counts the boot assets (LoadProgress.Startup).
+      (function () {
+        var boot = document.getElementById('boot');
+        var fill = document.getElementById('boot-fill');
+        var label = document.getElementById('boot-label');
+        var percent = document.getElementById('boot-percent');
+        // Room for every asset of a session in the browser's download log, which the bars read.
+        if (performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(1000);
+        var shown = 0;
+        function set(f, text) {
+          f = Math.max(shown, Math.min(1, f));
+          shown = f;
+          var p = Math.floor(f * 100);
+          boot.setAttribute('data-mode', 'count');
+          fill.style.width = p + '%';
+          percent.textContent = p + '%';
+          boot.setAttribute('aria-valuenow', String(p));
+          if (text) label.textContent = text;
+        }
+        window.roninBoot = {
+          set: set,
+          done: function () {
+            set(1, 'Ready');
+            boot.setAttribute('data-state', 'done');
+          },
+          fail: function () {
+            label.textContent = 'Could not load the game';
+            boot.setAttribute('data-state', 'failed');
+          }
+        };
+        document.getElementById('boot-reload').addEventListener('click', function () { location.reload(); });
+      })();
+    </script>
+    <script src="main.js" onerror="roninBoot.fail()"></script>
   </body>
 </html>

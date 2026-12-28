@@ -17,7 +17,7 @@ object PracticeView:
           div(`class` := "practice-card")(
             span(`class` := "practice-name")(Practice.title(kind)),
             p(Practice.blurb(kind)),
-            button(`class` := "begin", attribute("data-kind", Practice.slug(kind)), onClick(Msg.PracticePick(kind)), disabled(!model.gameReady))("Play")
+            LoadView.button(model, Msg.PracticePick(kind), "Play", "begin", List(attribute("data-kind", Practice.slug(kind))))
           )
         }
       ),

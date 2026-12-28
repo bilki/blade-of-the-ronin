@@ -56,17 +56,18 @@ test('with moments off, the title screen loads only the boot set: fonts, stage, 
   expect(now.sounds).toEqual(['music-menu', 'ui-click']);
 });
 
-test('with moments on (the default), the title fetches what Practice needs, and practice plays with its sprites and sounds', async ({ page }, testInfo) => {
+test('with moments on (the default), the title fetches the moment pictures only, and practice plays with its sprites and sounds', async ({ page }, testInfo) => {
   const seen = watch(page);
   await page.goto('/');
   await waitForTitle(page);
-  // Practice is offered on the title, so its parts come next; no fighter sheet beyond the boot set.
+  // Practice is offered on the title, so its pictures come next (when idle); no fighter sheet beyond the boot set, and no
+  // audio: the duel's and the moments' sounds are decoded on the main thread, so they wait until they are likely needed.
   await expect.poll(async () => (await held(page)).images, { timeout: 20_000 }).toContain('tsuba');
+  expect((await held(page)).sounds).toEqual(['music-menu', 'ui-click']);
   expect(sheets(seen.requests).sort()).toEqual(['fighter-kenji-katana-leather.png', 'fighter-player-katana-none.png']);
   await press(page.locator('.title-practice'), testInfo);
   await expect(page.locator('.practice')).toBeVisible();
   await press(page.locator('.practice-card button[data-kind=attack]'), testInfo);
-  await expect(page.locator('.assets-status')).toHaveCount(0);
   await expect(page.locator('#moment-target')).toHaveCount(1, { timeout: 15_000 });
   const now = await held(page);
   expect(now.sounds).toEqual(expect.arrayContaining(['slash', 'clang', 'catch', 'moment-start', 'music-duel']));
@@ -92,8 +93,7 @@ WEAPONS.forEach(([weapon, weaponId], w) => {
       await pick(page, testInfo, weapon);
       await pick(page, testInfo, armour);
       await startDuel(page, testInfo, 'Kenji');
-      await expect(page.locator('.assets-status')).toHaveCount(0);
-      const now = await held(page);
+          const now = await held(page);
       expect(now.images).toEqual(expect.arrayContaining([`fighter-player-${weaponId}-${armourId}`, 'fighter-kenji-katana-leather']));
       expect(now.sounds).toEqual(expect.arrayContaining(['music-duel', 'strike-hit', 'victory']));
       // Not every sheet: the duel asked for its own and a few on the way, not all 13.
@@ -136,7 +136,6 @@ test('the tutorial loads Sensei, then plays with sound and music', async ({ page
   expect(seen.requests).not.toContain('fighter-sensei-katana-none.png');
   await press(button(page, 'Tutorial'), testInfo);
   await expect(page.locator('.lesson')).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator('.assets-status')).toHaveCount(0);
   const now = await held(page);
   expect(now.images).toContain('fighter-sensei-katana-none');
   expect(now.sounds).toContain('music-duel');
@@ -149,85 +148,88 @@ async function toOpponents(page: Page, testInfo: TestInfo, name: string) {
   await dismissHint(page, testInfo);
   await press(button(page, 'Choose opponent'), testInfo);
   await dismissHint(page, testInfo);
-  return page.locator('.opponent', { hasText: name }).getByRole('button', { name: 'Duel' });
+  return cardButton(page, name);
 }
 
-test('while a sheet is on its way a loading line shows, and the duel starts when it has arrived', async ({ page }, testInfo) => {
+/** The start button on the card of `name`. Its `data-load` is idle, queued, loading, pending or failed (LoadView). */
+const cardButton = (page: Page, name: string) => page.locator('.opponent', { hasText: name }).locator('button.begin');
+
+test('while a sheet is on its way the button shows progress and Cancel, nothing covers the screen, and the duel starts when it has arrived', async ({ page }, testInfo) => {
   const seen = watch(page);
   let release: () => void = () => undefined;
   const gate = new Promise<void>(resolve => { release = resolve; });
   await page.route('**/fighter-akane-tanto-none.png', async route => { await gate; await route.continue(); });
   const duel = await toOpponents(page, testInfo, 'Akane');
   await press(duel, testInfo);
-  const status = page.locator('.assets-status');
-  await expect(status).toHaveAttribute('data-state', 'loading');
-  await expect(status).toContainText('Loading the duel');
+  await expect(duel).toHaveAttribute('data-load', 'pending');
+  await expect(duel).toHaveAttribute('aria-label', 'Cancel');
+  await expect(duel.locator('.load-line')).toContainText('%');
+  await expect(duel.locator('.load-track')).toHaveAttribute('aria-valuenow', /^\d+$/);
+  await expect(page.locator('.assets-status')).toHaveCount(0);
   await expect(page.locator('.hud-message')).toHaveCount(0);
   release();
-  await expect(status).toHaveCount(0, { timeout: 20_000 });
-  await expect(page.locator('.hud-message')).toContainText('Standoff');
+  await expect(page.locator('.hud-message')).toContainText('Standoff', { timeout: 20_000 });
   expect((await held(page)).images).toContain('fighter-akane-tanto-none');
   expect(seen.problems).toEqual([]);
 });
 
-test('a failed request shows an error with Retry, and Retry recovers once the request works', async ({ page }, testInfo) => {
+test('a failed request shows Retry on the button, and Retry recovers once the request works', async ({ page }, testInfo) => {
   const seen = watch(page);
   let aborted = 0;
   await page.route('**/fighter-akane-tanto-none.png', route => { aborted++; return route.abort(); });
   const duel = await toOpponents(page, testInfo, 'Akane');
   await press(duel, testInfo);
-  const status = page.locator('.assets-status');
-  await expect(status).toHaveAttribute('data-state', 'failed', { timeout: 20_000 });
+  await expect(duel).toHaveAttribute('data-load', 'failed', { timeout: 20_000 });
   const first = aborted;
-  await expect(status).toContainText('could not be loaded');
-  await expect(button(page, 'Retry')).toBeVisible();
+  await expect(duel).toHaveAttribute('aria-label', 'Retry');
+  await expect(duel.locator('.load-line')).toContainText('Could not load');
   // No duel started and the game did not stop.
   await expect(page.locator('.hud-message')).toHaveCount(0);
   expect((await held(page)).images).not.toContain('fighter-akane-tanto-none');
   // Retrying while the request still fails shows the error again, not a hang.
-  await press(button(page, 'Retry'), testInfo);
+  await press(duel, testInfo);
   await expect.poll(() => aborted, { timeout: 20_000 }).toBeGreaterThan(first);
-  await expect(status).toHaveAttribute('data-state', 'failed', { timeout: 20_000 });
-  await expect(button(page, 'Retry')).toBeVisible();
+  await expect(duel).toHaveAttribute('data-load', 'failed', { timeout: 20_000 });
   await page.unroute('**/fighter-akane-tanto-none.png');
-  await press(button(page, 'Retry'), testInfo);
-  await expect(status).toHaveCount(0, { timeout: 20_000 });
-  await expect(page.locator('.hud-message')).toContainText('Standoff');
+  await press(duel, testInfo);
+  await expect(page.locator('.hud-message')).toContainText('Standoff', { timeout: 20_000 });
   expect((await held(page)).images).toContain('fighter-akane-tanto-none');
   // The only problems are the aborted requests.
   const others = seen.problems.filter(p => !p.includes('fighter-akane-tanto-none') && !/Failed to load resource|ERR_FAILED/.test(p));
   expect(others).toEqual([]);
 });
 
-test('Cancel leaves the error and the screen works; a later Retry still recovers', async ({ page }, testInfo) => {
-  await page.route('**/fighter-hanzo-naginata-leather.png', route => route.abort());
+test('Cancel stops a waiting start and the screen works; pressing Duel again starts it when the sheet is in', async ({ page }, testInfo) => {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/fighter-hanzo-naginata-leather.png', async route => { await gate; await route.continue(); });
   const duel = await toOpponents(page, testInfo, 'Hanzo');
   await press(duel, testInfo);
-  const status = page.locator('.assets-status');
-  await expect(status).toHaveAttribute('data-state', 'failed', { timeout: 20_000 });
-  await press(button(page, 'Cancel'), testInfo);
-  await expect(status).toHaveCount(0);
-  await expect(page.locator('.opponents')).toBeVisible();
-  await page.unroute('**/fighter-hanzo-naginata-leather.png');
-  // Choosing again shows the failure that is still on record; Retry then recovers.
+  await expect(duel).toHaveAttribute('data-load', 'pending');
   await press(duel, testInfo);
-  await expect(status).toHaveAttribute('data-state', 'failed');
-  await press(button(page, 'Retry'), testInfo);
-  await expect(status).toHaveCount(0, { timeout: 20_000 });
-  await expect(page.locator('.hud-message')).toContainText('Standoff');
+  await expect(duel).not.toHaveAttribute('data-load', 'pending');
+  await expect(page.locator('.opponents')).toBeVisible();
+  release();
+  // The sheet lands but the cancelled start does not begin.
+  await expect.poll(async () => (await held(page)).images, { timeout: 20_000 }).toContain('fighter-hanzo-naginata-leather');
+  await page.waitForTimeout(500);
+  await expect(page.locator('.hud-message')).toHaveCount(0);
+  await expect(page.locator('.opponents')).toBeVisible();
+  await press(duel, testInfo);
+  await expect(page.locator('.hud-message')).toContainText('Standoff', { timeout: 20_000 });
 });
 
-test('a failed tutorial load shows the error on the title screen, and Retry starts the tutorial', async ({ page }, testInfo) => {
+test('a failed tutorial load shows Retry on the Tutorial button, and Retry starts the tutorial', async ({ page }, testInfo) => {
   await page.route('**/fighter-sensei-katana-none.png', route => route.abort());
   await page.goto('/');
   await waitForTitle(page);
-  await press(button(page, 'Tutorial'), testInfo);
-  const status = page.locator('.assets-status');
-  await expect(status).toHaveAttribute('data-state', 'failed', { timeout: 20_000 });
+  const tutorial = page.locator('.title-screen button.title-tutorial');
+  await press(tutorial, testInfo);
+  await expect(tutorial).toHaveAttribute('data-load', 'failed', { timeout: 20_000 });
+  await expect(tutorial).toHaveAttribute('aria-label', 'Retry');
   await page.unroute('**/fighter-sensei-katana-none.png');
-  await press(button(page, 'Retry'), testInfo);
+  await press(tutorial, testInfo);
   await expect(page.locator('.lesson')).toBeVisible({ timeout: 20_000 });
-  await expect(status).toHaveCount(0);
 });
 
 test('changing the weapon while a bundle is in flight: the duel waits for, and gets, the sheet of the final loadout', async ({ page }, testInfo) => {
@@ -246,13 +248,12 @@ test('changing the weapon while a bundle is in flight: the duel waits for, and g
   await pick(page, testInfo, 'Naginata');
   await press(button(page, 'Choose opponent'), testInfo);
   await dismissHint(page, testInfo);
-  await press(page.locator('.opponent', { hasText: 'Kenji' }).getByRole('button', { name: 'Duel' }), testInfo);
-  const status = page.locator('.assets-status');
-  await expect(status).toHaveAttribute('data-state', 'loading');
+  const duel = cardButton(page, 'Kenji');
+  await press(duel, testInfo);
+  await expect(duel).toHaveAttribute('data-load', 'pending');
   await expect(page.locator('.hud-message')).toHaveCount(0);
   release();
-  await expect(status).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.locator('.hud-message')).toContainText('Standoff');
+  await expect(page.locator('.hud-message')).toContainText('Standoff', { timeout: 30_000 });
   expect((await held(page)).images).toContain('fighter-player-naginata-none');
   expect(seen.problems).toEqual([]);
 });
@@ -269,20 +270,19 @@ test('a bundle that does not answer in time fails, a late answer for it is ignor
   await dismissHint(page, testInfo);
   await press(button(page, 'Choose opponent'), testInfo);
   await dismissHint(page, testInfo);
-  await press(page.locator('.opponent', { hasText: 'Akane' }).getByRole('button', { name: 'Duel' }), testInfo);
-  const status = page.locator('.assets-status');
-  await expect(status).toHaveAttribute('data-state', 'loading');
-  await expect(status).toHaveAttribute('data-state', 'failed', { timeout: 20_000 });
-  await expect(status).toContainText('No answer after 8 seconds');
+  const duel = cardButton(page, 'Akane');
+  await press(duel, testInfo);
+  await expect(duel).toHaveAttribute('data-load', 'pending');
+  await expect(duel).toHaveAttribute('data-load', 'failed', { timeout: 20_000 });
+  await expect(duel).toHaveAttribute('data-error', 'No answer after 8 seconds');
   await expect(page.locator('.hud-message')).toHaveCount(0);
   // The late answer belongs to the old key: it must not start the duel.
   release();
   await page.waitForTimeout(1500);
-  await expect(status).toHaveAttribute('data-state', 'failed');
+  await expect(duel).toHaveAttribute('data-load', 'failed');
   await expect(page.locator('.hud-message')).toHaveCount(0);
-  await press(button(page, 'Retry'), testInfo);
-  await expect(status).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.locator('.hud-message')).toContainText('Standoff');
+  await press(duel, testInfo);
+  await expect(page.locator('.hud-message')).toContainText('Standoff', { timeout: 30_000 });
   expect((await held(page)).images).toContain('fighter-akane-tanto-none');
 });
 
@@ -299,14 +299,13 @@ test('a timeout that falls while the tab is hidden does not fail a bundle that a
   await press(button(page, 'Choose opponent'), testInfo);
   await dismissHint(page, testInfo);
   await page.evaluate(() => { (window as any).__tabHidden = true; });
-  await press(page.locator('.opponent', { hasText: 'Akane' }).getByRole('button', { name: 'Duel' }), testInfo);
-  const status = page.locator('.assets-status');
-  await expect(status).toHaveAttribute('data-state', 'loading');
+  const duel = cardButton(page, 'Akane');
+  await press(duel, testInfo);
+  await expect(duel).toHaveAttribute('data-load', 'pending');
   // Past the first timeout (3 s) but before the second (6 s): still loading, not failed.
   await page.waitForTimeout(4000);
-  await expect(status).toHaveAttribute('data-state', 'loading');
+  await expect(duel).toHaveAttribute('data-load', 'pending');
   await page.evaluate(() => { (window as any).__tabHidden = false; });
   release();
-  await expect(status).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.locator('.hud-message')).toContainText('Standoff');
+  await expect(page.locator('.hud-message')).toContainText('Standoff', { timeout: 30_000 });
 });
