@@ -24,10 +24,19 @@ object Sound:
   val Clang        : AssetName = AssetName("clang")
   val Catch        : AssetName = AssetName("catch")
 
-  val all: Set[AssetType] = Set(
-    StrikeHit, StrikeWhiff, Blocked, Parried, Step, Guard, Victory, Defeat, BalanceBroken, UiClick,
-    MomentStart, Slash, Clang, Catch
-  ).map(name => AssetType.Audio(name, AssetPath(s"$name.wav")))
+  private def audio(names: Set[AssetName]): Set[AssetType] = names.map(name => AssetType.Audio(name, AssetPath(s"$name.wav")))
+
+  /** The menu click: all the title, loadout and opponent screens play. */
+  val menu: Set[AssetType] = audio(Set(UiClick))
+
+  /** The sounds of a duel's events. */
+  val duel: Set[AssetType] =
+    audio(Set(StrikeHit, StrikeWhiff, Blocked, Parried, Step, Guard, Victory, Defeat, BalanceBroken))
+
+  /** The sounds of the Hazama moments. */
+  val moments: Set[AssetType] = audio(Set(MomentStart, Slash, Clang, Catch))
+
+  val all: Set[AssetType] = menu ++ duel ++ moments
 
   /** Quiet sounds that happen often are a little lower so the clashes stay clear. */
   private val volumes: Map[AssetName, Double] = Map(Step -> 0.8, Guard -> 0.85, UiClick -> 0.7)
