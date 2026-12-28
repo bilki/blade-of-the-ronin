@@ -181,3 +181,124 @@ median of 3 (ms):
 Lighthouse (simulated mobile, Slow 4G): FCP 6.2 s to 4.1 s, interactive 9.6 s to 7.6 s, TBT 3,220 to 3,350 ms,
 score 0.33 to 0.47. Total blocking time did not improve: the game's startup still runs on the main thread. See the
 caveat above before reading any of these timings as more than indicative.
+
+## Audio
+
+The two music loops (938.9 KB) and 14 sound effects (399.8 KB) were 1,338.7 KB of the 2,678.6 KB sent. The generators
+are `Music.scala` and `Sounds.scala` in `modules/tools`; `check-audio` checks the WAVs and only the presence and size
+of the MP3s.
+
+### Format decision
+
+| | format | why |
+|---|---|---|
+| music | MP3, mono, 40 kbit/s, 22.05 kHz | MP3 is decoded by `decodeAudioData` in every browser, Safari included. Ogg Opus and Vorbis were not considered: older Safari versions cannot decode them, and the project sets no browser floor. AAC in m4a would be a few percent smaller at this bitrate but needs an encoder (`aac` in ffmpeg is the weak native one), and the MP3 path is already tested. |
+| sound effects | WAV, 16-bit mono, 22.05 kHz (was 44.1 kHz) | Half the size, still readable by `check-audio` on the JVM, and byte reproducible, so `sounds --check` keeps working. |
+
+Why the sound effects are not MP3: the JVM cannot decode MP3 and CI has no ffmpeg, so `check-audio` could no longer
+inspect them. The bytes also depend on the encoder build, so `--check` could not compare them. MP3 and AAC add an
+encoder delay and padding (about 1,100 samples), which `decodeAudioData` removes differently between browsers and
+which matters for effects as short as the 50 ms menu click. MP3 would save perhaps another 150 KB. That was not worth
+those three costs.
+
+How the effects are halved (`Dsp.halve`): a 63-tap windowed-sinc lowpass at 9 kHz (Blackman window), every second
+sample kept, then a gain that restores the original peak. The sounds are designed for energy between 400 Hz and 5 kHz.
+The output is deterministic (`StrictMath`, no randomness); `sbt "tools/run sounds --check"` compares the bytes.
+
+How the music was chosen: each loop was rendered to a WAV master (`tools/run music --wav DIR`), encoded at several
+settings, decoded again at 44.1 kHz and compared with the master (alignment is exact, ffmpeg removes the encoder delay):
+
+| setting | KB per loop | SNR dB (menu / duel) | 8 to 11 kHz level vs master | above 11 kHz |
+|---|---:|---|---:|---:|
+| 80 kbit/s, 44.1 kHz (before) | 469.4 | 23.7 / 24.7 | +0.1 dB | 0.0 dB |
+| 64 kbit/s, 44.1 kHz | 375.5 | 23.6 / 24.6 | +0.2 dB | -0.1 dB |
+| 48 kbit/s, 44.1 kHz | 281.7 | 23.2 / 24.0 | -0.1 dB | -21.8 dB |
+| 48 kbit/s, 22.05 kHz | 281.8 | 23.8 / 24.8 | -1.2 dB | -39.8 dB |
+| **40 kbit/s, 22.05 kHz** | **234.9** | **23.4 / 24.5** | **-1.4 dB** | **-40.2 dB** |
+| 32 kbit/s, 22.05 kHz | 188.0 | 22.4 / 23.7 | -9.2 dB | -46.5 dB |
+| 24 kbit/s, 22.05 kHz | 141.0 | 21.5 / 22.9 | band of 5 to 8 kHz falls 4 dB | |
+
+The SNR of the 80 kbit/s file against the master is about 24 dB already (MP3 is lossy), and 40 kbit/s at 22.05 kHz
+matches it within 0.3 dB. The spectrum is the reason: the koto is lowpassed at 2 to 2.6 kHz, the reverb damps what is
+left, and the master has almost nothing above 8 kHz. So dropping the sample rate costs little, and the freed bits go
+to the range that has the content. At 32 kbit/s the 8 to 11 kHz band starts to go (-9 dB) and the SNR drops by about a
+dB, so 40 kbit/s is the lowest setting kept. Against the master, peak is 0.1 to 0.7 dB lower and RMS about 0.4 dB lower
+at every setting, the 80 kbit/s file included, so the new loops are as loud as the old ones within 0.1 dB. Both new loops still decode to exactly
+48.00 s (ffmpeg), the same as the old ones, so the loop point does not move.
+
+`ffmpeg` with libmp3lame is not on the sandbox PATH. `pip install imageio-ffmpeg` brings a static build whose
+libmp3lame reproduces the committed 80 kbit/s files byte for byte (checked before changing anything), so it is a valid
+stand-in for the author's ffmpeg: `FFMPEG=$(python -c "import imageio_ffmpeg as i; print(i.get_ffmpeg_exe())") sbt "tools/run music"`.
+MP3 bytes still depend on the encoder version, which is why CI only checks that the music exists and, now, that each
+loop is between 100 and 400 KB.
+
+### Sound effects, old and new
+
+`node scripts/compare-audio.mjs [ref]` reads the WAVs of a git ref and the working tree. Durations are identical
+(within one sample of the half rate, up to 0.02 ms) and every peak is identical. RMS moves by up to 1.5 dB because the
+lowpass removes noise above 9 kHz and the peak is restored afterwards.
+
+| sound | ms old / new | peak dBFS old / new | RMS dBFS old / new | bytes old | bytes new |
+|---|---|---|---|---:|---:|
+| balance-broken | 280.00 / 280.00 | -0.72 / -0.72 | -8.97 / -8.87 | 24,740 | 12,392 |
+| blocked | 140.00 / 140.00 | -0.72 / -0.72 | -14.12 / -13.02 | 12,392 | 6,218 |
+| catch | 360.00 / 360.00 | -1.11 / -1.11 | -11.66 / -12.22 | 31,796 | 15,920 |
+| clang | 450.00 / 450.02 | -0.72 / -0.72 | -12.50 / -12.44 | 39,734 | 19,890 |
+| defeat | 930.00 / 930.02 | -1.11 / -1.11 | -8.74 / -8.74 | 82,070 | 41,058 |
+| guard | 124.99 / 124.99 | -1.41 / -1.41 | -10.83 / -10.75 | 11,068 | 5,556 |
+| moment-start | 300.00 / 300.00 | -1.41 / -1.41 | -8.62 / -9.81 | 26,504 | 13,274 |
+| parried | 400.00 / 400.00 | -0.72 / -0.72 | -12.66 / -12.80 | 35,324 | 17,684 |
+| slash | 320.00 / 320.00 | -0.72 / -0.72 | -14.48 / -14.42 | 28,268 | 14,156 |
+| step | 110.00 / 110.02 | -1.94 / -1.94 | -12.35 / -12.34 | 9,746 | 4,896 |
+| strike-hit | 220.00 / 220.00 | -0.72 / -0.72 | -14.25 / -14.19 | 19,448 | 9,746 |
+| strike-whiff | 200.00 / 200.00 | -1.41 / -1.41 | -11.11 / -12.62 | 17,684 | 8,864 |
+| ui-click | 50.00 / 50.02 | -1.94 / -1.94 | -14.22 / -14.20 | 4,454 | 2,250 |
+| victory | 750.00 / 750.02 | -1.11 / -1.11 | -10.21 / -10.17 | 66,194 | 33,120 |
+| total | | | | 409,422 (gzip 396,723) | 205,024 (gzip 199,971) |
+
+The largest RMS changes are `strike-whiff` (-1.5 dB, a noise burst, so it loses most from the lowpass),
+`moment-start` (-1.2 dB) and `blocked` (+1.1 dB, the restored peak gain lifts a sound whose highest peaks were noise). `check-audio` passes on all 14. **This is a numeric comparison, not a
+listening test.** Nobody has listened to the new files on a phone speaker or in Safari.
+
+### Result
+
+Bytes in `dist/` (`node scripts/measure-site.mjs`), against the state just before this change (Closure and indexed
+PNG, from the table above) and against the original baseline:
+
+| | baseline | before audio | now |
+|---|---:|---:|---:|
+| .mp3 raw (2 files) | 938.9 KB | 938.9 KB | 469.8 KB (gzip 451.6) |
+| .wav raw (14 files) | 399.8 KB | 399.8 KB | 200.2 KB (gzip 195.3) |
+| `dist/` raw | 11,008.2 KB | 4,607.9 KB | 3,939.2 KB |
+| `dist/` gzip | 3,069.8 KB | | 1,929.7 KB |
+| total sent | 3,318.9 KB | 2,678.6 KB | 2,010.0 KB |
+
+Total sent is down 25.0 % against the previous commit and 39.4 % against the baseline. Timings, median of 3 (ms), same
+method as above; "before audio" is the table in the previous section:
+
+| profile | network | title before audio | title now | all assets before audio | all assets now | KB total before audio | KB total now |
+|---|---|---:|---:|---:|---:|---:|---:|
+| desktop | Fast 3G | 4398 | 4388 | 18019 | 14473 | 2932.7 | 2006.2 |
+| desktop | 4G | 790 | 787 | 3104 | 2506 | | 2006.2 |
+| phone | Fast 3G | 4654 | 4654 | 18533 | 14941 | | 2006.2 |
+| phone | 4G | 1077 | 1052 | 3800 | 3170 | | 2006.2 |
+
+The title time does not move because the audio is fetched after the title shows. Time until every asset has loaded
+drops by about 3.5 s on Fast 3G (19 %) and 0.6 s on 4G. KB total before audio is from the Closure-only table (2,932.7)
+and does not include the PNG8 step, so it is not comparable; use "total sent" above for that. The sandbox caveat
+applies to all timings.
+
+### Checks run
+
+`sbt -batch test buildSite`, `tools/run check-audio`, `thirdPartyNotices --check`, `stage`, `fighters`, `moments`
+and `sounds --check` all pass. The full Playwright suite passes on the new `dist/` (84 passed, 2 skipped by design;
+it has audio specs for the shared context, battle sounds, menu clicks, mute and the music loops starting and stopping).
+
+### Not verified
+
+- **Safari and iOS**: not available here. MP3 at 22.05 kHz mono and 16-bit WAV at 22.05 kHz are both ordinary inputs
+  for `decodeAudioData`, but this was only run in Chromium.
+- **Listening**: no one has listened to any file. The checks are numeric (duration, peak, RMS, SNR and band levels).
+  A listening pass on a real phone is still worth doing, mostly for the whiff and the music's top end.
+- **Loop seam in a browser**: the decoded length is exactly 48.00 s and the e2e specs see the loops start, but the seam
+  was not inspected by ear or by waveform in a browser.
