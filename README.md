@@ -255,6 +255,8 @@ sbt server/Docker/stage                # Docker context in modules/server/target
 
 The integration tests (`modules/server/src/it`) create their own throwaway databases on the Postgres named by `TEST_DB_HOST` (localhost), `TEST_DB_PORT` (5432), `TEST_DB_USER` (postgres) and `TEST_DB_PASSWORD`. The workflow `.github/workflows/server.yml` runs them against a Postgres service container and builds the package when `modules/server`, `modules/protocol`, `modules/rules` or the build change. The Pages workflow is unchanged and never deploys the server. The sbt projects of the cross modules are `rulesJS`, `rulesJVM`, `protocolJS` and `protocolJVM`.
 
+The workflow `.github/workflows/server-image.yml` builds the server image and pushes it to `ghcr.io/<owner>/blade-of-the-ronin-server` when a release or a pre-release is published, and only then. Each image carries the release tag (for example `v0.2.0-alpha.1`); `latest` points at the newest full release and `snapshot` at the newest pre-release. Package visibility is set in the package settings on GitHub after the first publish. The image is configured only by environment variables at run time, and no secrets are baked into it.
+
 The HTTP API (JSON, bearer tokens, CORS) and the duel WebSocket (first message `auth`) are described in `docs/DESIGN.md`.
 
 ### Hosting at home behind a tunnel
