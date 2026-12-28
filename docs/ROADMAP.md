@@ -71,6 +71,13 @@ Testing: the rules engine gets unit tests from slice 1, because the rules are pu
 - Close-up art from `tools/run moments`, four new sounds, three mini-games in Indigo with a pure state machine (`MomentLogic`), the Assist setting in the menu, a `?moment=` testing hook and a Practice mode on the title screen (pick a moment, play it without a duel, see the result and a hint). Every outcome is announced to screen readers in a hidden status element, and browser tests play all three moments with real touch events (`e2e/tests/moments-touch.spec.ts`).
 - Not done: tuning with real players (the assist, retuned to an 8% base pass chance, adds 1 to 4 points for a reader and 4 to 6 for a brawler in the balance report), the dithered duotone and afterimages of the previews, a tutorial lesson, switching it on by default.
 
+## Load size and performance
+**Goal:** a faster first visit on a phone. Status: done (branches `perf/shrink-bundle`, `perf/lazy-assets`). Numbers in `docs/PERFORMANCE.md`.
+- Closure Compiler for `main.js`, indexed-colour fighter PNGs, half-rate audio.
+- Loading model: a small boot set, then per-duel bundles loaded while the player is on the loadout and opponent screens, with a loading and a failure state (Retry, Cancel).
+- Measured and dropped: preload hints (title 2 s later on Fast 3G) and `defer` for `main.js` (no change).
+- Not done: Safari/iOS check, releasing loaded sheets (Indigo 0.22.0 cannot), splitting `main.js`, a service worker (out of scope).
+
 ## After the alpha (not scheduled)
 Saves, player versus player, keyboard and gamepad support, mentors and campaign, more slots and weapons, projectile weapons, automated UI tests, licence decision.
 
