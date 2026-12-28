@@ -90,11 +90,11 @@ same sources and measured raw and gzip (level 9). The e2e suite ran on the optio
 | option | raw bytes | gzip bytes | raw vs baseline | gzip vs baseline | result |
 |---|---:|---:|---:|---:|---|
 | baseline (fullLinkJS, ES2015, no minify) | 8,746,828 | 978,571 | | | |
-| `withESVersion(ES2021)` | 8,755,714 | 978,766 | +0.1 % | +0.0 % | no gain, not kept |
-| esbuild 0.25.5 `--minify --target=es2018` | 2,742,646 | 639,249 | -68.6 % | -34.7 % | works as a script, but needs Node in the build, not kept |
-| **`withClosureCompiler(true)`** | **2,456,852** | **583,511** | **-71.9 %** | **-40.4 %** | **kept**, 84 e2e tests pass, no console errors |
-| Closure + ES2021 | 2,457,847 | 582,863 | -71.9 % | -40.4 % | no gain over Closure alone |
-| Closure, then esbuild `--minify` on top | 2,437,232 | 574,444 | -72.1 % | -41.3 % | 1.6 % more gzip for a Node dependency, not kept |
+| `withESVersion(ES2021)` | 8,755,714 | 979,855 | +0.1 % | +0.1 % | no gain, not kept |
+| esbuild 0.25.5 `--minify --target=es2018` | 2,742,646 | 641,894 | -68.6 % | -34.4 % | works as a script, but needs Node in the build, not kept |
+| **`withClosureCompiler(true)`** | **2,456,852** | **586,941** | **-71.9 %** | **-40.0 %** | **kept**, 84 e2e tests pass, no console errors |
+| Closure + ES2021 | 2,457,847 | 586,350 | -71.9 % | -40.1 % | no gain over Closure alone |
+| Closure, then esbuild `--minify` on top | 2,437,232 | 577,518 | -72.1 % | -41.0 % | 1.6 % more gzip for a Node dependency, not kept |
 
 Why Closure: it is built into the Scala.js linker (`scalaJSLinkerConfig` in `build.sbt`), so `buildSite` needs
 nothing besides the JDK it already uses, there is no new CI step, and nothing can be missing offline. It runs in
@@ -118,3 +118,66 @@ Timings with Closure, same method as the baseline (median of 3, ms):
 
 Against the baseline on desktop Fast 3G, FCP and the title go from 6.55 s to 4.40 s. Transfer at the title drops from
 962 KB to 579 KB. Total transfer drops by 382 KB (3315 to 2933 KB).
+
+## Fighter sheets as indexed-colour PNG
+
+The 13 sheets in `assets/fighters` each use 24 to 26 distinct RGBA values (one of them the transparent pixel), so
+`tools/run fighters` now writes them as colour type 3 PNG with a PLTE palette and a one-entry tRNS chunk. The
+palette is in order of first use with the transparent entry first, rows use filter 0, and the deflate is level 9, so
+the output is deterministic. With 25 colours the depth stays at 8 bits (a 4-bit palette would allow 16). Adaptive
+filtering was tried first and was worse: sheets came out 8.7 % smaller raw but 1.9 % larger after gzip, while filter 0
+gives 26.2 % smaller raw and 20 % smaller after gzip, because palette indices are labels and not magnitudes.
+The stage and moments art still use RGBA.
+
+`node scripts/compare-pngs.mjs` decodes the old files (`git show origin/main:...`) and the new ones to RGBA and
+compares every pixel, including the colour of transparent pixels. Result: **0 differing pixels in all 13 sheets**.
+`tools/run fighters --check` compares decoded pixels as before, and now also requires colour type 3.
+
+| | before | after | change |
+|---|---:|---:|---:|
+| 13 sheets, raw bytes | 1,006,249 | 742,276 | -26.2 % |
+| 13 sheets, gzip bytes | 855,091 | 684,580 | -19.9 % |
+
+Per sheet (raw bytes, before and after):
+
+| sheet | colours | before | after |
+|---|---:|---:|---:|
+| akane-tanto-none | 26 | 71,773 | 52,687 |
+| hanzo-naginata-leather | 24 | 80,915 | 59,771 |
+| kenji-katana-leather | 25 | 77,478 | 57,199 |
+| player-katana-lamellar | 26 | 82,810 | 61,151 |
+| player-katana-leather | 25 | 77,455 | 57,199 |
+| player-katana-none | 25 | 75,162 | 55,699 |
+| player-naginata-lamellar | 25 | 85,881 | 63,348 |
+| player-naginata-leather | 24 | 80,908 | 59,771 |
+| player-naginata-none | 24 | 78,068 | 57,844 |
+| player-tanto-lamellar | 26 | 76,875 | 56,481 |
+| player-tanto-leather | 25 | 71,866 | 52,720 |
+| player-tanto-none | 25 | 69,526 | 51,078 |
+| sensei-katana-none | 26 | 77,532 | 57,328 |
+
+The browser decodes an indexed PNG to RGBA, so Indigo needed no change. The e2e suite passes on the new sheets.
+
+## Result: baseline against now
+
+| | baseline | now | change |
+|---|---:|---:|---:|
+| `main.js` raw | 8,746,828 B | 2,456,852 B | -71.9 % |
+| `main.js` gzip | 978,571 B | 586,941 B | -40.0 % |
+| all fighter PNGs, as sent | 1,006,249 B | 742,276 B | -26.2 % |
+| `dist/` raw | 11,008.2 KB | 4,607.9 KB | -58.1 % |
+| total sent (gzip for text) | 3,318.9 KB | 2,678.6 KB | -19.3 % |
+
+The remaining weight is the two music files (938.9 KB, identical sizes, sent as stored) and the sprites. Timings,
+median of 3 (ms):
+
+| profile | network | FCP before | FCP now | title before | title now | all assets before | all assets now |
+|---|---|---:|---:|---:|---:|---:|---:|
+| desktop | Fast 3G | 6552 | 4400 | 6551 | 4398 | 21484 | 18019 |
+| desktop | 4G | 1208 | 792 | 1206 | 790 | 3689 | 3104 |
+| phone | Fast 3G | 6828 | 4652 | 6830 | 4654 | 21917 | 18533 |
+| phone | 4G | 1504 | 1076 | 1518 | 1077 | 4263 | 3800 |
+
+Lighthouse (simulated mobile, Slow 4G): FCP 6.2 s to 4.1 s, interactive 9.6 s to 7.6 s, TBT 3,220 to 3,350 ms,
+score 0.33 to 0.47. Total blocking time did not improve: the game's startup still runs on the main thread. See the
+caveat above before reading any of these timings as more than indicative.
