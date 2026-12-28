@@ -347,6 +347,11 @@ Checked in `indigo`, `indigo-extras` and `tyrian-indigo-bridge` 0.22.0 (the `-so
 `sounds --check`, and the full Playwright suite on the built `dist/`: 130 passed, 8 skipped (2 by design, 6 phone
 samples), 0 failed, 10.3 min. The spec for a hidden tab fails when the hidden-tab guard is removed.
 
+After landing on main with moments on by default: full suite 136 passed, 8 skipped, 0 failed, 11.2 min. The CI smoke
+step (`--project=desktop lazy-assets preload audio.spec music.spec moments.spec`, 36 tests) took 2.0 to 2.2 min over
+five runs in the sandbox; the generated-file checks took 22 s and `sbt -batch test buildSite` 89 s. With npm ci and the
+browser install on top, the build job stays well inside its 25 min timeout, so the timeout is unchanged.
+
 ### What loads when
 
 `DuelAssets` (game module) splits the old list into parts. Every asset is in exactly one part, a test checks that the
@@ -357,9 +362,9 @@ parts together equal the old list, and that every sheet `FighterSprite.sheet` ca
 | `boot` | fonts, stage, menu music, click, the stand-in duel's two sheets (player katana unarmoured, Kenji) | with the game |
 | `duel` | duel music, the nine duel sounds | loadout screen |
 | `sheet:<name>` | one fighter sheet | player's sheet on the loadout screen (it follows weapon and armour), every opponent's on the opponent screen, Sensei's by the tutorial |
-| `moments` | moment sprites and sounds | only with `?features=moments`: title (it offers Practice), loadout and practice screens |
+| `moments` | moment sprites and sounds | unless `?moments=off` or `?features=none`: title (it offers Practice), loadout and practice screens |
 
-The moments are not in the duel bundle when the feature is off, which is how the game is shipped, so they cost nothing.
+The moments are not in the duel bundle with `?moments=off` or `?features=none`. They are on by default, so a shipped duel loads them.
 `AssetLoading` (app module, pure and tested) asks for what the current screen wants, one bundle at a time, and
 replaces the want when it changes. Flicking through weapons does not load every sheet on the way. A duel, the
 tutorial or a practice moment waits for its parts: a loading line shows, and a failure (or 45 s without an answer)

@@ -32,11 +32,11 @@ async function pick(page: Page, testInfo: TestInfo, title: string): Promise<void
   await press(page.locator('.choice', { has: page.locator('.choice-title', { hasText: new RegExp(`^${title}`) }) }), testInfo);
 }
 
-test('the title screen loads only the boot set: fonts, stage, menu music and click, and the stand-in fighters', async ({ page }, testInfo) => {
+test('with moments off, the title screen loads only the boot set: fonts, stage, menu music and click, and the stand-in fighters', async ({ page }, testInfo) => {
   const seen = watch(page);
   const bytes: number[] = [];
   page.on('requestfinished', async r => { bytes.push((await r.sizes()).responseBodySize); });
-  await page.goto('/');
+  await page.goto('/?moments=off');
   await waitForTitle(page);
   await page.waitForTimeout(1500);
   const assets = seen.requests.filter(u => /\.(png|wav|mp3)$/.test(u));
@@ -56,9 +56,9 @@ test('the title screen loads only the boot set: fonts, stage, menu music and cli
   expect(now.sounds).toEqual(['music-menu', 'ui-click']);
 });
 
-test('with moments on, the title fetches what Practice needs, and practice plays with its sprites and sounds', async ({ page }, testInfo) => {
+test('with moments on (the default), the title fetches what Practice needs, and practice plays with its sprites and sounds', async ({ page }, testInfo) => {
   const seen = watch(page);
-  await page.goto('/?features=moments');
+  await page.goto('/');
   await waitForTitle(page);
   // Practice is offered on the title, so its parts come next; no fighter sheet beyond the boot set.
   await expect.poll(async () => (await held(page)).images, { timeout: 20_000 }).toContain('tsuba');
@@ -73,7 +73,7 @@ test('with moments on, the title fetches what Practice needs, and practice plays
   expect(seen.problems).toEqual([]);
 });
 
-test('with moments off, no moment sprite or sound is ever fetched, even in a duel', async ({ page }, testInfo) => {
+test('with ?features=none, no moment sprite or sound is ever fetched, even in a duel', async ({ page }, testInfo) => {
   const seen = watch(page);
   await openGame(page);
   await startDuel(page, testInfo, 'Kenji');
@@ -238,7 +238,11 @@ test('changing the weapon while a bundle is in flight: the duel waits for, and g
   await openGame(page);
   await dismissHint(page, testInfo);
   // The Tanto bundle starts and stalls; the loadout then changes to Naginata, which cannot start until the answer.
+  // Wait for the Tanto request: under load the loadout screen's duel-sounds bundle can still be in flight, and a
+  // Naginata pick before the Tanto bundle starts replaces the want, so nothing would stall (1 of 6 smoke runs).
+  const tantoRequested = page.waitForRequest('**/fighter-player-tanto-none.png', { timeout: 30_000 });
   await pick(page, testInfo, 'Tanto');
+  await tantoRequested;
   await pick(page, testInfo, 'Naginata');
   await press(button(page, 'Choose opponent'), testInfo);
   await dismissHint(page, testInfo);
@@ -254,12 +258,13 @@ test('changing the weapon while a bundle is in flight: the duel waits for, and g
 });
 
 test('a bundle that does not answer in time fails, a late answer for it is ignored, and Retry loads it under a new key', async ({ page }, testInfo) => {
-  // The first request stalls; ?assettimeout=3 shortens the 45 s limit. (The browser joins a second request for the same
-  // URL to the one in flight, so the stalled request has to finish before a Retry can load anything.)
+  // The first request stalls; ?assettimeout=8 shortens the 45 s limit. (The browser joins a second request for the same
+  // URL to the one in flight, so the stalled request has to finish before a Retry can load anything.) 3 s was too short
+  // for the Retry's load and rebuild while the other worker draws a moment in software WebGL: it failed 4 of 4 smoke runs.
   let release: () => void = () => undefined;
   const gate = new Promise<void>(resolve => { release = resolve; });
   await page.route('**/fighter-akane-tanto-none.png', async route => { await gate; await route.continue(); });
-  await page.goto('/?assettimeout=3');
+  await page.goto('/?assettimeout=8');
   await waitUntilReady(page);
   await dismissHint(page, testInfo);
   await press(button(page, 'Choose opponent'), testInfo);
@@ -268,7 +273,7 @@ test('a bundle that does not answer in time fails, a late answer for it is ignor
   const status = page.locator('.assets-status');
   await expect(status).toHaveAttribute('data-state', 'loading');
   await expect(status).toHaveAttribute('data-state', 'failed', { timeout: 20_000 });
-  await expect(status).toContainText('No answer after 3 seconds');
+  await expect(status).toContainText('No answer after 8 seconds');
   await expect(page.locator('.hud-message')).toHaveCount(0);
   // The late answer belongs to the old key: it must not start the duel.
   release();
