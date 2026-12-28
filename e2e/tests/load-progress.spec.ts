@@ -282,3 +282,15 @@ test('prefetch on the way to the opponent screen causes no stall of over 1.5 s, 
   // Software WebGL makes frames slow here, so the limit is loose; docs/PERFORMANCE.md has the measured numbers.
   expect(long.filter(t => t.ms > 1500)).toEqual([]);
 });
+
+test('an idle load button keeps its label vertically centered', async ({ page }) => {
+  await page.goto('/');
+  await waitForTitle(page);
+  const tutorial = page.locator('.title-screen button.title-tutorial');
+  await expect(tutorial).toHaveAttribute('data-load', /idle|queued/);
+  const box = await tutorial.boundingBox();
+  const label = await tutorial.locator('.load-label').boundingBox();
+  expect(box && label).toBeTruthy();
+  const offset = (label!.y + label!.height / 2) - (box!.y + box!.height / 2);
+  expect(Math.abs(offset)).toBeLessThan(3);
+});

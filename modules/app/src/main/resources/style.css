@@ -303,6 +303,10 @@ button { font: inherit; padding: 12px 18px; min-height: 44px; background: #a4161
    track sits on the bottom edge and the line under the label is part of the button's own height. */
 .load-btn { padding-top: calc(4 * var(--ui-px)); padding-bottom: calc(8 * var(--ui-px)); position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; overflow: hidden; line-height: 1.1; }
 .load-line { font-family: "Kenzan Small", monospace; font-size: var(--small); min-height: 1.1em; opacity: 0.9; white-space: nowrap; }
+/* With no line to show (idle or queued) the empty line still reserves its height, and the padding is lopsided, so the label sat at the top.
+   Mirror the line with a spacer above the label and use even padding so the label stays centered; the button keeps its size. */
+.load-btn[data-load="idle"], .load-btn[data-load="queued"] { padding-top: calc(6 * var(--ui-px)); padding-bottom: calc(6 * var(--ui-px)); }
+.load-btn[data-load="idle"]::before, .load-btn[data-load="queued"]::before { content: ""; display: block; font-size: var(--small); min-height: 1.1em; }
 .load-track { position: absolute; left: 0; right: 0; bottom: 0; height: calc(4 * var(--ui-px)); background: #14110f; opacity: 0; }
 .load-track.on { opacity: 1; border-top: 1px solid #5c4a1f; }
 .load-fill { display: block; height: 100%; background: repeating-linear-gradient(90deg, #f2c14e 0 calc(3 * var(--ui-px)), transparent 0 calc(4 * var(--ui-px))); transition: width 0.2s steps(4); }
