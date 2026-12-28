@@ -63,7 +63,7 @@ object DuelScene:
         }
     }
 
-  private def fighter(model: Model, id: FighterId, seconds: Double): List[SceneNode] =
+  private[game] def fighter(model: Model, id: FighterId, seconds: Double): List[SceneNode] =
     val f      = model.shown.fighter(id)
     val sprite = FighterSprite.node(model.shown, id, FighterSprite.pick(model, id, seconds, DuelGame.EffectFrames))
     // Off balance: a flashing mark over the head.
@@ -99,7 +99,7 @@ object DuelScene:
       List(box(front - reachPx, lineY(t.line) - 1, reachPx, 3, Palette.crimson.withAlpha(0.25 + 0.3 * pulse)))
     }
 
-  private def effects(model: Model): List[SceneNode] =
+  private[game] def effects(model: Model): List[SceneNode] =
     model.effect.toList.flatMap { effect =>
       effect.event match
         case DuelEvent.Struck(attacker, result) =>

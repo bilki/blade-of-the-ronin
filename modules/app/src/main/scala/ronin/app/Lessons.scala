@@ -100,7 +100,7 @@ object Lessons:
     ),
     Page.Standoff(
       "Standoff",
-      "You both pick in secret and show together. High beats Mid, Mid beats Low, Low beats High. Sensei opens where Mid wins: take Mid.",
+      "You both pick in secret and show together. High beats Mid, Mid beats Low, Low beats High. For this lesson, take Mid.",
       Stance.Mid,
       "You have the edge: the meter under the bars leans your way. The needle shows whose cut lands first, by how much."
     ),
