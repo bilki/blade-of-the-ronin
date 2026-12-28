@@ -142,6 +142,7 @@ object OnlineView:
     div(`class` := "online", id := "online-screen")(
       h2(`class` := "online-title")("Online duel"),
       div(`class` := "online-server")(custom.toList.map(a => p(`class` := "online-note online-custom-server")(s"Server from the page address: $a"))),
+      div(`class` := "online-version-note")(Online.versionNote(GameInfo.version, o.serverVersion).toList.map(n => p(`class` := "online-note", id := "online-version-note")(n))),
       div(`class` := "online-body")(body(model)),
       div(`class` := "footer")(leave)
     )

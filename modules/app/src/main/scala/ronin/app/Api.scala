@@ -88,6 +88,10 @@ object Api:
             }
         }
 
+  /** The version the server reports at `/health`, or none when it cannot be reached or does not say. */
+  def serverVersion(base: String): IO[Option[String]] =
+    request(base, "GET", "/health", None, None).map(_.toOption.flatMap(Online.healthVersion))
+
   /** A new guest on this browser, replacing any saved account. */
   def newGuest(base: String): IO[Either[String, Online.Account]] =
     request(base, "POST", "/api/guest", None, None).map(_.flatMap(Wire.readGuest(_).left.map(_ => "The server's answer was not understood")).map { g =>

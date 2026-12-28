@@ -11,7 +11,7 @@ val postgresVersion  = "42.7.5"
 
 ThisBuild / scalaVersion := scala3Version
 ThisBuild / organization := "io.github.bilki"
-ThisBuild / version      := "0.1.0-SNAPSHOT"
+ThisBuild / version      := "0.2.0-alpha"
 ThisBuild / scalacOptions ++= Seq("-deprecation", "-feature", "-unchecked", "-Wunused:imports")
 
 lazy val commonSettings = Seq(
@@ -51,6 +51,22 @@ lazy val rules = crossProject(JSPlatform, JVMPlatform)
            |  val skills: String     = ${literal("skills.json")}
            |  val opponents: String  = ${literal("opponents.json")}
            |  val presets: String    = ${literal("presets.json")}
+           |""".stripMargin
+      )
+      Seq(out)
+    }.taskValue,
+    // The one version of the game (`ThisBuild / version`, above): the client shows it, the server reports it at /health, and a
+    // release tag must equal "v" plus it (see .github/workflows/server-image.yml).
+    Compile / sourceGenerators += Def.task {
+      val out = (Compile / sourceManaged).value / "ronin" / "rules" / "GameInfo.scala"
+      IO.write(
+        out,
+        s"""package ronin.rules
+           |
+           |/** Static information about the game. Generated from the build, so `version` is `ThisBuild / version` in build.sbt. Do not edit. */
+           |object GameInfo:
+           |  val title: String   = "Blade of the Ronin"
+           |  val version: String = "${version.value}"
            |""".stripMargin
       )
       Seq(out)

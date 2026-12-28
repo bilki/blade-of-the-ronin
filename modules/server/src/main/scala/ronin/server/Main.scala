@@ -55,6 +55,7 @@ object Main extends IOApp.Simple:
     IO.fromEither(Config.from(sys.env).left.map(e => IllegalArgumentException(e))).flatMap { config =>
       val resources =
         for
+          _    <- Resource.eval(IO(log.info(s"Blade of the Ronin server ${ronin.rules.GameInfo.version}")))
           repo <- repository(config)
           n    <- Resource.eval(IO.realTimeInstant.flatMap(repo.cancelUnfinished))
           _    <- Resource.eval(IO(log.info(s"cancelled $n unfinished duel(s) from the previous run")))

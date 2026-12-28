@@ -244,6 +244,7 @@ button { font: inherit; padding: 12px 18px; min-height: 44px; background: #a4161
 .shell:not(.on-title) .title-screen { display: none; }
 .title-screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: #14110f; }
 .game-title { line-height: 1.2; font-family: var(--brush-family); margin: 0; font-size: calc(28 * var(--text-px)); letter-spacing: var(--ui-px); text-transform: uppercase; color: #f1e6d2; }
+.title-version { position: absolute; right: 6px; bottom: 4px; margin: 0; opacity: 0.4; }
 .title-tagline { margin: 0 0 12px; opacity: 0.75; }
 .title-buttons { display: flex; gap: 16px; }
 .title-buttons button { min-width: 140px; font-family: var(--brush-family); font-size: var(--brush); }
