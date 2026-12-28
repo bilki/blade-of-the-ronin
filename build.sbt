@@ -73,7 +73,9 @@ lazy val app = (project in file("modules/app"))
   .settings(
     name := "ronin-app",
     scalaJSUseMainModuleInitializer := true,
-    scalaJSLinkerConfig ~= (_.withModuleKind(ModuleKind.NoModule)),
+    // The Closure Compiler runs in fullLinkJS only (so in buildSite, not in the fast development link). It cuts main.js
+    // from 8.7 MB to 2.5 MB, see docs/PERFORMANCE.md.
+    scalaJSLinkerConfig ~= (_.withModuleKind(ModuleKind.NoModule).withClosureCompiler(true)),
     libraryDependencies += "io.indigoengine" %%% "tyrian-io" % tyrianVersion
   )
 

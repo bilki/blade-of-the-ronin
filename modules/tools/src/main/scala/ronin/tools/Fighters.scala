@@ -402,7 +402,7 @@ object Fighters:
       val (img, t) = sheet(w, a, tint)
       require(table.forall(_ == t), "every sheet must have the same frames")
       table = Some(t)
-      out.png(s"assets/fighters/$name.png", img)
+      out.png(s"assets/fighters/$name.png", img, indexed = true)
       name
     }
     out.text("modules/game/src/main/scala/ronin/game/FighterData.scala", scala(names, table.get))

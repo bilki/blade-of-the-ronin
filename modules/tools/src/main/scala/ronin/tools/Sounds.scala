@@ -9,6 +9,9 @@ package ronin.tools
 object Sounds:
   import Dsp.*
 
+  /** The files are written at half the synthesis rate: the energy is below 5 kHz, and a phone speaker plays little above 10 kHz. */
+  val FileRate: Int = Rate / 2
+
   private val rng = PyRandom(7) // fixed seed: the same files every run, drawn in the order the sounds are made
 
   private def noise(n: Int): Signal = Array.fill(n)(rng.uniform(-1.0, 1.0))
@@ -139,7 +142,7 @@ object Sounds:
   def run(out: Output): Unit =
     for (name, make) <- all do
       val s = make()
-      out.bytes(s"assets/audio/$name.wav", Wav.encode(s))
+      out.bytes(s"assets/audio/$name.wav", Wav.encode(Dsp.halve(s), FileRate))
       println(f"$name%-16s ${s.length * 1000 / Rate}%4d ms")
 
 /** Signal helpers shared by the sound effects and the music, with Python's evaluation order kept. */
@@ -194,6 +197,33 @@ object Dsp:
   def scale(xs: Signal, g: Double): Signal          = xs.map(_ * g)
   def times(xs: Signal, ys: Signal): Signal         = Array.tabulate(math.min(xs.length, ys.length))(i => xs(i) * ys(i))
   def delay(xs: Signal, seconds: Double): Signal    = new Array[Double](samples(seconds)) ++ xs
+
+  /**
+   * Halves the sample rate: a 63-tap windowed-sinc lowpass at 9 kHz (Blackman window), keeping every second sample, then a
+   * gain that restores the original peak, so the loudness the checks rely on does not change with the file size. An odd
+   * length keeps its last sample.
+   */
+  def halve(xs: Signal): Signal =
+    val half  = 31
+    val fc    = 9000.0 / Rate
+    val taps  = Array.tabulate(2 * half + 1) { k =>
+      val m      = k - half
+      val sinc   = if m == 0 then 2.0 * fc else StrictMath.sin(2.0 * math.Pi * fc * m) / (math.Pi * m)
+      val window = 0.42 - 0.5 * StrictMath.cos(2.0 * math.Pi * k / (2 * half)) + 0.08 * StrictMath.cos(4.0 * math.Pi * k / (2 * half))
+      sinc * window
+    }
+    val gain = 1.0 / sum(taps)
+    val out  = Array.tabulate((xs.length + 1) / 2) { i =>
+      var s = 0.0
+      var k = 0
+      while k < taps.length do
+        val j = 2 * i + k - half
+        if j >= 0 && j < xs.length then s += taps(k) * xs(j)
+        k += 1
+      s * gain
+    }
+    val g = maxAbs(xs) / maxAbs(out)
+    out.map(_ * g)
 
   def fadeOut(xs: Signal, seconds: Double = 0.004): Signal =
     val f   = samples(seconds)
