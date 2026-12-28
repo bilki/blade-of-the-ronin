@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { button, dismissHint, fromMenu, openGame, press, startDuel, waitForTitle } from './helpers';
+import { button, dismissHint, fromMenu, openGame, press, startDuel, waitForTitle, waitUntilReady } from './helpers';
 
 /**
  * The duel's sheets and sounds load after the title screen, in bundles (AssetLoading, DuelAssets). A duel waits for
@@ -228,4 +228,80 @@ test('a failed tutorial load shows the error on the title screen, and Retry star
   await press(button(page, 'Retry'), testInfo);
   await expect(page.locator('.lesson')).toBeVisible({ timeout: 20_000 });
   await expect(status).toHaveCount(0);
+});
+
+test('changing the weapon while a bundle is in flight: the duel waits for, and gets, the sheet of the final loadout', async ({ page }, testInfo) => {
+  const seen = watch(page);
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/fighter-player-tanto-none.png', async route => { await gate; await route.continue(); });
+  await openGame(page);
+  await dismissHint(page, testInfo);
+  // The Tanto bundle starts and stalls; the loadout then changes to Naginata, which cannot start until the answer.
+  await pick(page, testInfo, 'Tanto');
+  await pick(page, testInfo, 'Naginata');
+  await press(button(page, 'Choose opponent'), testInfo);
+  await dismissHint(page, testInfo);
+  await press(page.locator('.opponent', { hasText: 'Kenji' }).getByRole('button', { name: 'Duel' }), testInfo);
+  const status = page.locator('.assets-status');
+  await expect(status).toHaveAttribute('data-state', 'loading');
+  await expect(page.locator('.hud-message')).toHaveCount(0);
+  release();
+  await expect(status).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('.hud-message')).toContainText('Standoff');
+  expect((await held(page)).images).toContain('fighter-player-naginata-none');
+  expect(seen.problems).toEqual([]);
+});
+
+test('a bundle that does not answer in time fails, a late answer for it is ignored, and Retry loads it under a new key', async ({ page }, testInfo) => {
+  // The first request stalls; ?assettimeout=3 shortens the 45 s limit. (The browser joins a second request for the same
+  // URL to the one in flight, so the stalled request has to finish before a Retry can load anything.)
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/fighter-akane-tanto-none.png', async route => { await gate; await route.continue(); });
+  await page.goto('/?assettimeout=3');
+  await waitUntilReady(page);
+  await dismissHint(page, testInfo);
+  await press(button(page, 'Choose opponent'), testInfo);
+  await dismissHint(page, testInfo);
+  await press(page.locator('.opponent', { hasText: 'Akane' }).getByRole('button', { name: 'Duel' }), testInfo);
+  const status = page.locator('.assets-status');
+  await expect(status).toHaveAttribute('data-state', 'loading');
+  await expect(status).toHaveAttribute('data-state', 'failed', { timeout: 20_000 });
+  await expect(status).toContainText('No answer after 3 seconds');
+  await expect(page.locator('.hud-message')).toHaveCount(0);
+  // The late answer belongs to the old key: it must not start the duel.
+  release();
+  await page.waitForTimeout(1500);
+  await expect(status).toHaveAttribute('data-state', 'failed');
+  await expect(page.locator('.hud-message')).toHaveCount(0);
+  await press(button(page, 'Retry'), testInfo);
+  await expect(status).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('.hud-message')).toContainText('Standoff');
+  expect((await held(page)).images).toContain('fighter-akane-tanto-none');
+});
+
+test('a timeout that falls while the tab is hidden does not fail a bundle that arrives when it is back', async ({ page }, testInfo) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => (window as any).__tabHidden ?? false });
+  });
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/fighter-akane-tanto-none.png', async route => { await gate; await route.continue(); });
+  await page.goto('/?assettimeout=3');
+  await waitUntilReady(page);
+  await dismissHint(page, testInfo);
+  await press(button(page, 'Choose opponent'), testInfo);
+  await dismissHint(page, testInfo);
+  await page.evaluate(() => { (window as any).__tabHidden = true; });
+  await press(page.locator('.opponent', { hasText: 'Akane' }).getByRole('button', { name: 'Duel' }), testInfo);
+  const status = page.locator('.assets-status');
+  await expect(status).toHaveAttribute('data-state', 'loading');
+  // Past the first timeout (3 s) but before the second (6 s): still loading, not failed.
+  await page.waitForTimeout(4000);
+  await expect(status).toHaveAttribute('data-state', 'loading');
+  await page.evaluate(() => { (window as any).__tabHidden = false; });
+  release();
+  await expect(status).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('.hud-message')).toContainText('Standoff');
 });
