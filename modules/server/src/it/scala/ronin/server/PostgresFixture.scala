@@ -1,6 +1,5 @@
 package ronin.server
 
-import java.sql.DriverManager
 import java.util.concurrent.atomic.AtomicInteger
 
 import cats.effect.{IO, Resource}
@@ -21,7 +20,7 @@ object PostgresFixture:
     val props = new java.util.Properties()
     props.setProperty("user", user)
     password.foreach(props.setProperty("password", _))
-    val c = DriverManager.getConnection(s"jdbc:postgresql://$host:$port/postgres", props)
+    val c = new org.postgresql.Driver().connect(s"jdbc:postgresql://$host:$port/postgres", props)
     try
       val s = c.createStatement()
       try f(s) finally s.close()

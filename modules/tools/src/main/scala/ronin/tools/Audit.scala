@@ -2,7 +2,6 @@ package ronin.tools
 
 import java.io.{ByteArrayOutputStream, DataInputStream, DataOutputStream}
 import java.nio.file.{Files as JFiles, Path}
-import java.sql.DriverManager
 import java.util.zip.{GZIPInputStream, GZIPOutputStream}
 
 import scala.jdk.CollectionConverters.*
@@ -65,7 +64,7 @@ object Audit:
     val props = new java.util.Properties()
     props.setProperty("user", need("DB_USER"))
     env.get("DB_PASSWORD").filter(_.nonEmpty).foreach(props.setProperty("password", _))
-    val c = DriverManager.getConnection(url, props)
+    val c = new org.postgresql.Driver().connect(url, props)
     try
       val st = c.createStatement()
       try

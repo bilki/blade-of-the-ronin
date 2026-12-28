@@ -1,6 +1,5 @@
 package ronin.server
 
-import java.sql.DriverManager
 
 import cats.effect.IO
 import liquibase.Liquibase
@@ -19,7 +18,7 @@ object Migrations:
     val props = new java.util.Properties()
     props.setProperty("user", db.user)
     db.password.foreach(props.setProperty("password", _))
-    val connection = DriverManager.getConnection(db.jdbcUrl, props)
+    val connection = new org.postgresql.Driver().connect(db.jdbcUrl, props)
     try
       val database  = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection))
       val liquibase = new Liquibase(Changelog, new ClassLoaderResourceAccessor(), database)

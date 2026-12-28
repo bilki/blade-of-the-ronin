@@ -1,6 +1,5 @@
 package ronin.tools
 
-import java.sql.DriverManager
 
 /** `Audit.fromDatabase` against a real Postgres. Skipped unless `TEST_DB_HOST` is set (TEST_DB_PORT, TEST_DB_USER, TEST_DB_PASSWORD
   * as for the server's integration tests). It makes its own database and drops it.
@@ -18,7 +17,7 @@ class AuditDatabaseSuite extends munit.FunSuite:
       val props = new java.util.Properties()
       props.setProperty("user", user)
       pw.foreach(props.setProperty("password", _))
-      DriverManager.getConnection(s"jdbc:postgresql://${host.get}:$port/$db", props)
+      new org.postgresql.Driver().connect(s"jdbc:postgresql://${host.get}:$port/$db", props)
     val admin = connect("postgres")
     admin.createStatement().execute(s"CREATE DATABASE $name")
     try
