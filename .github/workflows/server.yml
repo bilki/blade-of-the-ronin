@@ -1,0 +1,49 @@
+name: Server
+
+# Tests and packages modules/server. The Pages workflow (ci.yml) is separate: a server change never deploys the site and
+# the reverse. Hosting for the server is not decided, so there is no deploy step here.
+on:
+  pull_request:
+    paths:
+      - "modules/server/**"
+      - "modules/protocol/**"
+      - "modules/rules/**"
+      - "assets/data/**"
+      - "build.sbt"
+      - "project/**"
+      - ".github/workflows/server.yml"
+  push:
+    branches: [main]
+    paths:
+      - "modules/server/**"
+      - "modules/protocol/**"
+      - "modules/rules/**"
+      - "assets/data/**"
+      - "build.sbt"
+      - "project/**"
+      - ".github/workflows/server.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: sbt
+      - uses: sbt/setup-sbt@v1
+      - name: Unit tests (no database)
+        run: sbt -batch rulesJVM/test protocolJVM/test server/test
+      - name: Build the server package
+        run: sbt -batch server/Docker/stage

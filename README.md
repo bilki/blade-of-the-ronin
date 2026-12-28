@@ -191,9 +191,11 @@ Pinned versions: Indigo 0.22.0, Tyrian 0.14.0, ujson 4.4.3, Scala 3.10.1, Scala.
 build.sbt
 project/
 modules/
-  rules/      pure combat and progression rules (cross-platform Scala)
+  rules/      pure combat and progression rules (sbt cross project: shared/, js/, jvm/)
+  protocol/   wire messages between client and server (cross project, on ujson)
   game/       Indigo duel scene
   app/        Tyrian shell that hosts the game
+  server/     JVM server for player against player (http4s, hidden in the client, see Developer notes)
   tools/      JVM asset generators and checks (sbt "tools/run <command>")
 assets/       placeholder art, generated sounds, data files
 docs/         DESIGN.md, ROADMAP.md
@@ -212,7 +214,7 @@ To see what the game costs a device, open it with `?debug=perf`. A line at the t
 
 ## Balance report
 
-`BALANCE_REPORT=1 sbt "rules/testOnly ronin.rules.tools.BalanceReportSuite"` plays thousands of simulated duels and prints win rates for every weapon and armour pair, for attribute spreads, and for each attribute raised to 5 against each one lowered to 1, against all three opponents. It uses three player styles: one that reacts to strike tells, one that only walks in and strikes, and one that feints half the time. It takes a few seconds and is skipped in normal test runs. Run it after changing the data files. `BALANCE_REPORT=standoff` prints only the secret-standoff comparison (win rate and standoff edge odds against each opponent, for a player who sees his stance as before and for blind openings).
+`BALANCE_REPORT=1 sbt "rulesJS/testOnly ronin.rules.tools.BalanceReportSuite"` plays thousands of simulated duels and prints win rates for every weapon and armour pair, for attribute spreads, and for each attribute raised to 5 against each one lowered to 1, against all three opponents. It uses three player styles: one that reacts to strike tells, one that only walks in and strikes, and one that feints half the time. It takes a few seconds and is skipped in normal test runs. Run it after changing the data files. `BALANCE_REPORT=standoff` prints only the secret-standoff comparison (win rate and standoff edge odds against each opponent, for a player who sees his stance as before and for blind openings).
 
 ## Editing game data
 
@@ -237,6 +239,10 @@ cd dist && python3 -m http.server 8080   # then open http://localhost:8080
 ```
 
 For quick iteration use `sbt ~app/fastLinkJS` and point a copy of `modules/app/src/main/resources/index.html` at the `main.js` in `modules/app/target/scala-3.10.1/ronin-app-fastopt/`.
+
+## Developer notes: server
+
+`modules/server` is a JVM service (http4s Ember). It is configured only through environment variables (`HOST`, `PORT`, more per phase in `docs/PVP_PLAN.md`). `sbt server/run` starts it and `GET /health` answers `{"status":"ok"}`. `sbt server/Docker/stage` writes a Docker context (base image `eclipse-temurin:21-jre`) into `modules/server/target/docker`. The workflow `.github/workflows/server.yml` tests and packages it when `modules/server`, `modules/protocol`, `modules/rules` or the build change. The Pages workflow is unchanged and never deploys the server. The sbt projects for the cross modules are `rulesJS`, `rulesJVM`, `protocolJS` and `protocolJVM`.
 
 ## Browser tests
 

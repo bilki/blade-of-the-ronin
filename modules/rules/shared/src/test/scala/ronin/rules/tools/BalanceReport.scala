@@ -191,8 +191,7 @@ class BalanceReportSuite extends munit.FunSuite:
 
   /** BALANCE_REPORT=1 runs everything; BALANCE_REPORT=moments runs only the quick Hazama moment statistics. */
   private def requested(only: String*): Boolean =
-    val env = scala.scalajs.js.Dynamic.global.process.env.BALANCE_REPORT
-    !scala.scalajs.js.isUndefined(env) && (env.toString == "1" || only.contains(env.toString))
+    ReportEnv.get("BALANCE_REPORT").exists(v => v == "1" || only.contains(v))
 
   test("attribute matrix") {
     assume(requested(), "set BALANCE_REPORT=1 to print the balance report")

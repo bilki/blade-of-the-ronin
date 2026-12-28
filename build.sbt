@@ -3,6 +3,8 @@ val indigoVersion = "0.22.0"
 val tyrianVersion = "0.14.0"
 val munitVersion  = "1.3.7"
 val ujsonVersion  = "4.4.3"
+val http4sVersion = "0.23.30"
+val logbackVersion = "1.5.18"
 
 ThisBuild / scalaVersion := scala3Version
 ThisBuild / organization := "io.github.bilki"
@@ -13,9 +15,11 @@ lazy val commonSettings = Seq(
   libraryDependencies += "org.scalameta" %%% "munit" % munitVersion % Test
 )
 
-// Pure rules engine: no Indigo or Tyrian dependency.
-lazy val rules = (project in file("modules/rules"))
-  .enablePlugins(ScalaJSPlugin)
+// Pure rules engine: no Indigo or Tyrian dependency. Cross project (JS for the browser, JVM for the server and tools):
+// shared code in shared/, platform code in js/ and jvm/.
+lazy val rules = crossProject(JSPlatform, JVMPlatform)
+  .crossType(CrossType.Full)
+  .in(file("modules/rules"))
   .settings(commonSettings)
   .settings(
     name := "ronin-rules",
@@ -51,10 +55,40 @@ lazy val rules = (project in file("modules/rules"))
     watchSources ++= ((ThisBuild / baseDirectory).value / "assets" / "data" * "*.json").get
   )
 
+// Wire messages between client and server (codecs on ujson). Cross project like rules, so both sides share one definition.
+lazy val protocol = crossProject(JSPlatform, JVMPlatform)
+  .crossType(CrossType.Full)
+  .in(file("modules/protocol"))
+  .dependsOn(rules)
+  .settings(commonSettings)
+  .settings(name := "ronin-protocol")
+
+// Player against player server (JVM): http4s Ember, Postgres. Configured only through environment variables, see
+// ronin.server.Config. `sbt server/Docker/stage` writes the Docker context under modules/server/target/docker.
+lazy val server = (project in file("modules/server"))
+  .enablePlugins(JavaAppPackaging, DockerPlugin)
+  .dependsOn(rules.jvm, protocol.jvm)
+  .settings(
+    name := "ronin-server",
+    publish / skip := true,
+    libraryDependencies ++= Seq(
+      "org.http4s"      %% "http4s-ember-server" % http4sVersion,
+      "org.http4s"      %% "http4s-dsl"          % http4sVersion,
+      "ch.qos.logback"   % "logback-classic"     % logbackVersion,
+      "org.scalameta"   %% "munit"               % munitVersion % Test,
+      "org.typelevel"   %% "munit-cats-effect"   % "2.1.0" % Test
+    ),
+    Compile / mainClass := Some("ronin.server.Main"),
+    // Container image: eclipse-temurin 21 JRE, the port the server listens on by default.
+    Docker / packageName := "blade-of-the-ronin-server",
+    dockerBaseImage      := "eclipse-temurin:21-jre",
+    dockerExposedPorts   := Seq(8080)
+  )
+
 // Indigo duel scene.
 lazy val game = (project in file("modules/game"))
   .enablePlugins(ScalaJSPlugin)
-  .dependsOn(rules)
+  .dependsOn(rules.js, protocol.js)
   .settings(commonSettings)
   .settings(
     name := "ronin-game",
@@ -68,7 +102,7 @@ lazy val game = (project in file("modules/game"))
 // Tyrian shell that hosts the game.
 lazy val app = (project in file("modules/app"))
   .enablePlugins(ScalaJSPlugin)
-  .dependsOn(game, rules)
+  .dependsOn(game, rules.js, protocol.js)
   .settings(commonSettings)
   .settings(
     name := "ronin-app",
@@ -98,7 +132,7 @@ lazy val tools = (project in file("modules/tools"))
   )
 
 lazy val root = (project in file("."))
-  .aggregate(rules, game, app, tools)
+  .aggregate(rules.js, rules.jvm, protocol.js, protocol.jvm, game, app, server, tools)
   .settings(name := "blade-of-the-ronin", publish / skip := true)
 
 // Builds the optimised site into ./dist, ready to serve statically (GitHub Pages).
