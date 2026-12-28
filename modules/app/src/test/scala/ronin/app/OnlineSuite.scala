@@ -558,6 +558,24 @@ class OnlineSuite extends munit.FunSuite:
     assertEquals(back.online.reconnects, 0.max(back.online.reconnects))
   }
 
+  test("a socket closed while waiting in the lobby (an idle close by a proxy) is opened again, a bounded number of times") {
+    val w    = waitingModel
+    val lost = online(w, OnlineMsg.Event(PvpSocket.Event.Closed(1006)))
+    assertEquals(lost.online.phase, Online.Phase.Waiting)
+    assertEquals(lost.online.socket, None)
+    assertEquals(lost.online.reconnects, 1)
+    assertEquals(lost.online.duelId, Some("duel-1"))
+    val (_, cmd) = RoninApp.update(lost)(Msg.Online(OnlineMsg.Reconnect))
+    assertNotEquals(cmd, Cmd.None)
+    val exhausted = online(lost.copy(online = lost.online.copy(reconnects = Online.MaxReconnects)), OnlineMsg.Event(PvpSocket.Event.Failed))
+    assertEquals(exhausted.online.phase, Online.Phase.Menu)
+    assert(exhausted.online.error.exists(_.contains("lost")))
+    // Back to the menu on purpose: the close that follows does not bring anything back.
+    val left = online(online(w, OnlineMsg.Back), OnlineMsg.Event(PvpSocket.Event.Closed(1000)))
+    assertEquals(left.online.phase, Online.Phase.Menu)
+    assertEquals(left.online.reconnects, 0)
+  }
+
   test("the other player's connection state and the count of timeouts are shown") {
     val (m, _) = standoff()
     val away   = received(m, ServerMsg.Presence(opponentConnected = false, 10000L))

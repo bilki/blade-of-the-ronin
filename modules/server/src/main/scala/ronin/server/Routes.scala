@@ -15,6 +15,7 @@ import org.http4s.headers.{`Content-Type`, Authorization}
 import org.http4s.server.websocket.WebSocketBuilder2
 import org.http4s.websocket.WebSocketFrame
 import org.slf4j.LoggerFactory
+import com.comcast.ip4s.IpAddress
 import org.typelevel.ci.*
 import ronin.protocol.*
 import ronin.rules.*
@@ -60,10 +61,7 @@ final class Routes(
     json(status, ujson.write(ujson.Obj("error" -> message)))
 
   private def ip(req: Request[IO]): String =
-    val forwarded =
-      // Behind one trusted proxy the last entry is the address that proxy saw. Earlier entries are whatever the client wrote.
-      if config.trustProxy then req.headers.get(ci"X-Forwarded-For").map(_.head.value.split(",").last.trim).filter(_.nonEmpty) else None
-    forwarded.orElse(req.remoteAddr.map(_.toString)).getOrElse("unknown")
+    clientAddress(config.trustProxy, config.clientIpHeader, req.headers, req.remoteAddr.map(_.toString))
 
   /** The body as text, at most `MaxBody` bytes. */
   private def body(req: Request[IO]): IO[Either[String, String]] =
@@ -279,7 +277,10 @@ final class Routes(
               case _                                                        => IO.unit
             }.concurrently(Stream.eval(IO.sleep(AuthWindow) *> attached.get.flatMap(a => if a.isEmpty then fatal("No token received") else IO.unit)))
               .onFinalize(IO(release(address)) *> attached.get.flatMap(_.traverse_((room, seat, id) => room.detach(seat, id))))
-          response <- wsb.build(Stream.fromQueueNoneTerminated(out), receive)
+          // A ping every `wsPing` keeps a proxy from closing the socket as idle. It bypasses `out` (so its limit is untouched), the
+          // pongs the browser answers with are not counted by `allowed`, and nothing here touches the duel's timers.
+          pings     = Stream.awakeEvery[IO](config.wsPing).as(WebSocketFrame.Ping())
+          response <- wsb.build(Stream.fromQueueNoneTerminated(out).mergeHaltL(pings), receive)
         yield response
   }
 
@@ -307,6 +308,25 @@ final class Routes(
     }
 
 object Routes:
+  /** The address a request counts against in the rate limits and the socket cap.
+    *
+    * Without `trustProxy`, the address of the connection: every forwarding header is ignored, because anyone can write them.
+    * With it, the proxy is trusted. If `header` names a header and it holds exactly one value that is an IP address, that is the
+    * address. Otherwise it is the last entry of `X-Forwarded-For` (the one the proxy wrote, not the ones the client did), and
+    * failing that the connection's address.
+    */
+  def clientAddress(trustProxy: Boolean, header: Option[String], headers: Headers, remote: Option[String]): String =
+    val named =
+      if !trustProxy then None
+      else
+        header.flatMap { name =>
+          headers.get(CIString(name)).filter(_.size == 1).map(_.head.value.trim).flatMap(v => IpAddress.fromString(v)).map(_.toString)
+        }
+    val forwarded =
+      if !trustProxy then None
+      else headers.get(ci"X-Forwarded-For").map(_.head.value.split(",").last.trim).filter(_.nonEmpty)
+    named.orElse(forwarded).orElse(remote).getOrElse("unknown")
+
   val MaxBody: Int       = 4096
   val MaxMessage: Int    = 4096
   val AuthWindow: FiniteDuration = 10.seconds

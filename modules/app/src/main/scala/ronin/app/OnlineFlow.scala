@@ -101,7 +101,7 @@ object OnlineFlow:
         lost(model.copy(online = o.copy(socket = None)))
 
       case OnlineMsg.Reconnect =>
-        if o.socket.isEmpty && (o.phase == Online.Phase.Playing || o.phase == Online.Phase.Loading) then (model, connect(o)) else (model, Cmd.None)
+        if o.socket.isEmpty && Online.reconnectable(o.phase) then (model, connect(o)) else (model, Cmd.None)
 
       case OnlineMsg.Decide(intent) => decide(model, intent)
       case OnlineMsg.Pick(height)   => if o.momentPick then decide(model, Intent.Pick(height)) else (model, Cmd.None)
@@ -179,21 +179,19 @@ object OnlineFlow:
         )
       case _ => Cmd.None
 
-  /** The connection is gone. In a duel, try again once a second until the server's grace period is surely over. */
+  /** The connection is gone. In the lobby or a duel, try again once a second, a bounded number of times (the server keeps the seat
+    * for its grace period, and a lobby for the invite's lifetime, and tells a returning socket the lobby or the duel again). A
+    * proxy or the network may close an idle socket at any time, so this is routine.
+    */
   private def lost(model: Model): (Model, Cmd[IO, Msg]) =
     val o = model.online
-    o.phase match
-      case Online.Phase.Playing | Online.Phase.Loading =>
-        if o.reconnects >= Online.MaxReconnects then
-          giveUp(model, "The connection was lost.")
-        else
-          (
-            model.copy(online = o.copy(socket = None, reconnects = o.reconnects + 1)),
-            Cmd.Run(IO.sleep(1.second))(_ => Msg.Online(OnlineMsg.Reconnect))
-          )
-      case Online.Phase.Waiting | Online.Phase.Connecting =>
-        giveUp(model, "The connection was lost before the duel began.")
-      case _ => (model, Cmd.None)
+    if !Online.reconnectable(o.phase) then (model, Cmd.None)
+    else if o.reconnects >= Online.MaxReconnects then giveUp(model, "The connection was lost.")
+    else
+      (
+        model.copy(online = o.copy(socket = None, reconnects = o.reconnects + 1)),
+        Cmd.Run(IO.sleep(1.second))(_ => Msg.Online(OnlineMsg.Reconnect))
+      )
 
   /** Back to the Online menu with a message, the duel (if any) gone from the scene. */
   private def giveUp(model: Model, why: String): (Model, Cmd[IO, Msg]) =

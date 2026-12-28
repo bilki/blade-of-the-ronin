@@ -244,7 +244,7 @@ For quick iteration use `sbt ~app/fastLinkJS` and point a copy of `modules/app/s
 
 Player against player is built but hidden. Nothing in the player's README applies until the owner switches it on (see the `pvp` feature under Hidden features).
 
-`modules/server` is a JVM service (http4s Ember, skunk on Postgres, Liquibase). It is configured only through environment variables, listed in `ronin.server.Config`: `HOST`, `PORT` (8080), `STORE` (`postgres`, or `memory` for development), `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `ALLOWED_ORIGINS` (page origins for CORS, default the Pages site and localhost:8080), the timers (`TIMER_STANDOFF_MS`, `TIMER_COMMIT_MS`, `TIMER_REACT_MS`, `TIMER_PICK_MS`, `GRACE_MS`, `INVITE_TTL_S`, `START_WAIT_MS`, `TIMEOUTS_TO_FORFEIT`), `SESSION_TTL_DAYS`, `TRUST_PROXY`, `RATE_LIMIT_PER_MINUTE`, and the passkey relying party `RP_ID`, `RP_NAME` and `RP_ORIGINS` (the page's domain and origins, not the API's). On startup it applies the SQL changelog `modules/server/src/main/resources/db/changelog.sql` and cancels every duel a previous run left open or active.
+`modules/server` is a JVM service (http4s Ember, skunk on Postgres, Liquibase). It is configured only through environment variables, listed in `ronin.server.Config`: `HOST`, `PORT` (8080), `STORE` (`postgres`, or `memory` for development), `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `ALLOWED_ORIGINS` (page origins for CORS, default the Pages site and localhost:8080), the timers (`TIMER_STANDOFF_MS`, `TIMER_COMMIT_MS`, `TIMER_REACT_MS`, `TIMER_PICK_MS`, `GRACE_MS`, `INVITE_TTL_S`, `START_WAIT_MS`, `TIMEOUTS_TO_FORFEIT`), `SESSION_TTL_DAYS`, `TRUST_PROXY` and `CLIENT_IP_HEADER` (see below), `WS_PING_S` (25, seconds between WebSocket pings), `RATE_LIMIT_PER_MINUTE`, and the passkey relying party `RP_ID`, `RP_NAME` and `RP_ORIGINS` (the page's domain and origins, not the API's). On startup it applies the SQL changelog `modules/server/src/main/resources/db/changelog.sql` and cancels every duel a previous run left open or active.
 
 ```
 STORE=memory sbt server/run            # no database needed, forgets everything on exit
@@ -256,6 +256,17 @@ sbt server/Docker/stage                # Docker context in modules/server/target
 The integration tests (`modules/server/src/it`) create their own throwaway databases on the Postgres named by `TEST_DB_HOST` (localhost), `TEST_DB_PORT` (5432), `TEST_DB_USER` (postgres) and `TEST_DB_PASSWORD`. The workflow `.github/workflows/server.yml` runs them against a Postgres service container and builds the package when `modules/server`, `modules/protocol`, `modules/rules` or the build change. The Pages workflow is unchanged and never deploys the server. The sbt projects of the cross modules are `rulesJS`, `rulesJVM`, `protocolJS` and `protocolJVM`.
 
 The HTTP API (JSON, bearer tokens, CORS) and the duel WebSocket (first message `auth`) are described in `docs/DESIGN.md`.
+
+### Hosting at home behind a tunnel
+
+Generic guidance for running the server on your own machine and reaching it through a tunnel client such as `cloudflared`, with the Pages site calling the API from another origin. Use your own values for every placeholder (`api.example.com`, `<your-domain>`, `<tunnel-token>`). Real domains, addresses, tunnel names and tokens never go in this repository: keep them in the host's environment, and in GitHub secrets where the build needs one.
+
+- Run the server and the tunnel client as services that restart on failure (systemd units, or containers with a restart policy).
+- Expose only the server's port through the tunnel. Never expose Postgres. Keep the database and the server on an isolated network, reachable from nothing else, and back up Postgres regularly (`pg_dump`, tested by restoring it).
+- Set `ALLOWED_ORIGINS` to the page's origin (CORS and the WebSocket origin check), and `RP_ID` and `RP_ORIGINS` to the page's domain and origins, not the API's (passkeys are bound to them).
+- Set `TRUST_PROXY=true` only if the tunnel is the sole way to reach the server (nothing else may connect to its port). Then the server takes the client address from the last `X-Forwarded-For` entry, which is the tunnel client's view of its peer and the one a visitor cannot choose. If the proxy also sets a header with the client address alone, name it in `CLIENT_IP_HEADER` (for `cloudflared`, `CF-Connecting-IP`; the name is configuration, not built in). It is used only when it holds a single valid IP address, otherwise the server falls back to `X-Forwarded-For`. With `TRUST_PROXY` false, all forwarding headers are ignored and every player behind the tunnel would share the tunnel's address in the rate limits and the 20-sockets-per-address cap.
+- Proxies close a WebSocket that carries no data for a while. The server pings every open socket every `WS_PING_S` seconds (default 25; the browser answers on its own) and the client opens a lost socket again in the lobby or in a duel (once a second, up to 15 times). Keep the interval well under the shortest idle limit of the proxy.
+- A server restart or a long outage cancels the duels still waiting and forfeits the live ones: the server cancels every unfinished duel on start. A player who loses the connection for less than the grace period (10 s) keeps the seat.
 
 ## Developer notes: balance audit of online duels
 

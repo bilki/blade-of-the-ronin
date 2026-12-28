@@ -14,7 +14,7 @@ import ronin.protocol.*
 import ronin.rules.*
 
 /** A WebSocket client (the JDK's), as a scripted player: messages in `inbox`, `None` once the socket is closed. */
-final class WsClient(val socket: WebSocket, val inbox: Queue[IO, Option[String]]):
+final class WsClient(val socket: WebSocket, val inbox: Queue[IO, Option[String]], val pings: java.util.concurrent.atomic.AtomicInteger = new java.util.concurrent.atomic.AtomicInteger(0)):
   def send(msg: ClientMsg): IO[Unit] = IO.fromCompletableFuture(IO(socket.sendText(Wire.writeClient(msg), true).toCompletableFuture)).void
   def sendRaw(text: String): IO[Unit] = IO.fromCompletableFuture(IO(socket.sendText(text, true).toCompletableFuture)).void
   def next: IO[Option[ServerMsg]] =
@@ -26,6 +26,7 @@ object WsClient:
     Resource.make {
       for
         inbox <- Queue.unbounded[IO, Option[String]]
+        pings  = new java.util.concurrent.atomic.AtomicInteger(0)
         text   = new StringBuilder
         listener = new WebSocket.Listener:
           override def onText(ws: WebSocket, data: CharSequence, last: Boolean): CompletionStage[?] =
@@ -36,6 +37,11 @@ object WsClient:
               dispatcher.unsafeRunAndForget(inbox.offer(Some(whole)))
             ws.request(1)
             null
+          override def onPing(ws: WebSocket, message: java.nio.ByteBuffer): CompletionStage[?] =
+            pings.incrementAndGet()
+            ws.sendPong(message)
+            ws.request(1)
+            null
           override def onClose(ws: WebSocket, statusCode: Int, reason: String): CompletionStage[?] =
             dispatcher.unsafeRunAndForget(inbox.offer(None))
             null
@@ -44,7 +50,7 @@ object WsClient:
         ws <- IO.fromCompletableFuture(
                 IO(HttpClient.newHttpClient().newWebSocketBuilder().header("Origin", origin).buildAsync(URI.create(uri), listener))
               )
-      yield WsClient(ws, inbox)
+      yield WsClient(ws, inbox, pings)
     }(c => IO(c.socket.abort()))
 
 /** The whole server on a real port, a real HTTP client and real WebSockets, two scripted players. Run with the in-memory
@@ -69,11 +75,11 @@ abstract class EndToEnd extends CatsEffectSuite:
   private final case class Running(base: String, repo: Repository):
     def ws(duelId: String): String = base.replace("http", "ws") + s"/api/duels/$duelId/ws"
 
-  private def server(timers: Timers = Timers.Default): Resource[IO, Running] =
+  private def server(timers: Timers = Timers.Default, ping: FiniteDuration = 25.seconds): Resource[IO, Running] =
     for
       repo <- repository
       _    <- Resource.eval(IO.realTimeInstant.flatMap(repo.cancelUnfinished))
-      app  <- Main.app(Support.config(timers), repo)
+      app  <- Main.app(Support.config(timers).copy(wsPing = ping), repo)
       http <- org.http4s.ember.server.EmberServerBuilder.default[IO]
                 .withHost(com.comcast.ip4s.Host.fromString("127.0.0.1").get)
                 .withPort(com.comcast.ip4s.Port.fromInt(0).get)
@@ -164,6 +170,26 @@ abstract class EndToEnd extends CatsEffectSuite:
           assertEquals(second, None, "and the socket is closed")
         }
         assert(foreign.isLeft, "a page that is not on the list cannot open the socket")
+    }
+  }
+
+  test("the server pings an open socket while the lobby waits, and answered pings do not count against the message limit") {
+    (server(ping = 10.millis), Dispatcher.sequential[IO]).tupled.use { (r, dispatcher) =>
+      for
+        h       <- guest(r)
+        created <- call("POST", r.base + "/api/duels", Some(h.session), Wire.writeLoadout(LoadoutDto.of(Support.katana)))
+        invite   = Wire.readInvite(created._2).toOption.get
+        result  <- WsClient.connect(r.ws(invite.duelId), Support.Origin, dispatcher).use { c =>
+                     for
+                       _     <- c.send(ClientMsg.Auth(h.session))
+                       first <- c.next
+                       _     <- IO.sleep(2.seconds)
+                     yield (first, c.pings.get, c.socket.isInputClosed, c.socket.isOutputClosed)
+                   }
+      yield
+        assert(result._1.exists(_.isInstanceOf[ServerMsg.Authed]), result._1.toString)
+        assert(result._2 > Routes.MessagesPerWindow, s"${result._2} pings: more than the message limit allows, and still open")
+        assert(!result._3 && !result._4, "the socket was not closed")
     }
   }
 

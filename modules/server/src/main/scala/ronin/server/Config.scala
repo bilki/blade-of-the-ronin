@@ -26,7 +26,13 @@ enum Store derives CanEqual:
   case Postgres(db: DbConfig)
 
 /** @param trustProxy
-  *   Take the client address from `X-Forwarded-For` (set it only behind a proxy that writes that header).
+  *   Take the client address from a header a proxy writes (set it only when the proxy is the sole way to reach the server).
+  *   Without `clientIpHeader` that is the last entry of `X-Forwarded-For`.
+  * @param clientIpHeader
+  *   With `trustProxy`, the name of a header that holds the client's IP address alone (the proxy's documentation says which). If it
+  *   is missing or not an IP address, the last `X-Forwarded-For` entry is used. Ignored without `trustProxy`.
+  * @param wsPing
+  *   How often the server pings each open WebSocket, so a proxy does not close it as idle while a lobby or a decision waits.
   */
 final case class Config(
     host: String,
@@ -37,7 +43,9 @@ final case class Config(
     sessionTtl: FiniteDuration,
     trustProxy: Boolean,
     rateLimitPerMinute: Int,
-    relyingParty: RelyingPartyConfig = RelyingPartyConfig.Default
+    relyingParty: RelyingPartyConfig = RelyingPartyConfig.Default,
+    clientIpHeader: Option[String] = None,
+    wsPing: FiniteDuration = 25.seconds
 )
 
 /** The WebAuthn relying party. Passkeys are bound to `id`, which must be the domain of the page (the client is on
@@ -53,7 +61,9 @@ object RelyingPartyConfig:
   * `HOST` (0.0.0.0), `PORT` (8080), `STORE` (`postgres`, or `memory` for development), `DB_HOST`, `DB_PORT` (5432), `DB_NAME`,
   * `DB_USER`, `DB_PASSWORD`, `ALLOWED_ORIGINS` (comma list of page origins for CORS), `TIMER_STANDOFF_MS`, `TIMER_COMMIT_MS`,
   * `TIMER_REACT_MS`, `TIMER_PICK_MS`, `GRACE_MS`, `INVITE_TTL_S`, `START_WAIT_MS`, `TIMEOUTS_TO_FORFEIT`, `SESSION_TTL_DAYS` (30),
-  * `TRUST_PROXY` (false), `RATE_LIMIT_PER_MINUTE` (30), `RP_ID` (bilki.github.io), `RP_NAME`, `RP_ORIGINS` (https://bilki.github.io; the origins the browser may report for a passkey). Anything unset takes its default.
+  * `TRUST_PROXY` (false), `RATE_LIMIT_PER_MINUTE` (30), `RP_ID` (bilki.github.io), `RP_NAME`, `RP_ORIGINS` (https://bilki.github.io; the origins the browser may report for a passkey),
+  * `CLIENT_IP_HEADER` (unset; with `TRUST_PROXY=true`, the header that holds the client's IP, else the last `X-Forwarded-For` entry),
+  * `WS_PING_S` (25; seconds between WebSocket pings, which keep a proxy from closing an idle socket). Anything unset takes its default.
   */
 object Config:
   val DefaultOrigins: Set[String] = Set("https://bilki.github.io", "http://localhost:8080", "http://127.0.0.1:8080")
@@ -67,7 +77,11 @@ object Config:
           v.toIntOption.filter(_ >= min).toRight(s"$k must be a whole number of at least $min, got '$v'")
     def millis(k: String, default: FiniteDuration): Either[String, FiniteDuration] =
       int(k, default.toMillis.toInt, 1).map(_.millis)
+    val headerName = text("CLIENT_IP_HEADER", "")
     for
+      ping    <- int("WS_PING_S", 25, 1)
+      header  <- if headerName.isEmpty || headerName.matches("[A-Za-z0-9-]+") then Right(Option.when(headerName.nonEmpty)(headerName))
+                 else Left(s"CLIENT_IP_HEADER must be a header name, got '$headerName'")
       port    <- int("PORT", 8080, 1)
       standoff <- millis("TIMER_STANDOFF_MS", Timers.Default.standoff)
       commit  <- millis("TIMER_COMMIT_MS", Timers.Default.commit)
@@ -98,6 +112,8 @@ object Config:
       sessionTtl = days.days,
       trustProxy = text("TRUST_PROXY", "false").equalsIgnoreCase("true"),
       rateLimitPerMinute = rate,
+      clientIpHeader = header,
+      wsPing = ping.seconds,
       relyingParty = RelyingPartyConfig(
         text("RP_ID", RelyingPartyConfig.Default.id),
         text("RP_NAME", RelyingPartyConfig.Default.name),

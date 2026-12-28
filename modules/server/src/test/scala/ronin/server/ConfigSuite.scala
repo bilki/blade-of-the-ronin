@@ -20,6 +20,18 @@ class ConfigSuite extends munit.FunSuite:
     assertEquals(c.store, Store.Postgres(DbConfig("db", 5432, "ronin", "app", Some("pw"))))
     assertEquals(c.store.asInstanceOf[Store.Postgres].db.jdbcUrl, "jdbc:postgresql://db:5432/ronin")
     assert(!c.trustProxy)
+    assertEquals(c.clientIpHeader, None)
+    assertEquals(c.wsPing, 25.seconds)
+  }
+
+  test("the client IP header and the WebSocket ping come from the environment, and a bad value is refused") {
+    val c = Config.from(db ++ Map("CLIENT_IP_HEADER" -> " X-Real-Client-IP ", "WS_PING_S" -> "10")).fold(e => fail(e), identity)
+    assertEquals(c.clientIpHeader, Some("X-Real-Client-IP"))
+    assertEquals(c.wsPing, 10.seconds)
+    assertEquals(Config.from(db ++ Map("CLIENT_IP_HEADER" -> "")).map(_.clientIpHeader), Right(None))
+    assert(Config.from(db ++ Map("CLIENT_IP_HEADER" -> "bad header: x")).isLeft)
+    assert(Config.from(db ++ Map("WS_PING_S" -> "0")).isLeft)
+    assert(Config.from(db ++ Map("WS_PING_S" -> "soon")).isLeft)
   }
 
   test("everything is configurable from the environment") {

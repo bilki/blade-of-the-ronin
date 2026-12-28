@@ -110,6 +110,39 @@ class RoutesSuite extends CatsEffectSuite:
     }
   }
 
+  private def headers(pairs: (String, String)*): Headers = Headers(pairs.map((k, v) => Header.Raw(org.typelevel.ci.CIString(k), v))*)
+
+  test("the client address: forwarding headers count only with TRUST_PROXY, the named header first, the last X-Forwarded-For entry otherwise") {
+    val remote = Some("203.0.113.1")
+    val h      = headers("X-Forwarded-For" -> "198.51.100.7, 203.0.113.9", "CF-Connecting-IP" -> "198.51.100.20")
+    // Not behind a proxy: every header is a client's claim.
+    assertEquals(Routes.clientAddress(false, Some("CF-Connecting-IP"), h, remote), "203.0.113.1")
+    assertEquals(Routes.clientAddress(false, None, h, remote), "203.0.113.1")
+    // Today's behaviour without a named header.
+    assertEquals(Routes.clientAddress(true, None, h, remote), "203.0.113.9")
+    // The named header wins over a spoofed X-Forwarded-For, in any case of its name.
+    assertEquals(Routes.clientAddress(true, Some("cf-connecting-ip"), h, remote), "198.51.100.20")
+    assertEquals(Routes.clientAddress(true, Some("CF-Connecting-IP"), headers("CF-Connecting-IP" -> "2001:db8::1"), remote), "2001:db8::1")
+    // A value that is not an address, a missing header, or a repeated one falls back.
+    assertEquals(Routes.clientAddress(true, Some("CF-Connecting-IP"), headers("X-Forwarded-For" -> "203.0.113.9", "CF-Connecting-IP" -> "not-an-ip"), remote), "203.0.113.9")
+    assertEquals(Routes.clientAddress(true, Some("CF-Connecting-IP"), headers("X-Forwarded-For" -> "203.0.113.9"), remote), "203.0.113.9")
+    assertEquals(Routes.clientAddress(true, Some("CF-Connecting-IP"), headers("CF-Connecting-IP" -> "198.51.100.1", "cf-connecting-ip" -> "198.51.100.2"), remote), "203.0.113.1")
+    assertEquals(Routes.clientAddress(true, Some("CF-Connecting-IP"), Headers.empty, None), "unknown")
+  }
+
+  test("with CLIENT_IP_HEADER set, the rate limit counts that header, whatever X-Forwarded-For says") {
+    Support.routes(Support.config(rate = 2).copy(trustProxy = true, clientIpHeader = Some("CF-Connecting-IP"))).use { (app, _, _) =>
+      def guestFrom(real: String, spoofed: String) =
+        call(app, request(Method.POST, "/api/guest").putHeaders(Header.Raw(ci"CF-Connecting-IP", real), Header.Raw(ci"X-Forwarded-For", spoofed))).map(_._1)
+      for
+        same  <- List("198.51.100.1" -> "1.1.1.1", "198.51.100.1" -> "2.2.2.2", "198.51.100.1" -> "3.3.3.3").traverse(guestFrom)
+        other <- guestFrom("198.51.100.2", "1.1.1.1")
+      yield
+        assertEquals(same, List(Status.Created, Status.Created, Status.TooManyRequests))
+        assertEquals(other, Status.Created)
+    }
+  }
+
   test("a player has at most three codes waiting for a guest") {
     Support.routes().use { (app, _, _) =>
       for

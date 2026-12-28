@@ -156,6 +156,10 @@ object Online:
   /** How many times a lost connection is tried again (one a second) before the duel is given up on. The server forfeits a seat after its grace period. */
   val MaxReconnects: Int = 15
 
+  /** Phases in which a lost socket is opened again: waiting in the lobby, joining, loading the duel, or playing it. */
+  def reconnectable(phase: Phase): Boolean =
+    phase == Phase.Waiting || phase == Phase.Connecting || phase == Phase.Loading || phase == Phase.Playing
+
   /** The foe as the scene draws it: named for the other player, in the sheet of its own weapon and armour (`id = "player"`). */
   def foe(opponent: Option[Peer]): Archetype =
     Archetypes.default.copy(id = "player", name = opponent.fold("Rival")(_.alias.trim))
