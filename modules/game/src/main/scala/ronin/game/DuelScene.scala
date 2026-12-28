@@ -63,7 +63,7 @@ object DuelScene:
         }
     }
 
-  private def fighter(model: Model, id: FighterId, seconds: Double): List[SceneNode] =
+  private[game] def fighter(model: Model, id: FighterId, seconds: Double): List[SceneNode] =
     val f      = model.shown.fighter(id)
     val sprite = FighterSprite.node(model.shown, id, FighterSprite.pick(model, id, seconds, DuelGame.EffectFrames))
     // Off balance: a flashing mark over the head.
@@ -73,7 +73,18 @@ object DuelScene:
         val x     = bodyX(f.position) + BodyW / 2 - 1
         List(box(x, BodyTop - 40, 3, 7, Spark.withAlpha(alpha)), box(x, BodyTop - 31, 3, 3, Spark.withAlpha(alpha)))
       else Nil
-    sprite :: offBalance
+    // The opponent's stance is secret until the player picks: a "?" over his head instead.
+    val unknown = if id == FighterId.Opponent && model.shown.standoff then questionMark(bodyX(f.position) + BodyW / 2) else Nil
+    sprite :: offBalance ++ unknown
+
+  /** A pixel "?" over the head, 5 by 7 cells of 2 pixels, drawn in boxes (it names nothing about the stance). */
+  private def questionMark(cx: Int): List[SceneNode] =
+    val rows = List("01110", "10001", "00001", "00110", "00100", "00000", "00100")
+    val x0   = cx - 5
+    val y0   = BodyTop - 44
+    rows.zipWithIndex.flatMap((row, dy) =>
+      row.zipWithIndex.collect { case ('1', dx) => box(x0 + dx * 2, y0 + dy * 2, 2, 2, Palette.spark) }
+    )
 
   /** While the player reads a strike tell, a crimson line along the attacked height, as long as the weapon reaches.
     * The intent box over the opponent (`Hud`) says what the tell is.
@@ -88,7 +99,7 @@ object DuelScene:
       List(box(front - reachPx, lineY(t.line) - 1, reachPx, 3, Palette.crimson.withAlpha(0.25 + 0.3 * pulse)))
     }
 
-  private def effects(model: Model): List[SceneNode] =
+  private[game] def effects(model: Model): List[SceneNode] =
     model.effect.toList.flatMap { effect =>
       effect.event match
         case DuelEvent.Struck(attacker, result) =>
@@ -121,6 +132,14 @@ object DuelScene:
                 box(bodyX(me.position) + 3, BodyTop - 34, 10, 4, Spark)
               )
             case _ => List(slash)
+
+        // The reveal: both stances, under their fighters' feet (the floating labels use the space over their heads), the one with the edge in gold.
+        case DuelEvent.StandoffEnded(mine, theirs, edge) =>
+          val duel = model.shown
+          def named(id: FighterId, stance: Stance): List[SceneNode] =
+            val colour = if edge.contains(id) then Palette.spark else Palette.steel
+            Type.centred(Type.Face.Brush, stance.toString, bodyX(duel.fighter(id).position) + BodyW / 2, BodyTop + BodyH + 8, colour)
+          named(FighterId.Player, mine) ++ named(FighterId.Opponent, theirs)
 
         case DuelEvent.BalanceBroken(who) if effect.age < 20 =>
           val f = model.shown.fighter(who)

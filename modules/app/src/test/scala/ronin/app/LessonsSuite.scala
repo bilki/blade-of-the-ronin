@@ -66,6 +66,25 @@ class LessonsSuite extends munit.FunSuite:
     }
   }
 
+  test("the standoff lesson does not name Sensei's stance before the player picks") {
+    val page = Lessons.pages.collectFirst { case p: Page.Standoff => p }.get
+    val text = Lessons.text(Lessons.State(Lessons.pages.indexOf(page), Lessons.Phase.Choosing))
+    // The rule sentence may name all three stances. Every other sentence must neither name a stance nor mention Sensei,
+    // and the instruction to take a stance must give no reason (a reason like "where Mid wins" names his stance).
+    val (rules, others) = text.split("\\. ").toList.map(_.stripSuffix(".") + ".").partition(_.contains(" beats "))
+    assertEquals(rules.size, 1, text)
+    others.foreach { sentence =>
+      assert(!sentence.toLowerCase.matches(".*\\b(sensei|he|his|him)\\b.*"), sentence)
+      assert(!sentence.toLowerCase.matches(".*\\b(wins|beats|because|where|counter|opens|holds)\\b.*"), sentence)
+    }
+    assertEquals(others.last, "For this lesson, take Mid.")
+    assertEquals(Lessons.initial(1L).shownOpponentStance, None)
+  }
+
+  test("the tutorial is deterministic: the same seed gives the same bout") {
+    (1L to 10L).foreach(seed => assertEquals(play(seed), play(seed)))
+  }
+
   extension [A](a: A) private def pipe[B](f: A => B): B = f(a)
 
 class FontCoverageSuite extends munit.FunSuite:

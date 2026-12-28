@@ -76,7 +76,9 @@ object FighterSprite:
   def pick(model: Model, id: FighterId, seconds: Double, effectFrames: Int): Shown =
     val duel   = model.shown
     val f      = duel.fighter(id)
-    val stance = stanceRow(f.stance)
+    // The opponent's stance is secret until the player picks: it shows a neutral Mid, whatever it holds.
+    val hidden = duel.standoff && id == FighterId.Opponent
+    val stance = stanceRow(if hidden then Stance.Mid else f.stance)
     val active = model.effect.flatMap(e => moveFor(e.event, id, e.before, duel).map(m => (m, e.age)))
     active match
       case Some((move, age)) => Shown(move, stance, frameAt(move, stance, age.toDouble / effectFrames))

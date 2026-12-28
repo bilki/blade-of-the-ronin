@@ -612,7 +612,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         padButton(model, name, mark(action), "", if duel.standoff then "" else s"${Balance.cost(duel.player, action)}", s"hole $slot", allowed, Msg.PlayerChose(action))
 
   /** A stance on the tsuba: High on top, Mid in the centre, Low below, as their lines are. The current stance is
-    * filled; the one that beats the opponent's is ringed in gold.
+    * filled; once the standoff is over, the one that beats the opponent's is ringed in gold. During the standoff nothing is
+    * ringed: the opponent's stance is secret until the player picks.
     */
   private def stanceButton(model: Model, duel: Duel, stance: Stance): Html[Msg] =
     val label = Narration.stanceName(stance)
@@ -620,7 +621,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       case Stance.High => "up"
       case Stance.Mid  => "centre"
       case Stance.Low  => "down"
-    val beats = if stance.beats(duel.opponent.stance) then " beats" else ""
+    val beats = if duel.shownOpponentStance.exists(stance.beats) then " beats" else ""
     val cls   = s"stance $slot$beats"
     if duel.standoff then
       padButton(model, label, mark(Action.SetStance(stance)), "", "", cls, Lessons.allowsStance(model.lesson, stance), Msg.OpeningStance(stance))

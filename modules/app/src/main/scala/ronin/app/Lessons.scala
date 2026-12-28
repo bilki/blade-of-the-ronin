@@ -100,7 +100,7 @@ object Lessons:
     ),
     Page.Standoff(
       "Standoff",
-      "Sensei holds Low. High beats Mid, Mid beats Low, Low beats High. Take Mid to win the standoff.",
+      "You both pick in secret and show together. High beats Mid, Mid beats Low, Low beats High. For this lesson, take Mid.",
       Stance.Mid,
       "You have the edge: the meter under the bars leans your way. The needle shows whose cut lands first, by how much."
     ),
@@ -204,7 +204,7 @@ object Lessons:
 
   val start: State = State(0, Phase.Choosing)
 
-  /** The bout the tutorial starts with: in the standoff, Sensei in Low. */
+  /** The bout the tutorial starts with: in the standoff, Sensei in Low (hidden until the player picks, like any opponent). */
   def initial(seed: Long): Duel =
     val loadout = LoadoutEditing.withPerks(Progression.forDuel(Features.Off, Loadout.Default), Progression.perks(Features.Off, Mastery.Empty))
     val d       = Duel.initial(seed, loadout = loadout, archetype = sensei)

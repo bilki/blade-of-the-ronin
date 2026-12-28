@@ -159,7 +159,7 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
   /** Advances playback by one frame: age the current effect, or move on to the next queued frame. */
   private def tick(model: Model): Outcome[Model] =
     model.effect match
-      case Some(effect) if effect.age < EffectFrames =>
+      case Some(effect) if effect.age < DuelGame.lengthOf(effect.event) =>
         Outcome(model.copy(effect = Some(effect.copy(age = effect.age + 1))))
 
       case _ =>
@@ -191,3 +191,10 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
 object DuelGame:
   /** Frames each event stays on screen (60 frames per second). */
   val EffectFrames: Int = 28
+
+  /** Frames an event stays on screen: the standoff reveal stays longer, so both stances can be read. */
+  val RevealFrames: Int = 70
+
+  def lengthOf(event: ronin.rules.DuelEvent): Int = event match
+    case ronin.rules.DuelEvent.StandoffEnded(_, _, _) => RevealFrames
+    case _                                            => EffectFrames

@@ -33,6 +33,76 @@ class FighterSpriteSuite extends munit.FunSuite:
     assertEquals(FighterSprite.moveFor(Waited(Player), Player, duel, duel), None)
   }
 
+  private def modelOf(d: Duel, effect: Option[Effect] = None) =
+    Model(announcedReady = true, shown = d, queue = Nil, effect = effect, playing = false, muted = false)
+
+  /** Scene nodes hold functions, so they have no value equality: compare what they print (kind, rectangle, colour, crop, flip). */
+  private def described(nodes: List[indigo.SceneNode]): List[String] = nodes.map(_.toString)
+
+  private def withStance(d: Duel, stance: Stance) = d.copy(opponent = d.opponent.copy(stance = stance))
+
+  test("in the standoff the opponent's sprite is the same whatever stance it holds, for every archetype and time") {
+    Catalog.default.archetypes.foreach { arch =>
+      val standoff = Duel.initial(1L, archetype = arch)
+      assert(standoff.standoff)
+      List(0.0, 0.7, 1.5, 3.3).foreach { t =>
+        val shown = Stance.values.toList.map(s => FighterSprite.pick(modelOf(withStance(standoff, s)), Opponent, t, DuelGame.EffectFrames))
+        assertEquals(shown.toSet.size, 1, arch.id)
+        assertEquals(shown.head.stance, FighterSprite.stanceRow(Stance.Mid), arch.id)
+        assertEquals(shown.head.move, "idle", arch.id)
+      }
+    }
+  }
+
+  test("the sprite shows the real stance once the standoff is over, and never hides the player's") {
+    val standoff = Duel.initial(1L, archetype = Catalog.default.archetype("akane"))
+    Stance.values.foreach { s =>
+      val over = withStance(standoff, s).copy(standoff = false)
+      assertEquals(FighterSprite.pick(modelOf(over), Opponent, 1.5, DuelGame.EffectFrames).stance, FighterSprite.stanceRow(s))
+      assertEquals(
+        FighterSprite.pick(modelOf(standoff.copy(player = standoff.player.copy(stance = s))), Player, 1.5, DuelGame.EffectFrames).stance,
+        FighterSprite.stanceRow(s)
+      )
+    }
+  }
+
+  test("the scene draws the opponent identically in the standoff whatever he holds, and with a ? over his head") {
+    Catalog.default.archetypes.foreach { arch =>
+      val standoff = Duel.initial(1L, archetype = arch)
+      val nodes    = Stance.values.toList.map(s => described(DuelScene.fighter(modelOf(withStance(standoff, s)), Opponent, 1.5)))
+      assertEquals(nodes.toSet.size, 1, arch.id)
+      val over = described(DuelScene.fighter(modelOf(withStance(standoff, Stance.Mid).copy(standoff = false)), Opponent, 1.5))
+      // Over, holding Mid (what the hidden pose shows), he looks the same minus the "?".
+      // The "?" is the only addition: it is drawn in boxes over the head and gone after the pick.
+      assert(nodes.head.size > over.size, arch.id)
+      assertEquals(nodes.head.take(over.size), over.take(over.size), arch.id)
+      assertEquals(DuelScene.fighter(modelOf(standoff), Player, 1.5).size, over.size, arch.id)
+    }
+  }
+
+  test("the reveal names both stances and gold marks the one with the edge; the labels differ by stance") {
+    val standoff = Duel.initial(1L, archetype = Catalog.default.archetype("akane"))
+    def reveal(mine: Stance, theirs: Stance, edge: Option[FighterId]) =
+      val event = StandoffEnded(mine, theirs, edge)
+      described(DuelScene.effects(modelOf(standoff.copy(standoff = false), Some(Effect(event, 3, standoff)))))
+    val a = reveal(Stance.High, Stance.Mid, Some(Player))
+    assert(a.nonEmpty)
+    assertNotEquals(a, reveal(Stance.Low, Stance.Mid, Some(Player)))
+    assertNotEquals(a, reveal(Stance.High, Stance.Low, Some(Player)))
+    assertNotEquals(a, reveal(Stance.High, Stance.Mid, Some(Opponent)))
+    assertNotEquals(a, reveal(Stance.High, Stance.Mid, None))
+  }
+
+  test("the opponent's data: Kenji never opens High and Hanzo never opens Low (the DESIGN.md claim)") {
+    def opens(id: String) = Catalog.default.archetype(id).openingStances.toSet
+    assertEquals(opens("kenji"), Set(Stance.Mid, Stance.Low))
+    assertEquals(opens("hanzo"), Set(Stance.High, Stance.Mid))
+    assertEquals(opens("akane"), Set(Stance.High, Stance.Mid, Stance.Low))
+    // Mid loses only to High and High loses only to Low.
+    assert(!Stance.values.exists(s => opens("kenji").contains(s) && s.beats(Stance.Mid)))
+    assert(!Stance.values.exists(s => opens("hanzo").contains(s) && s.beats(Stance.High)))
+  }
+
   test("a move's frames run from the first to the last over its progress") {
     FighterData.moves.foreach { m =>
       (0 to 2).foreach { s =>

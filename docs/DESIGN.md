@@ -13,7 +13,7 @@ Decisions captured from planning. "Open" items are not decided yet.
 ## Stances and tells (slice 2)
 - Stances High, Mid, Low form a cycle (High beats Mid, Mid beats Low, Low beats High). A strike goes along the line of the attacker's stance, and a guard covers the line of the defender's stance.
 - Same stance guard: parry (attacker staggered). Stronger attacker stance breaks the guard. Matchup also changes the clean hit chance.
-- The standoff lets the player pick an opening stance against a visible opponent stance. The winning matchup starts ahead in initiative.
+- The standoff lets the player pick an opening stance; see "Secret standoff" below for what each side knows. The winning matchup starts ahead in initiative.
 - The opponent plans its next action as soon as it finishes the previous one, and that plan is drawn as a tell. Tell clarity will depend on player skill from slice 5, and feints can come later.
 
 ## Wounds, weapons and balance (slice 3)
@@ -204,3 +204,18 @@ Saves, story, campaign, multiplayer, mentors, projectile weapons, localisation, 
 
 ## Later
 Player versus player, campaign, mentors, more slots, more weapons including projectiles, gamepad, saves.
+
+## Secret standoff
+Both opening stances are chosen in secret and revealed together. The opponent's is drawn from the seed and the archetype's `openingStances` (`Duel.chooseOpponentOpening`) when the duel is created, and never looks at the player's choice. `Duel.shownOpponentStance` is `None` during the standoff and is the only way screens and texts may read it. The player's pick ends the standoff with one `StandoffEnded(player, opponent, edge)` event, which carries both stances and the edge, and the usual initiative rules follow. In-duel AI is unchanged: Kenji's counter style still reads the player's current stance after the standoff, and moment rules are untouched.
+
+Presentation: the opponent shows a neutral Mid pose (the same whatever he holds) with a "?" over his head. The tsuba stance buttons no longer ring the counter stance during the standoff. The reveal holds for about 1.2 s, with each stance named under its fighter's feet (gold for the side with the edge) and the caption naming his stance ("Kenji holds Low: your edge"). The tutorial's Sensei still opens in Low by script; the lesson says the real game hides it and gives no reason for the stance it asks for, so it does not hint at his (`LessonsSuite` checks the wording sentence by sentence). `FighterSpriteSuite` checks the canvas side on the scene node list: the same nodes for every stance and archetype, a "?" only during the standoff, and reveal labels that change with both stances and the edge.
+
+**Balance.** The old standoff let a player who read the visible stance take the counter every time (100% edge). The balance bots already opened in Mid, so the report numbers are unchanged. 400 seeds, default loadout, no techniques, reader / brawler win %, `informed` (old, always the counter) against `blind Mid` and a random blind pick (`BALANCE_REPORT=standoff`):
+
+| Opponent | reader informed / Mid / random | brawler informed / Mid / random | your edge, Mid / random | his edge, Mid / random |
+|---|---|---|---|---|
+| Kenji (Mid, Low) | 92.3 / 60.0 / 72.5 | 80.3 / 44.5 / 43.5 | 50.7 / 29.8 | 0 / 37.0 |
+| Akane (any) | 58.5 / 45.3 / 46.8 | 36.8 / 29.0 / 28.0 | 35.3 / 36.0 | 34.8 / 29.0 |
+| Hanzo (High, Mid) | 73.5 / 49.5 / 61.5 | 64.3 / 18.8 / 42.3 | 0 / 37.0 | 49.3 / 33.3 |
+
+Hiding the stance costs a player who used to peek 12 to 32 points of win rate as the reader and 8 to 46 as the brawler (Mid or random opening, depending on opponent). Opponents with a short list of opening stances can be learned over several duels: Kenji never opens High, so Mid never loses the standoff to him, and Hanzo never opens Low, so High never loses to him. That is the habit to read. No data was retuned.

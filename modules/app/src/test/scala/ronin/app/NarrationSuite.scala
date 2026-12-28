@@ -40,8 +40,9 @@ class NarrationSuite extends munit.FunSuite:
       List(Struck(Player, StrikeResult.Blocked)) -> "Kenji blocked you",
       List(Struck(Opponent, StrikeResult.Blocked)) -> "You blocked Kenji",
       List(Struck(Player, StrikeResult.Whiff)) -> "You missed",
-      List(StandoffEnded(Stance.High, Stance.Mid, Some(Player))) -> "You have the edge",
-      List(StandoffEnded(Stance.Mid, Stance.Mid, None)) -> "An even start",
+      List(StandoffEnded(Stance.High, Stance.Mid, Some(Player))) -> "Kenji holds Mid: your edge",
+      List(StandoffEnded(Stance.Mid, Stance.High, Some(Opponent))) -> "Kenji holds High: his edge",
+      List(StandoffEnded(Stance.Mid, Stance.Mid, None)) -> "Kenji holds Mid: even start",
       List(Moved(Player, 2)) -> "You moved",
       List(Guarded(Player), Waited(Opponent)) -> "You guard",
       List(StanceChanged(Opponent, Stance.Low)) -> "Kenji takes Low stance"

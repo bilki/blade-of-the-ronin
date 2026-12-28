@@ -15,7 +15,8 @@ import ronin.rules.FighterId.*
   * @param rules
   *   Optional rules for this duel, such as single-hit lethality.
   * @param standoff
-  *   True before the fight starts: the opponent's stance is visible and the player picks an opening stance.
+  *   True before the fight starts. Both fighters pick an opening stance in secret: the opponent's is already fixed
+  *   but hidden, and is revealed together with the player's when the player picks (`StandoffEnded`).
   * @param plan
   *   The opponent's next action, chosen in secret at the start of each round. The player only sees a tell of it, after
   *   committing.
@@ -56,6 +57,11 @@ final case class Duel(
     case Opponent => opponent
 
   def isOver: Boolean = winner.isDefined
+
+  /** The opponent's stance as far as the player may know it: nothing during the standoff. Every screen and text must use
+    * this (not `opponent.stance`) while `standoff` is true.
+    */
+  def shownOpponentStance: Option[Stance] = if standoff then None else Some(opponent.stance)
 
   /** Number of cells between the fighters. */
   def distance: Int = opponent.position - player.position
@@ -523,7 +529,15 @@ object Duel:
     val vital    = clean && (location == HitLocation.Head || location == HitLocation.Torso) && absorbed == 0
     if rules.lethalVitalHits && vital then target.health else math.min(capped, target.health)
 
-  /** A fresh duel in the standoff against `archetype`. The opponent's opening stance is drawn from its habits and is visible.
+  /** The opponent's opening stance: a draw from its habits (`Archetype.openingStances`), made from the seed alone. It never
+    * looks at the player's stance, so both sides choose in secret and the choices are revealed together.
+    */
+  def chooseOpponentOpening(archetype: Archetype, rng: Rng): (Rng, Stance) =
+    val (next, index) = rng.nextInt(archetype.openingStances.size)
+    (next, archetype.openingStances(index))
+
+  /** A fresh duel in the standoff against `archetype`. The opponent's opening stance is already chosen (see
+    * `chooseOpponentOpening`) but stays hidden until the player picks: screens must use `shownOpponentStance`.
     * The fighter with more agility wins ties, otherwise a coin decides.
     */
   def initial(
@@ -534,9 +548,9 @@ object Duel:
       moments: Boolean = false
   ): Duel =
     val (rng1, coin)   = Rng(seed).nextInt(2)
-    val (rng2, stance) = rng1.nextInt(archetype.openingStances.size)
+    val (rng2, stance) = chooseOpponentOpening(archetype, rng1)
     val player         = Fighter.from(loadout, Balance.PlayerStart, Stance.Mid)
-    val opponent       = Fighter.from(archetype.loadout, Balance.OpponentStart, archetype.openingStances(stance))
+    val opponent       = Fighter.from(archetype.loadout, Balance.OpponentStart, stance)
     val tieWinner =
       if player.stats.agility > opponent.stats.agility then Player
       else if player.stats.agility < opponent.stats.agility then Opponent
@@ -545,7 +559,7 @@ object Duel:
     Duel(player, opponent, tieWinner, rng2, winner = None, rules = rules, standoff = true, plan = Wait, archetype = archetype, lastOpponentAction = Wait,
          moments = Option.when(moments)(MomentState.fresh(seed)))
 
-  /** Ends the standoff with the player's opening stance. The stance that beats the other starts ahead in initiative,
+  /** Ends the standoff with the player's opening stance, and reveals both stances together in the `StandoffEnded` event. The stance that beats the other starts ahead in initiative,
     * so it strikes first in the first round. The opponent then commits, in secret, to its first action.
     */
   def chooseOpeningStance(duel: Duel, stance: Stance): Either[String, (Duel, List[Frame])] =

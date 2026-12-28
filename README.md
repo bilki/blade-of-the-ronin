@@ -53,7 +53,7 @@ Each card also shows how your current build meets that opponent: how many ordina
 
 **Status bar.** Along the top, as in fighting games: health bars grow from the centre, with balance (teal) under them and armour (bronze) beside it; the bar flashes when a fighter is off balance. Under each name is the wound figure. The lead meter below shows whose cut would land first if both of you struck now: clock plus strike cost, so armour, a heavy weapon or wounded arms slow you even when you lead on the clock. The needle leans toward that fighter, by the lead in ticks (shown beside it; on a tie the tie winner cuts first). It sits in a gold end zone only when a fighter is more than 20 ticks behind on the clock and sits the round out. It moves once per round, and the words over it say what moved it ("You strike 30 · Kenji guard 20"), or, while you read a strike tell, whose cut would land first. While you read a tell, the box over the opponent shows it, with a bar for how often your reads are right.
 
-**Standoff.** The opponent's stance is visible. Pick your opening stance. Stances form a cycle: **High beats Mid, Mid beats Low, Low beats High**. If your stance beats theirs, you start ahead in initiative.
+**Standoff.** Both fighters pick an opening stance in secret. The opponent's is not shown (a "?" stands over him, and nothing on the controls hints at a counter), and he chooses without looking at yours, from habits that differ by opponent and the duel's seed. Pick yours; then both are revealed together, with who has the edge. Stances form a cycle: **High beats Mid, Mid beats Low, Low beats High**. If your stance beats theirs, you start ahead in initiative. The cards on the opponent screen describe habits in words only. Once the duel is running, his stance is visible as usual.
 
 **The fight.** Fighters stand on a line of 10 cells. Each fighter has 3 health. Reduce the opponent to 0 to win.
 
@@ -212,7 +212,7 @@ To see what the game costs a device, open it with `?debug=perf`. A line at the t
 
 ## Balance report
 
-`BALANCE_REPORT=1 sbt "rules/testOnly ronin.rules.tools.BalanceReportSuite"` plays thousands of simulated duels and prints win rates for every weapon and armour pair, for attribute spreads, and for each attribute raised to 5 against each one lowered to 1, against all three opponents. It uses three player styles: one that reacts to strike tells, one that only walks in and strikes, and one that feints half the time. It takes a few seconds and is skipped in normal test runs. Run it after changing the data files.
+`BALANCE_REPORT=1 sbt "rules/testOnly ronin.rules.tools.BalanceReportSuite"` plays thousands of simulated duels and prints win rates for every weapon and armour pair, for attribute spreads, and for each attribute raised to 5 against each one lowered to 1, against all three opponents. It uses three player styles: one that reacts to strike tells, one that only walks in and strikes, and one that feints half the time. It takes a few seconds and is skipped in normal test runs. Run it after changing the data files. `BALANCE_REPORT=standoff` prints only the secret-standoff comparison (win rate and standoff edge odds against each opponent, for a player who sees his stance as before and for blind openings).
 
 ## Editing game data
 
