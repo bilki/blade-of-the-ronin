@@ -257,6 +257,10 @@ The integration tests (`modules/server/src/it`) create their own throwaway datab
 
 The HTTP API (JSON, bearer tokens, CORS) and the duel WebSocket (first message `auth`) are described in `docs/DESIGN.md`.
 
+## Developer notes: balance audit of online duels
+
+`sbt "tools/run audit dir:PATH"` (or `bundle:FILE`, or `db` with the `DB_*` variables of the server) replays every stored duel log with the pinned rules and prints win rates per weapon, armour and attribute split, weapon and stance matchups, seats, rounds, timeouts, decision times and moments. `sbt "tools/run export-logs db --out logs.bundle"` writes the finished logs into one compressed file. See `docs/DESIGN.md`.
+
 ## Developer notes: the hidden `pvp` feature
 
 Player against player is switched off in the client until the owner says otherwise: `?features=pvp` turns it on (see `docs/DESIGN.md`, "Player against player"). The server is `modules/server`. To try it locally:

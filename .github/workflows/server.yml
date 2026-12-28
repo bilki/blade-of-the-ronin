@@ -8,6 +8,7 @@ on:
       - "modules/server/**"
       - "modules/protocol/**"
       - "modules/rules/**"
+      - "modules/tools/**"
       - "assets/data/**"
       - "build.sbt"
       - "project/**"
@@ -18,6 +19,7 @@ on:
       - "modules/server/**"
       - "modules/protocol/**"
       - "modules/rules/**"
+      - "modules/tools/**"
       - "assets/data/**"
       - "build.sbt"
       - "project/**"
@@ -64,6 +66,6 @@ jobs:
           TEST_DB_PORT: "5432"
           TEST_DB_USER: postgres
           TEST_DB_PASSWORD: ci-only-password
-        run: sbt -batch server/IntegrationTest/test
+        run: sbt -batch server/IntegrationTest/test tools/test
       - name: Build the server package
         run: sbt -batch server/Docker/stage

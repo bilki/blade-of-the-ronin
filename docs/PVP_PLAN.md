@@ -1,6 +1,6 @@
 # Player against player: plan
 
-Status: being built, phase by phase (see [Phases](#phases) and [Decisions made while building](#decisions-made-while-building)). Player against player is hidden in the client behind the `pvp` feature, off until the owner says otherwise. It records the decisions taken and the work in order, so specs can be written per phase.
+Status: all seven phases are built (see git history); hidden in the client, off until the owner says otherwise. Built phase by phase (see [Phases](#phases) and [Decisions made while building](#decisions-made-while-building)). Player against player is hidden in the client behind the `pvp` feature, off until the owner says otherwise. It records the decisions taken and the work in order, so specs can be written per phase.
 
 ## Decisions taken
 

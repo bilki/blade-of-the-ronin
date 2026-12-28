@@ -148,11 +148,14 @@ lazy val app = (project in file("modules/app"))
 
 // Asset generators and checks, run on the JVM: `sbt "tools/run <command> [--check]"`, see ronin.tools.Main.
 lazy val tools = (project in file("modules/tools"))
+  .dependsOn(rules.jvm)
   .settings(
     name := "ronin-tools",
     publish / skip := true,
     libraryDependencies ++= Seq(
       "com.lihaoyi"   %% "ujson" % ujsonVersion,
+      // The audit reads the server's database (read only, plain JDBC).
+      "org.postgresql" % "postgresql" % postgresVersion,
       "org.scalameta" %% "munit" % munitVersion % Test
     ),
     // Run from the repository root, in its own JVM, so paths like assets/ resolve and sys.exit sets the exit code.
