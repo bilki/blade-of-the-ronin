@@ -1,11 +1,13 @@
 package ronin.game
 
 import indigo.*
+import ronin.rules.Armour
 import ronin.rules.Duel
 import ronin.rules.DuelEvent
 import ronin.rules.FighterId
 import ronin.rules.Stance
 import ronin.rules.StrikeResult
+import ronin.rules.Weapon
 
 /** The fighters' sprites (drawn by `sbt "tools/run fighters"`): which sheet a fighter wears, which move it plays, and the frame.
   *
@@ -19,10 +21,14 @@ object FighterSprite:
 
   /** The sheet for a fighter: the player's in its weapon and armour, an opponent's in its own colour. */
   def sheet(duel: Duel, id: FighterId): String =
-    val f     = duel.fighter(id)
-    val who   = if id == FighterId.Player then "player" else duel.archetype.id
-    val name  = s"fighter-$who-${f.weapon.id}-${f.armour.id}"
-    if FighterData.sheets.contains(name) then name else s"fighter-player-${f.weapon.id}-${f.armour.id}"
+    val f   = duel.fighter(id)
+    val who = if id == FighterId.Player then "player" else duel.archetype.id
+    sheetFor(who, f.weapon, f.armour)
+
+  /** The sheet of `who` ("player" or an archetype id) in this gear. Without its own, the player's sheet in that gear. */
+  def sheetFor(who: String, weapon: Weapon, armour: Armour): String =
+    val name = s"fighter-$who-${weapon.id}-${armour.id}"
+    if FighterData.sheets.contains(name) then name else s"fighter-player-${weapon.id}-${armour.id}"
 
   def stanceRow(s: Stance): Int = s match
     case Stance.High => 0

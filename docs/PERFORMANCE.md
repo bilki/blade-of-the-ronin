@@ -11,6 +11,8 @@ node scripts/measure-site.mjs                 # bytes per type, then timings (ab
 node scripts/measure-site.mjs --sizes-only    # bytes only, no browser
 node scripts/measure-site.mjs --runs 5 --json out.json
 scripts/lighthouse.sh out.json                # Lighthouse, simulated mobile, needs network for npx
+node scripts/measure-lazy.mjs --dist dist     # lazy loading: title, game ready, memory, wait for a duel
+node scripts/measure-preload.mjs --dist dist  # preload hints: reuse per URL, FCP, title and ready timings
 ```
 
 The script needs Playwright's Chromium: `PLAYWRIGHT_BROWSERS_PATH` or `CHROMIUM_PATH` as for the e2e suite, with
@@ -283,7 +285,9 @@ method as above; "before audio" is the table in the previous section:
 | phone | Fast 3G | 4654 | 4654 | 18533 | 14941 | | 2006.2 |
 | phone | 4G | 1077 | 1052 | 3800 | 3170 | | 2006.2 |
 
-The title time does not move because the audio is fetched after the title shows. Time until every asset has loaded
+The two totals in this section (2,010.0 sent over the run, 2,006.2 in the timing table) come from two different
+runs of the measurement scripts on the same `dist/`, 0.2 % apart; they were not reconciled, so read them as one value
+of about 2,008 KB. The title time does not move because the audio is fetched after the title shows. Time until every asset has loaded
 drops by about 3.5 s on Fast 3G (19 %) and 0.6 s on 4G. KB total before audio is from the Closure-only table (2,932.7)
 and does not include the PNG8 step, so it is not comparable; use "total sent" above for that. The sandbox caveat
 applies to all timings.
@@ -302,3 +306,250 @@ it has audio specs for the shared context, battle sounds, menu clicks, mute and 
   A listening pass on a real phone is still worth doing, mostly for the whiff and the music's top end.
 - **Loop seam in a browser**: the decoded length is exactly 48.00 s and the e2e specs see the loops start, but the seam
   was not inspected by ear or by waveform in a browser.
+
+## Lazy asset loading
+
+The game used to load every sheet, sound and picture when it booted (`withAssets(...)`, 46 requests). It now boots
+with a small set and loads the rest in bundles, just before a duel needs it.
+
+### What Indigo 0.22.0 does (read from the 0.22.0 sources)
+
+Checked in `indigo`, `indigo-extras` and `tyrian-indigo-bridge` 0.22.0 (the `-sources.jar` files on Maven Central).
+
+- `indigoextras.subsystems.AssetBundleLoader[Model]` is a sub-system, added with `BootResult.withSubSystems`. It takes
+  `AssetBundleLoaderEvent.Load(key: BindingKey, assets: Set[AssetType])` (a command, also a `SubSystemEvent`) and answers
+  with `Started(key)`, `LoadProgress(key, percent, completed, total)`, then `Success(key)` or `Failure(key, message)`
+  as global events. `Retry(key)` exists too.
+- The loader sends one `AssetEvent.LoadAsset(asset, BindingKey(path), makeAvailable = false)` per file (downloaded, not
+  yet usable). When all have answered it sends one `LoadAssetBatch(assets, key, makeAvailable = true)`. That loads the
+  files again (the HTTP cache serves them), builds one `AssetCollection` and pushes `IndigoSystemEvent.Rebuild`.
+  `Success(key)` comes after the rebuild, so when it arrives the assets can be drawn and played at once.
+  A failed file gives `Failure` only after every file of the bundle has answered. Nothing is made available then,
+  not even the files that did load.
+- A rebuild (`GameEngine.rebuildGameLoop(firstRun = false)`) locks the loop for a frame, merges the new files into the
+  accumulated collection, adds the new sounds to the same `AudioPlayer` (so lazily loaded sounds and music use the
+  same sound system, and the page's shared `AudioContext` from `AudioShim` still applies), runs `setup` again,
+  and builds all texture atlases again from everything loaded so far. The model, view model and sub-system state are
+  kept. Nothing is ever removed from the collection, so memory only grows within a session.
+- Each fighter sheet (768x3168) gets an atlas of its own, 4096x4096. At 4 bytes a pixel that is 64 MiB of texture per
+  sheet, whatever the PNG weighs. The stage, fonts and moment sprites share one small atlas.
+- A bitmap that is not in the collection makes Indigo throw ("Failed to find texture ref + offset"), which stops the
+  game loop. That is why a duel never starts before its sheets are in (see `AssetLoading`).
+- The loader keeps a bundle under its key for good. `Retry(key)` re-requests the files but reuses the old record, whose
+  failed entries are still marked failed, so a retry can report a second `Failure` before the files come back. The shell
+  therefore uses a new key (`assets-1`, `assets-2`, ...) for every attempt and ignores answers for other keys. A late
+  success of an old attempt makes one extra rebuild, and only on the retry path.
+- Not verified: Safari/iOS (Chromium only).
+
+### Checks run on the lazy asset build
+
+`sbt -batch test buildSite` (rules, game, app including `StartGateSuite`, tools), the generated-file checks including
+`sounds --check`, and the full Playwright suite on the built `dist/`: 130 passed, 8 skipped (2 by design, 6 phone
+samples), 0 failed, 10.3 min. The spec for a hidden tab fails when the hidden-tab guard is removed.
+
+### What loads when
+
+`DuelAssets` (game module) splits the old list into parts. Every asset is in exactly one part, a test checks that the
+parts together equal the old list, and that every sheet `FighterSprite.sheet` can return is in exactly one part.
+
+| part | contents | loaded |
+|---|---|---|
+| `boot` | fonts, stage, menu music, click, the stand-in duel's two sheets (player katana unarmoured, Kenji) | with the game |
+| `duel` | duel music, the nine duel sounds | loadout screen |
+| `sheet:<name>` | one fighter sheet | player's sheet on the loadout screen (it follows weapon and armour), every opponent's on the opponent screen, Sensei's by the tutorial |
+| `moments` | moment sprites and sounds | only with `?features=moments`: title (it offers Practice), loadout and practice screens |
+
+The moments are not in the duel bundle when the feature is off, which is how the game is shipped, so they cost nothing.
+`AssetLoading` (app module, pure and tested) asks for what the current screen wants, one bundle at a time, and
+replaces the want when it changes. Flicking through weapons does not load every sheet on the way. A duel, the
+tutorial or a practice moment waits for its parts: a loading line shows, and a failure (or 45 s without an answer)
+shows an error with Retry and Cancel. After a failure the same want is not tried again by itself.
+
+The game tells the shell a bundle is loaded two frames after Indigo's `Success`, not at once. The rebuild is followed
+by a long first draw that uploads the new atlases (240 ms on the desktop in the sandbox, after a 390 ms rebuild). A
+practice moment started inside that stall failed the touch e2e spec under parallel load (2 of 3 runs). With the two
+frames and the title prefetch below it passed 6 of 6 runs. The attack moment's touch spec stays flaky under the full
+suite's load on the previous commit too (1 of 6 failed there, same frame rate during the moment, about 20 fps in
+software WebGL), so a rare failure of it is not caused by the lazy loading. With moments on, the title screen also fetches the practice parts, because it offers
+Practice.
+
+### Measured
+
+`node scripts/measure-lazy.mjs --dist <dir>` on the previous commit (`perf/shrink-bundle`) and on this one. Cold loads,
+HTTP cache on, median of 3, sandbox Chromium with software WebGL, so the timings are indicative only (see the caveat
+above). KB are bytes on the wire. "Game ready" is the moment the title's Tutorial button turns from "Loading..." to
+"Tutorial". "Wait for duel" is the time from pressing Duel against Akane to the standoff, with 0 ms (worst case, the
+bundles are not there yet) or 4 s spent on the opponent screen. GPU texture memory is the sum of edge x edge x 4 of
+the atlases Indigo logs, an estimate and not a reading of the GPU.
+
+| | before | after |
+|---|---:|---:|
+| requests until quiet at the title | 46 | 13 |
+| KB at quiet on the title screen (the title itself: 579.3 before, 589.7 after, see below) | 2,007.5 | 958.5 |
+| JS heap at the title | 12-13 MB | 13 MB |
+| GPU textures at the title | 848 MB (13 sheet atlases) | 132 MB (2 sheets) |
+| GPU textures at the duel against Akane | 848 MB | 260 MB (4 sheets) |
+| asset builds at a duel (1 at boot) | 1 | 3 |
+
+| profile | network | game ready before | game ready after | wait for duel after (0 ms / 4 s) | before |
+|---|---|---:|---:|---:|---:|
+| desktop | Fast 3G | 17,137 | 8,255 | 5,973 / 1,954 | 216 |
+| desktop | 4G | 5,015 | 1,923 | 2,469 / 293 | 117 |
+| phone (4x CPU) | Fast 3G | 21,850 | 9,911 | 8,010 / 3,895 | 347 |
+| phone (4x CPU) | 4G | 10,128 | 3,683 | 4,607 / 381 | 357 |
+
+The "game ready before" figure differs a little between this section (17,137) and the final comparison below (17,108):
+different sessions of the same build, 0.2 % apart, which is run-to-run noise. The final comparison is the one to quote.
+
+The time until the title shows (4.4 s on Fast 3G) does not change: it waits for `main.js`. What changes is when the
+game is ready (the Tutorial button), by about half, and the memory. The price is a wait before the first duel with a
+sheet that is not loaded yet. A player who spends a few seconds on the opponent screen (the cards need reading) waits
+about 0.3 s on 4G and 2 to 4 s on Fast 3G for the rest, and someone who taps through at once waits 2.5 to 8 s. Each
+bundle also costs one atlas rebuild (about 0.1 to 0.3 s on the desktop, more under the 4x CPU slowdown).
+
+Choices and limits:
+
+- The opponent screen loads all opponents' sheets, not only the one that will be picked, so a pick does not wait on the
+  network. That costs up to two 64 MiB atlases that are not drawn. Loading only on pick would save the memory and add
+  a visible wait of one bundle to every first duel against each opponent.
+- Loaded sheets are never released (Indigo 0.22.0 has no way to), so a session that tries every gear ends where the old
+  build started: 848 MB of atlases.
+- The bundle is one request group, so one failed file fails the group and it is retried whole (the files that did
+  load come from the HTTP cache).
+- The service worker was left out of scope.
+
+## Preload hints and a non-blocking main.js
+
+Tried after the lazy loading: `<link rel="preload">` for the boot assets, and `main.js` loaded with `defer`. Neither
+is in the shipped `index.html`. This section has the numbers.
+
+### How Indigo asks for each kind of asset
+
+Read from `indigo/platform/assets/AssetLoader.scala` (0.22.0) and confirmed with CDP (`Network.requestWillBeSent`):
+
+| asset | Indigo's request | request seen in Chromium | matching preload |
+|---|---|---|---|
+| fonts as images (`kenzan-*.png`), stage, fighter sheets | `document.createElement("img")`, `img.src = path`, no `crossOrigin` | Image, priority Low | `as="image"`, no `crossorigin` |
+| music and sounds | `fetch(path)`, then `arrayBuffer()` and `decodeAudioData` | Fetch, priority High | `as="fetch" crossorigin` |
+| `kenzan-*.woff` | not Indigo: `@font-face` in `style.css`, requested when the Tyrian shell renders text | Font, VeryHigh | `as="font" type="font/woff" crossorigin` |
+
+`as="fetch"` needs `crossorigin` because `fetch()` uses the "same-origin" credentials mode and a preload without the
+attribute uses "include". With the attribute missing on the two audio preloads Chromium fetched both files twice
+(`e2e/tests/preload.spec.ts` fails on that page: 2 requests for `music-menu.mp3`).
+
+### Are the preloads reused?
+
+`node scripts/measure-preload.mjs --dist <dir>` loads the page cold under each profile and network and checks every
+`<link rel="preload">` in `index.html`: the number of network requests per URL from CDP, the resource timing entries
+(`initiatorType`, `transferSize`) and any console message about an unused preload. With all ten boot assets
+preloaded (2 woff, 4 images, 2 sheets, menu music, click), in every run on both profiles and both networks:
+
+- each URL got exactly one request (13 requests in the whole load, the same as without preloads);
+- resource timing has one entry per URL, `initiatorType` `link`, `transferSize` equal to the file;
+- no "preloaded but not used" warning, even at Fast 3G where Indigo asks for the files about 4.5 s after the page
+  starts, because `main.js` has to arrive first.
+
+So Chromium does hand the preloaded response to Indigo's own `img` and `fetch` requests. Reuse was not the problem.
+
+### Do they help? No, they delay the title
+
+Median of 3 cold loads (HTTP cache on), ms. FCP and title are about equal because the page is empty until `main.js`
+runs. "Ready" is the moment the Tutorial button leaves "Loading...". Sandbox timings, see the caveat at the top.
+
+| variant | desktop Fast 3G FCP / title / ready | desktop 4G | phone Fast 3G | phone 4G |
+|---|---|---|---|---|
+| none (shipped) | 4468 / 4464 / 8243 | 816 / 814 / 1920 | 4752 / 4752 / 9865 | 1100 / 1101 / 3600 |
+| fonts only (2 woff) | 4508 / 4502 / 8350 | 832 / 827 / 2037 | 4784 / 4784 / 9967 | 1108 / 1108 / 3590 |
+| `defer` on `main.js` | 4456 / 4451 / 8245 | 816 / 814 / 1969 | 4732 / 4729 / 9827 | 1100 / 1097 / 3591 |
+| all 10 boot assets | 6516 / 6513 / 7234 | 1140 / 1137 / 1844 | 6788 / 6787 / 8822 | 1460 / 1956 / 3542 |
+| all 10, `fetchpriority="low"` | 6516 / 6512 / 7245 | 1144 / 1141 / 1866 | 6784 / 6784 / 8758 | 1440 / 1459 / 3497 |
+| all 10, links after the script | 6520 / 6518 / 7244 | 1144 / 1138 / 1855 | not run | not run |
+
+- **All boot assets:** the title comes 2.05 s later on Fast 3G (4.46 s to 6.51 s, +46 %) and 0.32 s later on desktop
+  4G. Game ready improves by 1.0 s on Fast 3G (12 %) and by 0.08 s on 4G. The bytes before the title go from 590 KB
+  to 959 KB: the 370 KB of sheets and menu music share the pipe with `main.js` (584 KB gzip), and the title waits for
+  `main.js`. `fetchpriority="low"` and moving the links below the script do not change this, so Chromium's emulated
+  network shares bandwidth whatever the priority. A faster title is the point of this work, so this was dropped.
+- **Fonts only:** no gain, within noise (+40 ms desktop Fast 3G). The woff files are 7 KB, they are requested at
+  the same time as the title renders either way, and the title does not wait for them.
+- **`defer`:** no change (4451 against 4464 ms, 4G equal to the ms). The script already sits at the end of `<body>`,
+  the preload scanner starts its download from the first byte of the HTML, and Tyrian's `launch("app")` runs the same
+  after parsing in both cases. Nothing was moved off the critical path. The risk (the startup relying on running
+  before `DOMContentLoaded`) was not tested further, as there is no gain to buy with it.
+
+Decision: no preload hints and no `defer`; `index.html` is unchanged. Preloads for the assets that load after the
+title would need a trigger from the page, which is what Indigo's own request is.
+
+`e2e/tests/preload.spec.ts` guards the current state: every boot asset is requested exactly once, any preload hint
+that gets added must be fetched once and exist, and the walk from title to duel makes no failed request and logs no
+console error or preload warning.
+
+## Result: baseline, branch B and branch C
+
+Three builds: **baseline** `origin/main` (555a74f), **B** `perf/shrink-bundle` (ce58555: Closure Compiler, indexed
+PNGs, half-rate audio), **C** `perf/lazy-assets` (B plus lazy bundles). Built with `sbt buildSite` and measured with
+`scripts/measure-site.mjs --sizes-only` and `scripts/measure-preload.mjs` in one session.
+
+### Bytes in `dist/` by type, KB
+
+| type | baseline raw | baseline gzip | B raw | B gzip | C raw | C gzip |
+|---|---:|---:|---:|---:|---:|---:|
+| .js | 8,541.8 | 955.6 | 2,399.3 | 573.2 | 2,442.2 | 583.4 |
+| .png | 1,001.9 | 854.0 | 744.1 | 687.4 | 744.1 | 687.4 |
+| .mp3 | 938.9 | 850.6 | 469.8 | 451.6 | 469.8 | 451.6 |
+| .wav | 399.8 | 387.4 | 200.2 | 195.3 | 200.2 | 195.3 |
+| .md | 96.1 | 9.8 | 96.1 | 9.8 | 96.1 | 9.8 |
+| .css | 22.1 | 5.3 | 22.1 | 5.3 | 22.9 | 5.5 |
+| .woff | 6.5 | 6.3 | 6.5 | 6.3 | 6.5 | 6.3 |
+| .html | 0.3 | 0.2 | 0.3 | 0.2 | 0.3 | 0.2 |
+| other | 0.8 | 0.5 | 0.8 | 0.5 | 0.8 | 0.5 |
+| total | 11,008.2 | 3,069.8 | 3,939.2 | 1,929.7 | 3,983.0 | 1,940.1 |
+
+Gzip is level 9 of every file; the server compresses only text (js, css, html, md), so the wire size of png, mp3,
+wav and woff is the raw size. C adds 43 KB of raw JavaScript (the asset loading state, `DuelAssets`, the loading
+overlay) and 0.8 KB of CSS. The bytes on disk are the same as B because lazy loading moves files in time, it does
+not remove any.
+
+### Bytes on the wire, requests and timings
+
+HTTP cache on, cold context per run, median of 3. "KB at title" is the sum of `encodedDataLength` (headers
+included) of the responses finished when the Tutorial button first exists. "KB at quiet" is everything after the
+network has been idle for 2 s with the game ready (title screen only, no duel). "Ready" is the Tutorial button turning
+from "Loading..." to "Tutorial". Phone is the Galaxy S24 landscape descriptor with 4x CPU slowdown.
+
+| profile | network | build | FCP ms | title ms | ready ms | KB at title | KB at quiet | requests |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| desktop | Fast 3G | baseline | 6,576 | 6,572 | 24,063 | 961.8 | 3,316.4 | 46 |
+| desktop | Fast 3G | B | 4,392 | 4,390 | 17,108 | 579.3 | 2,007.5 | 46 |
+| desktop | Fast 3G | C | 4,460 | 4,457 | 8,253 | 589.7 | 958.8 | 13 |
+| desktop | 4G | baseline | 1,208 | 1,207 | 6,171 | 968.6 | 3,316.4 | 46 |
+| desktop | 4G | B | 804 | 803 | 4,996 | 586.2 | 2,007.5 | 46 |
+| desktop | 4G | C | 816 | 812 | 1,929 | 589.7 | 958.8 | 13 |
+| phone | Fast 3G | baseline | 6,836 | 6,835 | 28,741 | 961.8 | 3,316.4 | 46 |
+| phone | Fast 3G | B | 4,648 | 4,648 | 21,754 | 579.3 | 2,007.5 | 46 |
+| phone | Fast 3G | C | 4,736 | 4,741 | 9,856 | 589.7 | 958.8 | 13 |
+| phone | 4G | baseline | 1,512 | 1,514 | 10,971 | 968.6 | 3,316.4 | 46 |
+| phone | 4G | B | 1,076 | 1,117 | 9,958 | 586.2 | 2,007.5 | 46 |
+| phone | 4G | C | 1,140 | 1,144 | 3,765 | 596.5 | 958.8 | 13 |
+
+Reading it:
+
+- **Title against B: not earlier, about 60 to 70 ms later** (4,390 to 4,457 ms desktop Fast 3G, 803 to 812 ms desktop
+  4G, 1,117 to 1,144 ms phone 4G). C's `main.js` is 10 KB bigger gzip, and the title waits for it. This is the
+  honest result: lazy loading and the preload experiment did not make the title earlier than B. Against the
+  baseline the title is 32 % earlier on desktop Fast 3G (6,572 to 4,457 ms), all of it from the smaller `main.js`
+  in B.
+- **Ready (the whole game usable) is where C wins:** 17.1 s to 8.3 s (-52 %) on desktop Fast 3G, 5.0 s to 1.9 s
+  on desktop 4G, 21.8 s to 9.9 s on phone Fast 3G, 10.0 s to 3.8 s on phone 4G. Against the baseline: 24.1 s to
+  8.3 s and 28.7 s to 9.9 s on Fast 3G.
+- **KB until quiet:** 3,316 to 2,008 to 959. The 1.05 MB between B and C is loaded only when a duel needs it.
+  The wait that moves there is the first duel (2.5 to 8 s if the player does not pause on the opponent screen, see
+  "Lazy asset loading").
+- FCP matches the title within a few ms in every row: the page is blank until `main.js` has run.
+
+### Sandbox caveat
+
+Chromium here renders WebGL in software and shares its CPU, so absolute timings are not those of a device and run to
+run noise is a few hundred ms (the title differences between B and C are inside that). The throttling is Chromium's
+emulation (latency plus a bandwidth cap shared by all requests; the CPU factor is a multiplier on the main thread).
+Compare rows from one session. Byte counts are exact. Safari and iOS were not measured.

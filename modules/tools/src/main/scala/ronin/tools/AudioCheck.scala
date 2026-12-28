@@ -30,6 +30,7 @@ object AudioCheck:
       val name  = path.getFileName.toString.stripSuffix(".wav")
       val sound = Wav.decode(JFiles.readAllBytes(path))
       if sound.bits != 16 || sound.channels != 1 then fail(name, "must be 16-bit mono")
+      else if sound.rate != Sounds.FileRate then fail(name, s"sample rate is ${sound.rate} Hz, expected ${Sounds.FileRate} Hz (run sbt \"tools/run sounds\")")
       else
         val data      = sound.samples
         val n         = data.length

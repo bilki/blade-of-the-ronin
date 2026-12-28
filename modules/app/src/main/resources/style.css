@@ -278,3 +278,12 @@ button { font: inherit; padding: 12px 18px; min-height: 44px; background: #a4161
 .title-buttons button.title-practice { background: #2b2420; border: 1px solid #4aa3a2; color: #4aa3a2; }
 .shell.on-practice-play .menu-button { display: none; }
 @media (orientation: portrait) { .practice { display: none; } }
+
+/* Shown while a duel, the tutorial or a practice moment waits for its sheets and sounds (AssetLoading). */
+.assets-status { position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, 0.7); display: flex; align-items: center; justify-content: center; }
+.assets-box { background: #1f1a16; border: 1px solid #f2c14e; padding: 10px 16px; max-width: min(80%, 420px); text-align: center; }
+.assets-text { margin: 0 0 6px; font-family: var(--brush-family); color: #f2c14e; font-size: var(--brush); }
+.assets-detail { margin: 0 0 8px; font-size: var(--small); opacity: 0.6; }
+.assets-buttons { display: flex; gap: 8px; justify-content: center; }
+.assets-buttons button { font-family: var(--brush-family); min-height: 40px; padding: 4px 14px; background: #2b2420; border: 1px solid #5c4a1f; font-size: var(--brush); }
+.assets-buttons button.primary { background: #a4161a; border-color: #e06a4a; }
