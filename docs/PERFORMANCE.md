@@ -341,6 +341,12 @@ Checked in `indigo`, `indigo-extras` and `tyrian-indigo-bridge` 0.22.0 (the `-so
   success of an old attempt makes one extra rebuild, and only on the retry path.
 - Not verified: Safari/iOS (Chromium only).
 
+### Checks run on the lazy asset build
+
+`sbt -batch test buildSite` (rules, game, app including `StartGateSuite`, tools), the generated-file checks including
+`sounds --check`, and the full Playwright suite on the built `dist/`: 130 passed, 8 skipped (2 by design, 6 phone
+samples), 0 failed, 10.3 min. The spec for a hidden tab fails when the hidden-tab guard is removed.
+
 ### What loads when
 
 `DuelAssets` (game module) splits the old list into parts. Every asset is in exactly one part, a test checks that the
@@ -379,7 +385,7 @@ the atlases Indigo logs, an estimate and not a reading of the GPU.
 | | before | after |
 |---|---:|---:|
 | requests until quiet at the title | 46 | 13 |
-| KB at the title | 2,007.5 | 958.5 |
+| KB at quiet on the title screen (the title itself: 579.3 before, 589.7 after, see below) | 2,007.5 | 958.5 |
 | JS heap at the title | 12-13 MB | 13 MB |
 | GPU textures at the title | 848 MB (13 sheet atlases) | 132 MB (2 sheets) |
 | GPU textures at the duel against Akane | 848 MB | 260 MB (4 sheets) |
@@ -391,6 +397,9 @@ the atlases Indigo logs, an estimate and not a reading of the GPU.
 | desktop | 4G | 5,015 | 1,923 | 2,469 / 293 | 117 |
 | phone (4x CPU) | Fast 3G | 21,850 | 9,911 | 8,010 / 3,895 | 347 |
 | phone (4x CPU) | 4G | 10,128 | 3,683 | 4,607 / 381 | 357 |
+
+The "game ready before" figure differs a little between this section (17,137) and the final comparison below (17,108):
+different sessions of the same build, 0.2 % apart, which is run-to-run noise. The final comparison is the one to quote.
 
 The time until the title shows (4.4 s on Fast 3G) does not change: it waits for `main.js`. What changes is when the
 game is ready (the Tutorial button), by about half, and the memory. The price is a wait before the first duel with a
