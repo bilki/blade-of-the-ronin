@@ -35,6 +35,23 @@ final class Routes(
 
   private val log = LoggerFactory.getLogger("http")
   private val connIds = new AtomicLong(0)
+  private val sockets = scala.collection.mutable.Map.empty[String, Int]
+
+  /** Counts a socket of this address, or says no when it has too many. */
+  private def claim(address: String): Boolean = sockets.synchronized {
+    val n = sockets.getOrElse(address, 0)
+    if n >= SocketsPerIp then false
+    else
+      sockets(address) = n + 1
+      true
+  }
+
+  private def release(address: String): Unit = sockets.synchronized {
+    sockets.get(address) match
+      case Some(n) if n > 1 => sockets(address) = n - 1
+      case _                => sockets.remove(address)
+    ()
+  }
 
   private def json(status: Status, body: String): IO[Response[IO]] =
     IO.pure(Response[IO](status).withEntity(body).withContentType(`Content-Type`(MediaType.application.json)))
@@ -44,7 +61,8 @@ final class Routes(
 
   private def ip(req: Request[IO]): String =
     val forwarded =
-      if config.trustProxy then req.headers.get(ci"X-Forwarded-For").map(_.head.value.split(",").head.trim) else None
+      // Behind one trusted proxy the last entry is the address that proxy saw. Earlier entries are whatever the client wrote.
+      if config.trustProxy then req.headers.get(ci"X-Forwarded-For").map(_.head.value.split(",").last.trim).filter(_.nonEmpty) else None
     forwarded.orElse(req.remoteAddr.map(_.toString)).getOrElse("unknown")
 
   /** The body as text, at most `MaxBody` bytes. */
@@ -173,7 +191,8 @@ final class Routes(
         case Left(e) => error(Status.PayloadTooLarge, e)
         case Right(text) =>
           parsed(text)(v => (v("id").str, v("code").str)) { (id, code) =>
-            limited(recoverLimit, s"ip:${ip(req)}", s"player:${Codes.clean(id)}") {
+            // By address only: a limit per ID would let anyone who knows an ID lock its owner out of recovery.
+            limited(recoverLimit, s"ip:${ip(req)}") {
               accounts.recover(id, code).flatMap {
                 case None        => error(Status.Unauthorized, "That ID and code do not match, or the code was used")
                 case Some(grant) => json(Status.Ok, Wire.writeSession(grant))
@@ -219,17 +238,27 @@ final class Routes(
   def socket(wsb: WebSocketBuilder2[IO]): HttpRoutes[IO] = HttpRoutes.of[IO] {
     case req @ GET -> Root / "api" / "duels" / duelId / "ws" =>
       val origin = req.headers.get(ci"Origin").map(_.head.value)
+      val address = ip(req)
       if origin.exists(o => !config.allowedOrigins.contains(o)) then error(Status.Forbidden, "Origin not allowed")
+      else if !claim(address) then error(Status.TooManyRequests, "Too many open connections")
       else
         for
-          out      <- Queue.unbounded[IO, Option[WebSocketFrame]]
+          out      <- Queue.bounded[IO, Option[WebSocketFrame]](OutgoingLimit)
           attached <- Ref.of[IO, Option[(Room, Seat, Long)]](None)
+          recent   <- Ref.of[IO, (Long, Int)]((0L, 0))
           connId    = connIds.incrementAndGet()
+          // A client that does not read lets its queue fill: it is cut off rather than allowed to grow without limit.
+          cut       = out.tryOffer(Some(WebSocketFrame.Close())) *> out.tryOffer(None).void
           conn      = Conn(
                         connId,
-                        msg => out.offer(Some(WebSocketFrame.Text(Wire.writeServer(msg)))),
-                        out.offer(Some(WebSocketFrame.Close())) *> out.offer(None)
+                        msg => out.tryOffer(Some(WebSocketFrame.Text(Wire.writeServer(msg)))).flatMap(ok => if ok then IO.unit else cut),
+                        cut
                       )
+          allowed   = (IO.realTime.map(_.toMillis)).flatMap { now =>
+                        recent.modify { (start, n) =>
+                          if now - start > MessageWindow.toMillis then ((now, 1), true) else ((start, n + 1), n + 1 <= MessagesPerWindow)
+                        }
+                      }
           fatal     = (message: String) => conn.send(ServerMsg.Error(message, fatal = true)) *> conn.close
           handle    = (text: String) =>
                         attached.get.flatMap {
@@ -245,10 +274,11 @@ final class Routes(
           receive: Pipe[IO, WebSocketFrame, Unit] = in =>
             in.evalMap {
               case WebSocketFrame.Text(text, _) if text.length > MaxMessage => fatal("Message too large")
-              case WebSocketFrame.Text(text, _)                             => handle(text)
+              case WebSocketFrame.Text(text, _) =>
+                allowed.flatMap(ok => if ok then handle(text) else fatal("Too many messages"))
               case _                                                        => IO.unit
             }.concurrently(Stream.eval(IO.sleep(AuthWindow) *> attached.get.flatMap(a => if a.isEmpty then fatal("No token received") else IO.unit)))
-              .onFinalize(attached.get.flatMap(_.traverse_((room, seat, id) => room.detach(seat, id))))
+              .onFinalize(IO(release(address)) *> attached.get.flatMap(_.traverse_((room, seat, id) => room.detach(seat, id))))
           response <- wsb.build(Stream.fromQueueNoneTerminated(out), receive)
         yield response
   }
@@ -280,3 +310,11 @@ object Routes:
   val MaxBody: Int       = 4096
   val MaxMessage: Int    = 4096
   val AuthWindow: FiniteDuration = 10.seconds
+
+  /** A connection may send this many messages in this window (a duel sends a few a minute), and queue this many for itself. */
+  val MessagesPerWindow: Int      = 60
+  val MessageWindow: FiniteDuration = 10.seconds
+  val OutgoingLimit: Int          = 256
+
+  /** Open sockets from one address. */
+  val SocketsPerIp: Int = 20

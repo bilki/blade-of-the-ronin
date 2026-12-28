@@ -296,6 +296,57 @@ class RoomSuite extends CatsEffectSuite:
     })
   }
 
+  test("when both seats are gone the duel ends once, with one forfeit in its log") {
+    val timers = quick.copy(grace = 2.seconds)
+    TestControl.executeEmbed(setup(Support.config(timers)).use { s =>
+      for
+        a <- FakeClient.make(1)
+        b <- FakeClient.make(2)
+        _ <- s.room.attach(Seat.A, a.conn)
+        _ <- s.room.attach(Seat.B, b.conn)
+        _ <- IO.sleep(1.millis)
+        _ <- s.room.detach(Seat.A, 1)
+        _ <- s.room.detach(Seat.B, 2)
+        _ <- IO.sleep(5.seconds)
+        rec <- s.repo.duel(s.duelId).map(_.get)
+        room <- s.services.hub.room(s.duelId)
+      yield
+        assertEquals(rec.status, DuelStatus.Forfeited)
+        assertEquals(room.isEmpty, true)
+        val log = DuelLog.decode(rec.log.get.toArray).fold(e => fail(e), identity)
+        assertEquals(log.decisions.count(_.kind == DecisionKind.Forfeit), 1)
+        assertEquals(log.replay.map(_.duel.winner), Right(log.result.winner))
+    })
+  }
+
+  test("a grace timer of an earlier drop does not give up on a seat that came back and dropped again") {
+    val timers = quick.copy(grace = 5.seconds)
+    TestControl.executeEmbed(setup(Support.config(timers)).use { s =>
+      def sawCommitting(c: FakeClient) = c.drain.map(_.exists { case ServerMsg.Update(v, _, _) => v.phase == ViewPhase.Committing; case _ => false })
+      for
+        a  <- FakeClient.make(1)
+        b  <- FakeClient.make(2)
+        _  <- s.room.attach(Seat.A, a.conn)
+        _  <- s.room.attach(Seat.B, b.conn)
+        _  <- IO.sleep(1.millis)
+        _  <- s.room.detach(Seat.B, 2)             // first drop, grace until 5 s
+        _  <- IO.sleep(1.second)
+        b2 <- FakeClient.make(3)
+        _  <- s.room.attach(Seat.B, b2.conn)
+        _  <- IO.sleep(2.seconds)
+        _  <- s.room.detach(Seat.B, 3)             // second drop at 3 s, grace until 8 s
+        _  <- IO.sleep(2500.millis)                // 5.5 s: the first timer has fired
+        _  <- s.room.message(Seat.A, ClientMsg.Decide(Intent.OpeningStance(Stance.Mid)))
+        _  <- IO.sleep(100.millis)
+        early <- sawCommitting(a)
+        _  <- IO.sleep(3.seconds)                  // 8.6 s: the second timer has fired
+        late <- sawCommitting(a)
+      yield
+        assert(!early, "B was not given up on at the first timer")
+        assert(late, "B was given up on at the second")
+    })
+  }
+
   test("a seat that comes back within the grace period carries on, and gets the current view") {
     val timers = quick.copy(grace = 5.seconds)
     TestControl.executeEmbed(setup(Support.config(timers)).use { s =>

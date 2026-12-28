@@ -39,6 +39,9 @@ final class Room private (
   def detach(seat: Seat, connId: Long): IO[Unit]        = queue.offer(Event.Detach(seat, connId))
   def message(seat: Seat, msg: ClientMsg): IO[Unit]     = queue.offer(Event.FromClient(seat, msg))
 
+  /** True while this player hosts the duel and nobody has joined it. */
+  def waitingFor(playerId: String): IO[Boolean] = seats.get.map(m => m.get(playerId).contains(Seat.A) && m.size == 1)
+
   /** Which seat a player has in this duel, once the duel has a guest. */
   def seatOf(playerId: String): IO[Option[Seat]] = seats.get.map(_.get(playerId))
 
@@ -145,7 +148,7 @@ final class Room private (
       val absentNow = live.pvp.awaiting.filter(state.absent.contains).toList.sortBy(_.ordinal)
       for
         _ <- later(time, Event.Timer(next.generation))
-        s <- absentNow.foldLeft(IO.pure(state.copy(live = Some(next))))((acc, seat) => acc.flatMap(st => timeoutSeat(st, seat, now)))
+        s <- absentNow.foldLeft(IO.pure(state.copy(live = Some(next))))((acc, seat) => acc.flatMap(st => if st.closed then IO.pure(st) else timeoutSeat(st, seat, now)))
       yield s
 
   private def fromClient(state: State, seat: Seat, msg: ClientMsg): IO[State] =
@@ -158,7 +161,7 @@ final class Room private (
       case ClientMsg.Leave =>
         state.live match
           case Some(_) => forfeit(state, seat, EndReason.Forfeit)
-          case None    => cancel(state, "The host left")
+          case None    => cancel(state, "A player left before the duel began")
       case ClientMsg.Decide(intent) =>
         state.live match
           case None => sendTo(state, seat, ServerMsg.Error("The duel has not started", fatal = false)).as(state)
@@ -206,7 +209,9 @@ final class Room private (
   private def timeoutSeat(state: State, seat: Seat, now: Instant): IO[State] =
     val live  = state.live.get
     val count = live.timeouts(seat) + 1
-    if count >= timers.timeoutsToForfeit then forfeit(state, seat, EndReason.Timeouts)
+    // Only a duel that is still running, and a seat that still owes a decision, can time out.
+    if state.closed || live.pvp.isOver || !live.pvp.awaiting.contains(seat) then IO.pure(state)
+    else if count >= timers.timeoutsToForfeit then forfeit(state, seat, EndReason.Timeouts)
     else
       live.pvp.defaultIntent(seat) match
         case None => IO.pure(state)
@@ -220,7 +225,7 @@ final class Room private (
   private def detached(state: State, seat: Seat, connId: Long): IO[State] =
     state.conns.get(seat) match
       case Some(c) if c.id == connId =>
-        val next = state.copy(conns = state.conns - seat)
+        val next = state.copy(conns = state.conns - seat, lost = state.lost.updated(seat, connId))
         state.live match
           case Some(live) if !live.pvp.isOver =>
             sendTo(next, seat.other, ServerMsg.Presence(opponentConnected = false, timers.grace.toMillis)) *>
@@ -230,7 +235,8 @@ final class Room private (
 
   private def graceOver(state: State, seat: Seat, connId: Long): IO[State] =
     state.live match
-      case Some(live) if !state.conns.contains(seat) && !live.pvp.isOver =>
+      // Only the latest loss counts: an older timer must not give up on a seat that came back and dropped again since.
+      case Some(live) if !state.conns.contains(seat) && !live.pvp.isOver && state.lost.get(seat).contains(connId) =>
         IO.realTimeInstant.flatMap { now =>
           val next = state.copy(absent = state.absent + seat)
           if live.pvp.awaiting.contains(seat) then timeoutSeat(next, seat, now) else IO.pure(next)
@@ -308,6 +314,7 @@ object Room:
       conns: Map[Seat, Conn],
       absent: Set[Seat],
       live: Option[Live],
+      lost: Map[Seat, Long] = Map.empty,
       closed: Boolean
   )
 

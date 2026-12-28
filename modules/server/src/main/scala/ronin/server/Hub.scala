@@ -3,6 +3,7 @@ package ronin.server
 import java.time.Instant
 
 import cats.effect.{IO, Ref}
+import cats.syntax.all.*
 import cats.effect.std.Supervisor
 import ronin.protocol.*
 import ronin.rules.*
@@ -14,6 +15,7 @@ enum HubError(val status: Int, val message: String) derives CanEqual:
   case Expired                  extends HubError(410, "That code has expired")
   case OwnDuel                  extends HubError(409, "You cannot join your own duel")
   case Unavailable              extends HubError(503, "The duel is not available")
+  case TooManyOpen              extends HubError(429, "You already have duels waiting for a guest. Finish or cancel one first")
 
 /** The duels in progress on this server, by id. A duel lives in memory (one server instance, no recovery) and is also
   * recorded in the repository: open when the code is made, active when a guest joins, finished with its log.
@@ -36,6 +38,14 @@ final class Hub private (config: Config, repo: Repository, supervisor: Superviso
     checked(dto) match
       case Left(e) => IO.pure(Left(e))
       case Right(loadout) =>
+        rooms.get.flatMap(_.values.toList.traverse(_.waitingFor(host.id))).map(_.count(identity)).flatMap { open =>
+          if open >= MaxOpenPerHost then IO.pure(Left(HubError.TooManyOpen)) else make(host, loadout)
+        }
+
+  /** Open duels (code made, no guest yet) one player may have at once. */
+  val MaxOpenPerHost: Int = 3
+
+  private def make(host: Player, loadout: Loadout): IO[Either[HubError, Invite]] =
         for
           now    <- IO.realTimeInstant
           id     <- Ids.duelId

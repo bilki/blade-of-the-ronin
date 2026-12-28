@@ -50,25 +50,25 @@ object Api:
 
   // The account of this browser, kept in localStorage so that the same guest comes back.
 
-  private val Key = "ronin.pvp.account"
+  // One account per server: tokens are only ever sent to the server they came from. A page address with `?api=` that names
+  // another server finds no account and gets a new guest there, so a link cannot make the page send its tokens elsewhere.
+  def accountKey(base: String): String = s"ronin.pvp.account@$base"
 
-  def saved(): Option[Online.Account] =
-    scala.util.Try(Option(dom.window.localStorage.getItem(Key))).toOption.flatten.flatMap(Online.Account.read)
+  def saved(base: String): Option[Online.Account] =
+    scala.util.Try(Option(dom.window.localStorage.getItem(accountKey(base)))).toOption.flatten.flatMap(Online.Account.read)
 
-  def save(account: Online.Account): Unit =
-    scala.util.Try(dom.window.localStorage.setItem(Key, Online.Account.write(account)))
-
-  def forget(): Unit = scala.util.Try(dom.window.localStorage.removeItem(Key))
+  def save(base: String, account: Online.Account): Unit =
+    scala.util.Try(dom.window.localStorage.setItem(accountKey(base), Online.Account.write(account)))
 
   /** The account of this browser: the saved one if its session still works (or its device can get a new session), else a new guest. */
   def signIn(base: String): IO[Either[String, Online.Account]] =
     def fresh: IO[Either[String, Online.Account]] =
       request(base, "POST", "/api/guest", None, None).map(_.flatMap(Wire.readGuest(_).left.map(_ => "The server's answer was not understood"))).map(_.map { g =>
         val a = Online.Account(g.me, g.session, g.deviceToken)
-        save(a)
+        save(base, a)
         a
       })
-    saved() match
+    saved(base) match
       case None => fresh
       case Some(a) =>
         request(base, "GET", "/api/me", Some(a.session), None).flatMap {
@@ -81,7 +81,7 @@ object Api:
               case Right(text) =>
                 IO.pure(Wire.readSession(text).toOption.map { s =>
                   val renewed = a.copy(me = s.me, session = s.session)
-                  save(renewed)
+                  save(base, renewed)
                   renewed
                 }.toRight("The server's answer was not understood"))
               case Left(_) => fresh
@@ -92,7 +92,7 @@ object Api:
   def newGuest(base: String): IO[Either[String, Online.Account]] =
     request(base, "POST", "/api/guest", None, None).map(_.flatMap(Wire.readGuest(_).left.map(_ => "The server's answer was not understood")).map { g =>
       val a = Online.Account(g.me, g.session, g.deviceToken)
-      save(a)
+      save(base, a)
       a
     })
 
@@ -100,7 +100,7 @@ object Api:
     request(base, "PUT", "/api/me/alias", Some(account.session), Some(ujson.write(ujson.Obj("alias" -> alias)))).map(
       _.flatMap(Wire.readMe(_).left.map(_ => "The server's answer was not understood")).map { me =>
         val a = account.copy(me = me)
-        save(a)
+        save(base, a)
         a
       }
     )
@@ -123,16 +123,16 @@ object Api:
               request(base, "POST", "/api/passkey/register/finish", Some(account.session), Some(body)).map(r =>
                 parse(r)(Wire.readPasskeyRegistered).map { done =>
                   val a = account.copy(me = done.me)
-                  save(a)
+                  save(base, a)
                   (a, done.recoveryCodes)
                 }
               )
           }
     }
 
-  private def grantAccount(g: SessionGrant): Online.Account =
+  private def grantAccount(base: String)(g: SessionGrant): Online.Account =
     val a = Online.Account(g.me, g.session, "")
-    save(a)
+    save(base, a)
     a
 
   /** Signs in with a passkey, whoever's it is: this browser then holds that account. */
@@ -145,13 +145,13 @@ object Api:
             case Left(e) => IO.pure(Left(e))
             case Right(credential) =>
               val body = ujson.write(ujson.Obj("challengeId" -> start.challengeId, "credential" -> ujson.read(credential)))
-              request(base, "POST", "/api/passkey/login/finish", None, Some(body)).map(r => parse(r)(Wire.readSession).map(grantAccount))
+              request(base, "POST", "/api/passkey/login/finish", None, Some(body)).map(r => parse(r)(Wire.readSession).map(grantAccount(base)))
           }
     }
 
   /** Signs in with the ID and a one-time recovery code. */
   def recover(base: String, id: String, code: String): IO[Either[String, Online.Account]] =
-    request(base, "POST", "/api/recover", None, Some(ujson.write(ujson.Obj("id" -> id, "code" -> code)))).map(r => parse(r)(Wire.readSession).map(grantAccount))
+    request(base, "POST", "/api/recover", None, Some(ujson.write(ujson.Obj("id" -> id, "code" -> code)))).map(r => parse(r)(Wire.readSession).map(grantAccount(base)))
 
   // Stats: the server's numbers, and the last answer kept in localStorage so the screen shows something at once. The copy is for
   // display only: the server is asked every time, and nothing is ever decided from the copy.

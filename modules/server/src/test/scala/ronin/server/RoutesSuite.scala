@@ -97,6 +97,34 @@ class RoutesSuite extends CatsEffectSuite:
     }
   }
 
+  test("behind a proxy the limit counts the last address in X-Forwarded-For, which the proxy wrote, not the first, which the client did") {
+    Support.routes(Support.config(rate = 2).copy(trustProxy = true)).use { (app, _, _) =>
+      def guestFrom(forwarded: String) =
+        call(app, request(Method.POST, "/api/guest").putHeaders(Header.Raw(ci"X-Forwarded-For", forwarded))).map(_._1)
+      for
+        same  <- List("1.1.1.1, 9.9.9.9", "2.2.2.2, 9.9.9.9", "3.3.3.3, 9.9.9.9").traverse(guestFrom)
+        other <- guestFrom("1.1.1.1, 8.8.8.8")
+      yield
+        assertEquals(same, List(Status.Created, Status.Created, Status.TooManyRequests), "spoofed first entries do not help")
+        assertEquals(other, Status.Created)
+    }
+  }
+
+  test("a player has at most three codes waiting for a guest") {
+    Support.routes().use { (app, _, _) =>
+      for
+        h   <- guest(app)
+        g   <- guest(app)
+        all <- List.fill(4)(()).traverse(_ => call(app, request(Method.POST, "/api/duels", Some(h.session), loadout)))
+        code = Wire.readInvite(all.head._2).toOption.get.code
+        _   <- call(app, request(Method.POST, "/api/duels/join", Some(g.session), joinBody(code)))
+        more <- call(app, request(Method.POST, "/api/duels", Some(h.session), loadout))
+      yield
+        assertEquals(all.map(_._1), List(Status.Created, Status.Created, Status.Created, Status.TooManyRequests))
+        assertEquals(more._1, Status.Created, "a joined duel is not waiting any more")
+    }
+  }
+
   test("the stats endpoint needs a session and answers with the caller's numbers") {
     Support.routes().use { (app, _, _) =>
       for

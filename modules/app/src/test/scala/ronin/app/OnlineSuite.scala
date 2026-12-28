@@ -201,6 +201,11 @@ class OnlineSuite extends munit.FunSuite:
     assert(!Api.socketUrl("https://api.example", "d1").contains("token"))
   }
 
+  test("a saved account belongs to one server: the key differs per address, so a link cannot make the page send tokens elsewhere") {
+    assertNotEquals(Api.accountKey("https://api.example"), Api.accountKey("https://evil.example"))
+    assert(Api.accountKey("https://api.example").endsWith("@https://api.example"))
+  }
+
   test("the account is stored as text and read back") {
     assertEquals(Online.Account.read(Online.Account.write(account)), Some(account))
     assertEquals(Online.Account.read("nonsense"), None)

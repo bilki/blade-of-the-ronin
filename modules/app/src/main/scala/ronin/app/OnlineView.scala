@@ -138,8 +138,10 @@ object OnlineView:
       if o.phase == Online.Phase.Waiting || o.phase == Online.Phase.Connecting || o.phase == Online.Phase.Loading then
         button(`class` := "secondary online-leave", onClick(online(OnlineMsg.Leave)))("Cancel")
       else button(`class` := "secondary online-back", onClick(Msg.QuitToTitle))("Back")
+    val custom = o.api.filter(a => Features.param(Api.pageQuery(), "api", lower = false).isDefined && a != BuildConfig.apiBase)
     div(`class` := "online", id := "online-screen")(
       h2(`class` := "online-title")("Online duel"),
+      div(`class` := "online-server")(custom.toList.map(a => p(`class` := "online-note online-custom-server")(s"Server from the page address: $a"))),
       div(`class` := "online-body")(body(model)),
       div(`class` := "footer")(leave)
     )
