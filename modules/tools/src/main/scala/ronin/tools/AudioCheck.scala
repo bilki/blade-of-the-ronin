@@ -7,7 +7,7 @@ import scala.jdk.CollectionConverters.*
 /**
  * Checks the sound files in assets/audio/ for the faults that make a sound useless on a phone.
  *
- * A WAV fails if it is silent or quiet, has a DC offset, is mostly low rumble that small speakers cannot play, or has
+ * A WAV (16-bit mono at 22.05 kHz, see `Sounds.FileRate`) fails if it is silent or quiet, has a DC offset, is mostly low rumble that small speakers cannot play, or has
  * the wrong format. The music loops are MP3s from `Music`; decoding them needs ffmpeg, so only their presence and size
  * are checked. Exits non-zero on any failure, so CI can run it.
  */
@@ -52,7 +52,7 @@ object AudioCheck:
       if !JFiles.exists(path) then fail(name, "music file is missing (run sbt \"tools/run music\")")
       else
         val kb = JFiles.size(path) / 1024
-        if JFiles.size(path) < 100_000 || JFiles.size(path) > 1_000_000 then fail(name, s"music file is $kb KB, expected 100 to 1000 KB")
+        if JFiles.size(path) < 100_000 || JFiles.size(path) > 400_000 then fail(name, s"music file is $kb KB, expected 100 to 400 KB")
         else println(f"$name%-16s $kb%5d KB mp3")
 
     if failures.nonEmpty then

@@ -20,7 +20,10 @@ import scala.sys.process.*
 object Music:
   import Dsp.{Rate, Signal}
 
-  private val Bitrate = "80k"
+  // 40 kbit/s at 22.05 kHz mono is half the size of the earlier 80 kbit/s at 44.1 kHz. The music has almost no energy above
+  // 8 kHz (see docs/PERFORMANCE.md), and a phone speaker plays little of it.
+  private val Bitrate    = "40k"
+  private val SampleRate = "22050"
   private val Tail    = 6.0 // seconds rendered past the loop end, then folded back onto its start
 
   private val Names = Map("C" -> 0, "D" -> 2, "Eb" -> 3, "E" -> 4, "F" -> 5, "G" -> 7, "A" -> 9, "Bb" -> 10, "B" -> 11)
@@ -252,7 +255,7 @@ object Music:
       val wav     = tmp.resolve(s"$name.wav")
       JFiles.write(wav, Wav.encode(samples))
       val mp3  = root.resolve(s"assets/audio/$name.mp3")
-      val code = Seq(ffmpeg, "-y", "-loglevel", "error", "-i", wav.toString, "-ac", "1", "-codec:a", "libmp3lame", "-b:a", Bitrate, mp3.toString).!
+      val code = Seq(ffmpeg, "-y", "-loglevel", "error", "-i", wav.toString, "-ac", "1", "-ar", SampleRate, "-codec:a", "libmp3lame", "-b:a", Bitrate, mp3.toString).!
       if code != 0 then
         System.err.println(s"ffmpeg failed ($code). It needs libmp3lame, and must be on the PATH or in $$FFMPEG.")
         sys.exit(1)

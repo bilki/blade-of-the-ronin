@@ -111,12 +111,12 @@ object Png:
 object Wav:
   val Rate = 44100
 
-  /** 16-bit mono at 44.1 kHz. Samples are clamped to [-1, 1] and truncated toward zero, as Python's int() does. */
-  def encode(samples: Array[Double]): Array[Byte] =
+  /** 16-bit mono, at 44.1 kHz unless `rate` says otherwise. Samples are clamped to [-1, 1] and truncated toward zero, as Python's int() does. */
+  def encode(samples: Array[Double], rate: Int = Rate): Array[Byte] =
     val n   = samples.length
     val buf = ByteBuffer.allocate(44 + 2 * n).order(ByteOrder.LITTLE_ENDIAN)
     buf.put("RIFF".getBytes("ASCII")).putInt(36 + 2 * n).put("WAVE".getBytes("ASCII"))
-    buf.put("fmt ".getBytes("ASCII")).putInt(16).putShort(1.toShort).putShort(1.toShort).putInt(Rate).putInt(Rate * 2)
+    buf.put("fmt ".getBytes("ASCII")).putInt(16).putShort(1.toShort).putShort(1.toShort).putInt(rate).putInt(rate * 2)
     buf.putShort(2.toShort).putShort(16.toShort)
     buf.put("data".getBytes("ASCII")).putInt(2 * n)
     samples.foreach(s => buf.putShort((math.max(-1.0, math.min(1.0, s)) * 32767).toInt.toShort))
