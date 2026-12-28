@@ -47,7 +47,12 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
           PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
-          version="$(sbt -batch -no-colors "print version" | tail -n 1)"
+          raw="$(sbt -batch -no-colors "print version" | tail -n 1)"
+          version="$(printf '%s' "${raw}" | tr -d '[:space:]')"
+          if ! [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Could not read a version from sbt. Raw value: \"${raw}\""
+            exit 1
+          fi
           echo "sbt version: ${version}, release tag: ${TAG}"
           if [ "${TAG}" != "v${version}" ]; then
             echo "::error::The release tag must be v${version} (the version in build.sbt), not ${TAG}"
