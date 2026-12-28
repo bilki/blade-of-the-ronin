@@ -285,7 +285,9 @@ method as above; "before audio" is the table in the previous section:
 | phone | Fast 3G | 4654 | 4654 | 18533 | 14941 | | 2006.2 |
 | phone | 4G | 1077 | 1052 | 3800 | 3170 | | 2006.2 |
 
-The title time does not move because the audio is fetched after the title shows. Time until every asset has loaded
+The two totals in this section (2,010.0 sent over the run, 2,006.2 in the timing table) come from two different
+runs of the measurement scripts on the same `dist/`, 0.2 % apart; they were not reconciled, so read them as one value
+of about 2,008 KB. The title time does not move because the audio is fetched after the title shows. Time until every asset has loaded
 drops by about 3.5 s on Fast 3G (19 %) and 0.6 s on 4G. KB total before audio is from the Closure-only table (2,932.7)
 and does not include the PNG8 step, so it is not comparable; use "total sent" above for that. The sandbox caveat
 applies to all timings.
