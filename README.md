@@ -242,7 +242,20 @@ For quick iteration use `sbt ~app/fastLinkJS` and point a copy of `modules/app/s
 
 ## Developer notes: server
 
-`modules/server` is a JVM service (http4s Ember). It is configured only through environment variables (`HOST`, `PORT`, more per phase in `docs/PVP_PLAN.md`). `sbt server/run` starts it and `GET /health` answers `{"status":"ok"}`. `sbt server/Docker/stage` writes a Docker context (base image `eclipse-temurin:21-jre`) into `modules/server/target/docker`. The workflow `.github/workflows/server.yml` tests and packages it when `modules/server`, `modules/protocol`, `modules/rules` or the build change. The Pages workflow is unchanged and never deploys the server. The sbt projects for the cross modules are `rulesJS`, `rulesJVM`, `protocolJS` and `protocolJVM`.
+Player against player is built but hidden. Nothing in the player's README applies until the owner switches it on (see the `pvp` feature under Hidden features).
+
+`modules/server` is a JVM service (http4s Ember, skunk on Postgres, Liquibase). It is configured only through environment variables, listed in `ronin.server.Config`: `HOST`, `PORT` (8080), `STORE` (`postgres`, or `memory` for development), `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `ALLOWED_ORIGINS` (page origins for CORS, default the Pages site and localhost:8080), the timers (`TIMER_STANDOFF_MS`, `TIMER_COMMIT_MS`, `TIMER_REACT_MS`, `TIMER_PICK_MS`, `GRACE_MS`, `INVITE_TTL_S`, `START_WAIT_MS`, `TIMEOUTS_TO_FORFEIT`), `SESSION_TTL_DAYS`, `TRUST_PROXY` and `RATE_LIMIT_PER_MINUTE`. On startup it applies the SQL changelog `modules/server/src/main/resources/db/changelog.sql` and cancels every duel a previous run left open or active.
+
+```
+STORE=memory sbt server/run            # no database needed, forgets everything on exit
+sbt server/test                        # unit tests: no database (an in-memory repository stands in)
+sbt server/IntegrationTest/test        # Postgres tests, see below
+sbt server/Docker/stage                # Docker context in modules/server/target/docker (eclipse-temurin:21-jre)
+```
+
+The integration tests (`modules/server/src/it`) create their own throwaway databases on the Postgres named by `TEST_DB_HOST` (localhost), `TEST_DB_PORT` (5432), `TEST_DB_USER` (postgres) and `TEST_DB_PASSWORD`. The workflow `.github/workflows/server.yml` runs them against a Postgres service container and builds the package when `modules/server`, `modules/protocol`, `modules/rules` or the build change. The Pages workflow is unchanged and never deploys the server. The sbt projects of the cross modules are `rulesJS`, `rulesJVM`, `protocolJS` and `protocolJVM`.
+
+The HTTP API (JSON, bearer tokens, CORS) and the duel WebSocket (first message `auth`) are described in `docs/DESIGN.md`.
 
 ## Browser tests
 

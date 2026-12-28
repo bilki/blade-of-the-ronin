@@ -5,6 +5,9 @@ val munitVersion  = "1.3.7"
 val ujsonVersion  = "4.4.3"
 val http4sVersion = "0.23.30"
 val logbackVersion = "1.5.18"
+val skunkVersion   = "0.6.4"
+val liquibaseVersion = "4.31.1"
+val postgresVersion  = "42.7.5"
 
 ThisBuild / scalaVersion := scala3Version
 ThisBuild / organization := "io.github.bilki"
@@ -67,6 +70,8 @@ lazy val protocol = crossProject(JSPlatform, JVMPlatform)
 // ronin.server.Config. `sbt server/Docker/stage` writes the Docker context under modules/server/target/docker.
 lazy val server = (project in file("modules/server"))
   .enablePlugins(JavaAppPackaging, DockerPlugin)
+  .configs(IntegrationTest.extend(Test))
+  .settings(Defaults.itSettings)
   .dependsOn(rules.jvm, protocol.jvm)
   .settings(
     name := "ronin-server",
@@ -74,10 +79,17 @@ lazy val server = (project in file("modules/server"))
     libraryDependencies ++= Seq(
       "org.http4s"      %% "http4s-ember-server" % http4sVersion,
       "org.http4s"      %% "http4s-dsl"          % http4sVersion,
+      "org.tpolecat"    %% "skunk-core"          % skunkVersion,
+      // Liquibase and the JDBC driver run the migrations only, skunk talks to Postgres itself.
+      "org.liquibase"    % "liquibase-core"      % liquibaseVersion,
+      "org.postgresql"   % "postgresql"          % postgresVersion,
       "ch.qos.logback"   % "logback-classic"     % logbackVersion,
-      "org.scalameta"   %% "munit"               % munitVersion % Test,
-      "org.typelevel"   %% "munit-cats-effect"   % "2.1.0" % Test
+      "org.scalameta"   %% "munit"               % munitVersion % "test,it",
+      "org.typelevel"   %% "munit-cats-effect"   % "2.1.0" % "test,it",
+      "org.typelevel"   %% "cats-effect-testkit" % "3.6.1" % "test,it"
     ),
+    // Unit tests never need a database. The integration tests (src/it) use the Postgres named by TEST_DB_* variables, see README.
+    IntegrationTest / fork := false,
     Compile / mainClass := Some("ronin.server.Main"),
     // Container image: eclipse-temurin 21 JRE, the port the server listens on by default.
     Docker / packageName := "blade-of-the-ronin-server",
