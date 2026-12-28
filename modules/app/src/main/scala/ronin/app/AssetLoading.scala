@@ -3,17 +3,23 @@ package ronin.app
 import ronin.game.DuelAssets
 import ronin.game.DuelAssets.Part
 import ronin.rules.Archetype
-import ronin.rules.Catalog
 
 /** What the shell has asked the game to load, and the answers. Pure, so it can be tested.
   *
   * The game boots with `DuelAssets.Boot`. Everything else is a named part (see `DuelAssets`) that the shell asks for
-  * before a duel, one bundle at a time: `wanted` is what the screens want now, and whatever of it is not `loaded` is
-  * requested in a single bundle under a fresh key. A new bundle only starts when none is in flight, and `wanted` is
-  * replaced rather than added to, so a player flicking through weapons does not load every sheet on the way.
+  * before a duel, one bundle at a time under a fresh key, and without ever blocking the screens:
+  *   - `wanted` is the ordered list of parts the screens would like (`Prefetch.order`), and `urgent` is what a start the
+  *     player has already pressed needs. Both replace the last ones rather than add to them, so a player flicking through
+  *     weapons does not load every sheet on the way.
+  *   - Urgent parts are asked for as one bundle at once. Everything else is prefetched one part per bundle, and only
+  *     when the browser has been idle (`idle`), so a download, a decode and an atlas rebuild never land together.
   *
-  * The flow of one request is Idle -> Loading -> Idle (loaded) or Failed. Failed stays until `retry`, or until
-  * `wanted` changes. Answers for a key that is no longer in flight (a bundle that timed out and was retried) are ignored.
+  * The flow of one request is Idle -> Loading -> Idle (loaded) or Failed. Failed stays until `retry`, or until the want
+  * changes. Answers for a key that is no longer in flight (a bundle that timed out and was retried) are ignored.
+  *
+  * @param downloaded names of the files the browser has finished downloading (Resource Timing), for the progress bars
+  * @param idle       whether the next prefetch bundle may start: set when the browser was idle, cleared when a bundle starts
+  * @param idleAsked  whether the shell is already waiting for an idle moment
   */
 object AssetLoading:
 
@@ -25,11 +31,21 @@ object AssetLoading:
   /** A bundle to ask the game for. */
   final case class Request(key: String, parts: Set[Part])
 
-  final case class State(loaded: Set[Part], wanted: Set[Part], status: Status, attempts: Int):
+  final case class State(
+      loaded: Set[Part],
+      wanted: List[Part],
+      status: Status,
+      attempts: Int,
+      urgent: Set[Part] = Set.empty,
+      downloaded: Set[String] = Set.empty,
+      idle: Boolean = false,
+      idleAsked: Boolean = false
+  ):
     /** Whether all of `parts` can be drawn and played now. */
     def ready(parts: Set[Part]): Boolean = parts.subsetOf(loaded)
 
-    def missing: Set[Part] = wanted -- loaded
+    /** What is wanted and not loaded, urgent parts first. */
+    def missing: List[Part] = (Prefetch.sorted(urgent) ++ wanted).distinct.filterNot(loaded)
 
     def failure: Option[String] = status match
       case Status.Failed(_, message) => Some(message)
@@ -39,25 +55,43 @@ object AssetLoading:
       case Status.Loading(_, _) => true
       case _                    => false
 
-  val initial: State = State(Set(DuelAssets.Boot), Set.empty, Status.Idle, 0)
+  val initial: State = State(Set(DuelAssets.Boot), Nil, Status.Idle, 0)
 
   /** How long a bundle may take before it counts as failed, in seconds. */
   val TimeoutSeconds: Int = 45
 
-  private def begin(state: State): (State, Option[Request]) =
-    val parts = state.missing
-    if parts.isEmpty then (state.copy(status = Status.Idle), None)
-    else
-      val key = s"assets-${state.attempts + 1}"
-      (state.copy(status = Status.Loading(key, parts), attempts = state.attempts + 1), Some(Request(key, parts)))
+  private def begin(state: State, parts: Set[Part]): (State, Option[Request]) =
+    val key = s"assets-${state.attempts + 1}"
+    (state.copy(status = Status.Loading(key, parts), attempts = state.attempts + 1, idle = false), Some(Request(key, parts)))
 
-  /** What is wanted now. Starts a bundle for what is missing, unless one is in flight or the last one failed for this very want. */
-  def want(state: State, wanted: Set[Part]): (State, Option[Request]) =
-    val next = state.copy(wanted = wanted)
+  /** What is wanted now, and what a pressed start needs (`urgent`). Starts a bundle unless one is in flight or the last one
+    * failed for this very want: all the urgent parts missing at once, or else the first missing part, if the browser has
+    * been idle since the last bundle.
+    */
+  def want(state: State, wanted: List[Part], urgent: Set[Part] = Set.empty): (State, Option[Request]) =
+    val next = state.copy(wanted = wanted, urgent = urgent)
     state.status match
-      case Status.Loading(_, _)                       => (next, None)
-      case Status.Failed(_, _) if wanted == state.wanted => (next, None)
-      case _                                          => begin(next)
+      case Status.Loading(_, _)                                                  => (next, None)
+      case Status.Failed(_, _) if wanted == state.wanted && urgent == state.urgent => (next, None)
+      case _ =>
+        val ready = next.copy(status = Status.Idle)
+        val rush  = urgent -- state.loaded
+        if rush.nonEmpty then begin(ready, rush)
+        else if ready.idle then ready.missing.headOption.fold((ready, None))(part => begin(ready, Set(part)))
+        else (ready, None)
+
+  /** Whether the shell should ask the browser for an idle moment: something waits for one and nobody has asked. */
+  def needsIdle(state: State): Boolean =
+    state.status == Status.Idle && !state.idle && !state.idleAsked && state.missing.nonEmpty
+
+  def idleAsked(state: State): State = state.copy(idleAsked = true)
+
+  /** The browser has been idle: the next prefetch bundle may start. */
+  def idleReached(state: State): State = state.copy(idle = true, idleAsked = false)
+
+  /** The browser has finished downloading these files (names, see `LoadProgress.fileName`). */
+  def downloaded(state: State, names: Set[String]): State =
+    if names == state.downloaded then state else state.copy(downloaded = names)
 
   /** The game has loaded bundle `key`. Whatever else is wanted is started by the next `want`. */
   def loaded(state: State, key: String): State =
@@ -74,7 +108,7 @@ object AssetLoading:
   /** The player asked again after a failure: the next `want` starts a new bundle for what is still missing. */
   def retry(state: State): State =
     state.status match
-      case Status.Failed(_, _) => state.copy(status = Status.Idle)
+      case Status.Failed(_, _) => state.copy(status = Status.Idle, idle = true)
       case _                   => state
 
   // --- what the screens want --------------------------------------------------------------
@@ -88,7 +122,7 @@ object AssetLoading:
     DuelAssets.forDuel(ronin.rules.Loadout.Default, Lessons.sensei, moments = false)
 
   /** Practice: the moments over the stand-in duel, with the duel's music. */
-  def forPractice: Set[Part] = Set(DuelAssets.Moments, DuelAssets.Shared)
+  def forPractice: Set[Part] = Set(DuelAssets.Moments, DuelAssets.MomentSounds, DuelAssets.Shared)
 
   /** What a start needs. A message that is not a start needs nothing. */
   def needed(model: Model, start: Msg): Set[Part] = start match
@@ -102,17 +136,8 @@ object AssetLoading:
     case Msg.PickOpponent(_) | Msg.StartTutorial | Msg.PracticePick(_) | Msg.PracticeRetry => true
     case _                                                                                  => false
 
-  /** What the current screen wants loaded ahead of time, plus what a blocked start needs. The title screen wants nothing
-    * (its network log is the boot set) unless moments are on (the default), which put Practice on it. On the loadout screen the player's sheet and the duel's sounds come first; the
-    * opponent screen adds every opponent's sheet, and the practice screen wants the moments.
-    */
-  def wanted(model: Model): Set[Part] =
-    val ahead = model.screen match
-      case Screen.Loadout   => DuelAssets.forLoadout(model.loadout, model.features.moments)
-      case Screen.Opponents =>
-        DuelAssets.forLoadout(model.loadout, model.features.moments) ++ Catalog.default.archetypes.flatMap(DuelAssets.forOpponent)
-      case Screen.Practice => forPractice
-      // With moments on the title offers Practice, so its parts come early. Off (`?moments=off`), the title wants nothing.
-      case Screen.Title if model.features.moments => forPractice
-      case _               => Set.empty[Part]
-    ahead ++ model.blocked.fold(Set.empty[Part])(needed(model, _))
+  /** What a pressed start needs, if one is parked. */
+  def urgent(model: Model): Set[Part] = model.blocked.fold(Set.empty[Part])(needed(model, _))
+
+  /** What to load, in order: what a parked start needs, then what the current screen would like (`Prefetch.order`). */
+  def wanted(model: Model): List[Part] = (Prefetch.sorted(urgent(model)) ++ Prefetch.order(model)).distinct
