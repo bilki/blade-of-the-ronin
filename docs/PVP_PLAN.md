@@ -1,6 +1,6 @@
 # Player against player: plan
 
-Status: plan, not started. Nothing here is built. It records the decisions taken and the work in order, so specs can be written per phase.
+Status: being built, phase by phase (see [Phases](#phases) and [Decisions made while building](#decisions-made-while-building)). Player against player is hidden in the client behind the `pvp` feature, off until the owner says otherwise. It records the decisions taken and the work in order, so specs can be written per phase.
 
 ## Decisions taken
 
@@ -136,7 +136,24 @@ Each phase ends with something that runs and passes CI. Specs are written per ph
 
 Later, not planned: native image, quick match, ratings and leaderboards, moderation and reporting, skill web and techniques in PvP, hazama mini-games in PvP.
 
-## Open decisions
+## Decisions made while building
+
+The open decisions of the plan were settled like this. They are assumptions: the owner may change any of them.
+
+1. **Moments replacement: option 1.** A Hazama moment is a secret simultaneous choice, judged by the server. The trigger rules of `Moments.scala` (seeded, pure) are reused through `Duel.playRound`, now symmetric for duels between players (`MomentState.symmetric`): a strike that is blocked or glances off armour starts an attack moment for the striker, a blow that would land starts a guard moment for the one struck. The striker picks an angle (High, Mid, Low) and the other fighter a guard height. The verdict is rolled from the moments' own stream in `PvpMoments`: the seat with something to win has 60% (cut, different height), 10% (cut, same height), 70% (guard, same height) or 10% (guard, different height), plus 3 points per point of focus over the other, 2 per step of a lighter weapon, minus 5 per arm wound (striker) or head wound (defender), between 5% and 95%. The numbers are untested guesses to be tuned by the audit tool.
+2. **Recovery codes: yes.** 8 to 10 one-time codes shown once at passkey signup, stored hashed.
+3. **API hosting: undecided.** The server is configured only through environment variables and packaged as a Docker image (`sbt server/Docker/stage`). There is no deploy step. The client takes the API base URL from a build setting with a `?api=` query override.
+4. **Alias:** 3 to 20 characters after trimming, no uniqueness, no profanity filter. The generated player ID is the identity and is shown as the friend ID.
+5. **Timers:** opening stance 10 s, commit 8 s, react 5 s, all configurable. Disconnect grace 10 s. Three timeouts in a row forfeit. The moment pick uses the commit time (8 s).
+6. **Log retention:** keep duel logs indefinitely for now.
+
+Other choices made while building:
+
+- **Seats.** Seat A is the host and fights on the left (the engine's `Player`), seat B the guest on the right (`Opponent`). The tie winner is a seat chosen by the server from the seed and written in the log. A seat's `View` is always from its own side: it is `Player` on the left, and for seat B the positions and events are mirrored, so the existing scene draws both seats the same way.
+- **A seat that is recovering** sits the round out as in the single player duel: it does not commit, and the other seat decides alone.
+- **Pinned versions.** `Pvp.RulesetVersion` goes with the weapon and armour data (a test pins a fingerprint of `weapons.json` and `armour.json`, so a data change fails until the version is bumped), `Pvp.EngineVersion` with the rules code. A log from another version is refused by `DuelLog.replay`.
+
+## Open decisions (the plan's list, now answered above)
 
 1. Which replacement for moments (see [Replacing moments](#replacing-moments)). Recommended: 1.
 2. Recovery codes for passkey accounts (8 to 10 one-time codes shown once, stored hashed), or accept that a lost passkey loses the account. Recommended: codes, because of the relying-party ID risk above. Email stays out.

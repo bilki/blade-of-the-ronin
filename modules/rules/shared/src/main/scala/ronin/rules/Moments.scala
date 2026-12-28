@@ -171,6 +171,8 @@ private[rules] final case class MomentReplay(
   *   True for a guard moment against a blow that would leave the player at `Moments.LastDitchHealth` or less.
   * @param lethal
   *   True when the blow would end the duel.
+  * @param striker
+  *   Whose strike paused the round. Against the AI that is the player for an attack moment and the opponent for a guard moment.
   */
 final case class PendingMoment(
     kind: MomentKind,
@@ -179,6 +181,7 @@ final case class PendingMoment(
     ifFailed: MomentOutcome,
     lastDitch: Boolean,
     lethal: Boolean,
+    striker: FighterId,
     private[rules] replay: MomentReplay
 )
 
@@ -194,8 +197,17 @@ final case class PendingMoment(
   *   The moments' own random stream.
   * @param pending
   *   The moment the duel is paused on.
+  * @param symmetric
+  *   True in player against player duels: either fighter's strike can start an attack or a guard moment (see `PvpDuel`).
   */
-final case class MomentState(used: Int, round: Int, lastRound: Option[Int], rng: Rng, pending: Option[PendingMoment]):
+final case class MomentState(
+    used: Int,
+    round: Int,
+    lastRound: Option[Int],
+    rng: Rng,
+    pending: Option[PendingMoment],
+    symmetric: Boolean = false
+):
 
   /** True when an ordinary moment may start now: under the cap and past the cooldown. A last-ditch one does not ask. */
   def available: Boolean = used < Moments.MaxPerDuel && lastRound.forall(round - _ > Moments.Cooldown)

@@ -227,7 +227,8 @@ final case class Duel(
       playerReacted: Boolean,
       opponentAction: Action,
       opponentReacted: Boolean,
-      decisions: List[Boolean] = Nil
+      decisions: List[Boolean] = Nil,
+      planNext: Boolean = true
   ): (Duel, List[Frame]) =
     val roundStart = this
     def unguarded(f: Fighter) = f.copy(guarding = false, riposting = false, unbreakable = false)
@@ -285,7 +286,7 @@ final case class Duel(
       else
         val state          = moments.get
         val (next, events) = before.resolve(id, action, inRound = true)
-        before.momentCandidate(id, next, events) match
+        before.momentCandidate(id, next, events, state.symmetric) match
           case None => d = next; emit(events); events
           case Some(c) =>
             val (rng1, roll) = state.rng.nextInt(100)
@@ -306,7 +307,7 @@ final case class Duel(
               val replay = MomentReplay(roundStart, playerAction, playerReacted, opponentAction, opponentReacted, decisions, shown)
               val pending = PendingMoment(
                 kind, Moments.difficulty(kind, before.player, before.opponent, before.archetype.difficulty),
-                passes, fails, c.lastDitch, c.lethal, replay
+                passes, fails, c.lastDitch, c.lethal, id, replay
               )
               val running = state.copy(used = state.used + 1, lastRound = Some(state.round), rng = rng2)
               // An attack moment freezes on the cut that was stopped; a guard moment, before the blow lands.
@@ -366,7 +367,8 @@ final case class Duel(
         moments = d.moments.map(m => m.copy(round = m.round + 1))
       )
       // A recovering opponent keeps the action it is waiting to carry out.
-      if !d.isOver && !resting(Opponent) then
+      // `planNext` is false in player against player duels (`PvpDuel`), where no AI plans and the rng is left alone.
+      if planNext && !d.isOver && !resting(Opponent) then
         val (plan, rng) = OpponentAi.plan(d)
         d = d.copy(plan = plan, rng = rng)
       // The last frame shows the round's final state, balance and next plan included.
@@ -376,23 +378,29 @@ final case class Duel(
   private[rules] def withMoments(state: MomentState): Duel = copy(moments = Some(state))
 
   /** Whether the strike just rolled, `next` and `events` being its result from this state, could start a moment. */
-  private def momentCandidate(id: FighterId, next: Duel, events: List[DuelEvent]): Option[MomentCandidate] =
+  private def momentCandidate(id: FighterId, next: Duel, events: List[DuelEvent], symmetric: Boolean): Option[MomentCandidate] =
     val struck = events.collectFirst { case Struck(`id`, result) => result }
-    id match
-      case Player =>
-        struck match
-          case Some(StrikeResult.Blocked) => Some(MomentCandidate(false, Moments.AttackChance, false, false))
-          case Some(StrikeResult.Hit(0, location, _)) if opponent.armoured(location) =>
-            Some(MomentCandidate(false, Moments.AttackChance, false, false))
-          case _ => None
-      case Opponent =>
-        struck match
-          case Some(StrikeResult.Hit(damage, _, _)) if damage > 0 =>
-            if next.player.health <= Moments.LastDitchHealth then
-              Some(MomentCandidate(true, Moments.LastDitchChance, true, next.player.health <= 0))
-            else if player.guarding && !player.offBalance then Some(MomentCandidate(true, Moments.GuardBreakChance, false, false))
-            else None
-          case _ => None
+    // Against the AI only the player's strikes are attack moments and only the opponent's are guard moments. Between two
+    // players (`symmetric`) every strike can be either: blocked or glancing is an attack moment for the striker, a blow
+    // that would land is a guard moment for the one struck.
+    val target = fighter(id.other)
+    if id == Player || symmetric then
+      struck match
+        case Some(StrikeResult.Blocked) => Some(MomentCandidate(false, Moments.AttackChance, false, false))
+        case Some(StrikeResult.Hit(0, location, _)) if target.armoured(location) =>
+          Some(MomentCandidate(false, Moments.AttackChance, false, false))
+        case Some(StrikeResult.Hit(damage, _, _)) if symmetric && damage > 0 => guardCandidate(next.fighter(id.other), target)
+        case _ => None
+    else
+      struck match
+        case Some(StrikeResult.Hit(damage, _, _)) if damage > 0 => guardCandidate(next.fighter(id.other), target)
+        case _                                                  => None
+
+  /** The guard moment for a blow that would land on `target` (the fighter before the blow) and leave `after`. */
+  private def guardCandidate(after: Fighter, target: Fighter): Option[MomentCandidate] =
+    if after.health <= Moments.LastDitchHealth then Some(MomentCandidate(true, Moments.LastDitchChance, true, after.health <= 0))
+    else if target.guarding && !target.offBalance then Some(MomentCandidate(true, Moments.GuardBreakChance, false, false))
+    else None
 
   /** The state and events once a moment is decided. Called on the duel before the strike; `next` and `events` are the
     * strike as it would have played. Returns the new duel, the events still to show, and the events that say whether a
