@@ -33,6 +33,14 @@ class FighterSpriteSuite extends munit.FunSuite:
     assertEquals(FighterSprite.moveFor(Waited(Player), Player, duel, duel), None)
   }
 
+  test("in the standoff the opponent's sprite is the same whatever stance it holds") {
+    val standoff = Duel.initial(1L, archetype = Catalog.default.archetype("akane"))
+    def shown(stance: Stance) =
+      val d = standoff.copy(opponent = standoff.opponent.copy(stance = stance))
+      FighterSprite.pick(Model(announcedReady = true, shown = d, queue = Nil, effect = None, playing = false, muted = false), Opponent, 1.5, DuelGame.EffectFrames)
+    assertEquals(Stance.values.toList.map(shown).toSet.size, 1)
+  }
+
   test("a move's frames run from the first to the last over its progress") {
     FighterData.moves.foreach { m =>
       (0 to 2).foreach { s =>
