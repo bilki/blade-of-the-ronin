@@ -3,6 +3,11 @@ val indigoVersion = "0.22.0"
 val tyrianVersion = "0.14.0"
 val munitVersion  = "1.3.7"
 val ujsonVersion  = "4.4.3"
+val http4sVersion = "0.23.30"
+val logbackVersion = "1.5.18"
+val skunkVersion   = "0.6.4"
+val liquibaseVersion = "4.31.1"
+val postgresVersion  = "42.7.5"
 
 ThisBuild / scalaVersion := scala3Version
 ThisBuild / organization := "io.github.bilki"
@@ -13,9 +18,11 @@ lazy val commonSettings = Seq(
   libraryDependencies += "org.scalameta" %%% "munit" % munitVersion % Test
 )
 
-// Pure rules engine: no Indigo or Tyrian dependency.
-lazy val rules = (project in file("modules/rules"))
-  .enablePlugins(ScalaJSPlugin)
+// Pure rules engine: no Indigo or Tyrian dependency. Cross project (JS for the browser, JVM for the server and tools):
+// shared code in shared/, platform code in js/ and jvm/.
+lazy val rules = crossProject(JSPlatform, JVMPlatform)
+  .crossType(CrossType.Full)
+  .in(file("modules/rules"))
   .settings(commonSettings)
   .settings(
     name := "ronin-rules",
@@ -51,10 +58,51 @@ lazy val rules = (project in file("modules/rules"))
     watchSources ++= ((ThisBuild / baseDirectory).value / "assets" / "data" * "*.json").get
   )
 
+// Wire messages between client and server (codecs on ujson). Cross project like rules, so both sides share one definition.
+lazy val protocol = crossProject(JSPlatform, JVMPlatform)
+  .crossType(CrossType.Full)
+  .in(file("modules/protocol"))
+  .dependsOn(rules)
+  .settings(commonSettings)
+  .settings(name := "ronin-protocol")
+
+// Player against player server (JVM): http4s Ember, Postgres. Configured only through environment variables, see
+// ronin.server.Config. `sbt server/Docker/stage` writes the Docker context under modules/server/target/docker.
+lazy val server = (project in file("modules/server"))
+  .enablePlugins(JavaAppPackaging, DockerPlugin)
+  .configs(IntegrationTest.extend(Test))
+  .settings(Defaults.itSettings)
+  .dependsOn(rules.jvm, protocol.jvm)
+  .settings(
+    name := "ronin-server",
+    publish / skip := true,
+    libraryDependencies ++= Seq(
+      "org.http4s"      %% "http4s-ember-server" % http4sVersion,
+      "org.http4s"      %% "http4s-dsl"          % http4sVersion,
+      "org.tpolecat"    %% "skunk-core"          % skunkVersion,
+      // Liquibase and the JDBC driver run the migrations only, skunk talks to Postgres itself.
+      "org.liquibase"    % "liquibase-core"      % liquibaseVersion,
+      "org.postgresql"   % "postgresql"          % postgresVersion,
+      // WebAuthn (passkeys), behind the Passkeys trait. Pure Java, so it works on the JVM server only.
+      "com.yubico"       % "webauthn-server-core" % "2.6.0",
+      "ch.qos.logback"   % "logback-classic"     % logbackVersion,
+      "org.scalameta"   %% "munit"               % munitVersion % "test,it",
+      "org.typelevel"   %% "munit-cats-effect"   % "2.1.0" % "test,it",
+      "org.typelevel"   %% "cats-effect-testkit" % "3.6.1" % "test,it"
+    ),
+    // Unit tests never need a database. The integration tests (src/it) use the Postgres named by TEST_DB_* variables, see README.
+    IntegrationTest / fork := false,
+    Compile / mainClass := Some("ronin.server.Main"),
+    // Container image: eclipse-temurin 21 JRE, the port the server listens on by default.
+    Docker / packageName := "blade-of-the-ronin-server",
+    dockerBaseImage      := "eclipse-temurin:21-jre",
+    dockerExposedPorts   := Seq(8080)
+  )
+
 // Indigo duel scene.
 lazy val game = (project in file("modules/game"))
   .enablePlugins(ScalaJSPlugin)
-  .dependsOn(rules)
+  .dependsOn(rules.js, protocol.js)
   .settings(commonSettings)
   .settings(
     name := "ronin-game",
@@ -65,13 +113,32 @@ lazy val game = (project in file("modules/game"))
     )
   )
 
+// The player against player server the client talks to, set when building the site: `RONIN_API_BASE=https://api.example sbt buildSite`.
+// Empty by default (hosting is undecided). `?api=URL` in the page address overrides it. See ronin.app.Api.
+lazy val apiBase = settingKey[String]("Base URL of the player against player server, empty when there is none")
+
 // Tyrian shell that hosts the game.
 lazy val app = (project in file("modules/app"))
   .enablePlugins(ScalaJSPlugin)
-  .dependsOn(game, rules)
+  .dependsOn(game, rules.js, protocol.js)
   .settings(commonSettings)
   .settings(
     name := "ronin-app",
+    apiBase := sys.env.getOrElse("RONIN_API_BASE", "").trim.stripSuffix("/"),
+    Compile / sourceGenerators += Def.task {
+      val out = (Compile / sourceManaged).value / "ronin" / "app" / "BuildConfig.scala"
+      IO.write(
+        out,
+        s"""package ronin.app
+           |
+           |/** Generated from the build settings. Do not edit. */
+           |object BuildConfig:
+           |  /** `apiBase` in build.sbt: the server this build talks to, or empty. */
+           |  val apiBase: String = "${apiBase.value.replace("\\", "\\\\").replace("\"", "\\\"")}"
+           |""".stripMargin
+      )
+      Seq(out)
+    }.taskValue,
     scalaJSUseMainModuleInitializer := true,
     // The Closure Compiler runs in fullLinkJS only (so in buildSite, not in the fast development link). It cuts main.js
     // from 8.7 MB to 2.5 MB, see docs/PERFORMANCE.md.
@@ -81,11 +148,14 @@ lazy val app = (project in file("modules/app"))
 
 // Asset generators and checks, run on the JVM: `sbt "tools/run <command> [--check]"`, see ronin.tools.Main.
 lazy val tools = (project in file("modules/tools"))
+  .dependsOn(rules.jvm)
   .settings(
     name := "ronin-tools",
     publish / skip := true,
     libraryDependencies ++= Seq(
       "com.lihaoyi"   %% "ujson" % ujsonVersion,
+      // The audit reads the server's database (read only, plain JDBC).
+      "org.postgresql" % "postgresql" % postgresVersion,
       "org.scalameta" %% "munit" % munitVersion % Test
     ),
     // Run from the repository root, in its own JVM, so paths like assets/ resolve and sys.exit sets the exit code.
@@ -98,7 +168,7 @@ lazy val tools = (project in file("modules/tools"))
   )
 
 lazy val root = (project in file("."))
-  .aggregate(rules, game, app, tools)
+  .aggregate(rules.js, rules.jvm, protocol.js, protocol.jvm, game, app, server, tools)
   .settings(name := "blade-of-the-ronin", publish / skip := true)
 
 // Builds the optimised site into ./dist, ready to serve statically (GitHub Pages).

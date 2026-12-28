@@ -9,7 +9,7 @@ import scala.concurrent.ExecutionContext.Implicits.global
 object Display:
 
   def fullscreenSupported: Boolean =
-    dom.document.fullscreenEnabled
+    scala.util.Try(dom.document.fullscreenEnabled).getOrElse(false)
 
   def isFullscreen: Boolean =
     !js.isUndefined(dom.document.fullscreenElement) && dom.document.fullscreenElement != null

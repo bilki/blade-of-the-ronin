@@ -16,6 +16,7 @@ import ronin.rules.DuelEvent
 import ronin.rules.FighterId
 import ronin.rules.GameInfo
 import ronin.rules.Frame
+import ronin.rules.Intent
 import ronin.rules.Loadout
 import ronin.rules.Mastery
 import ronin.rules.Ruleset
@@ -67,6 +68,13 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         debugMoment = MomentFlow.debugKind(features, org.scalajs.dom.window.location.search),
         debugSeed = MomentFlow.debugSeed(features, org.scalajs.dom.window.location.search),
         manifest = Timing.manifest(),
+        online =
+          if features.pvp then
+            Online.initial.copy(
+              api = Api.base(org.scalajs.dom.window.location.search, BuildConfig.apiBase),
+              codeInput = Online.cleanCode(Features.param(org.scalajs.dom.window.location.search, "join", lower = false).getOrElse(""))
+            )
+          else Online.initial,
         readyTimeout = Features.param(org.scalajs.dom.window.location.search, "readytimeout").flatMap(_.toIntOption).filter(_ > 0).getOrElse(AssetLoading.ReadySeconds),
         assetTimeout = Features.param(org.scalajs.dom.window.location.search, "assettimeout").flatMap(_.toIntOption).filter(_ > 0).getOrElse(AssetLoading.TimeoutSeconds)
       ),
@@ -111,6 +119,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
   private def startScreen(start: Msg): Screen = start match
     case Msg.PickOpponent(_)                      => Screen.Opponents
     case Msg.PracticePick(_) | Msg.PracticeRetry => Screen.Practice
+    case Msg.PvpEnter                             => Screen.Online
     case _                                        => Screen.Title
 
   /** The startup bar of the page shell, from the model: moves while the game starts, goes when it is ready. */
@@ -217,7 +226,20 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       (model, Cmd.None)
 
     case Msg.FromGame(GameMsg.Ready) =>
-      (model.copy(gameReady = true), Cmd.None)
+      // A shared link (`?features=pvp&join=CODE`) opens the Online screen with the code filled in.
+      val joinLink = model.features.pvp && Features.param(org.scalajs.dom.window.location.search, "join", lower = false).isDefined
+      (model.copy(gameReady = true), if joinLink then Cmd.Emit(Msg.Online(OnlineMsg.Open)) else Cmd.None)
+
+    // --- player against player (pvp feature) ------------------------------------
+
+    case Msg.Online(msg) =>
+      if model.features.pvp then OnlineFlow.update(model, msg, showScene) else (model, Cmd.None)
+
+    case Msg.PvpEnter =>
+      if model.features.pvp then OnlineFlow.enter(model, showScene) else (model, Cmd.None)
+
+    case Msg.FromGame(GameMsg.PlaybackFinished) if model.online.inDuel =>
+      OnlineFlow.playbackFinished(model, showScene)
 
     case Msg.FromGame(GameMsg.PlaybackFinished) =>
       model.duel.flatMap(d => MomentFlow.next(d, model.assist, model.momentsSeen).map(d -> _)) match
@@ -425,6 +447,15 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         Cmd.Batch(bridge.publish(GameMsg.Show(duel, Nil)) :: debug.map(bridge.publish).toList)
       )
 
+    case Msg.OpeningStance(stance) if model.online.live =>
+      OnlineFlow.update(model, OnlineMsg.Decide(Intent.OpeningStance(stance)), showScene)
+
+    case Msg.PlayerChose(action) if model.online.live =>
+      OnlineFlow.update(model, OnlineMsg.Decide(Intent.Commit(action)), showScene)
+
+    case Msg.PlayerReacted(reaction) if model.online.live =>
+      OnlineFlow.update(model, OnlineMsg.Decide(Intent.React(reaction)), showScene)
+
     case Msg.OpeningStance(stance) =>
       model.duel match
         case Some(duel) if duel.standoff && !model.busy && Lessons.allowsStance(model.lesson, stance) =>
@@ -473,6 +504,9 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 
     case Msg.FullscreenChanged(active) =>
       (model.copy(fullscreen = active), Cmd.None)
+
+  /** Plays frames in the scene (`GameMsg.Show`), for the online duel. */
+  private def showScene(before: Duel, frames: List[Frame]): Cmd[IO, Msg] = bridge.publish(GameMsg.Show(before, frames))
 
   /** The stand-in duel a practice moment is played over. It only gives the scene its fighters, the app never stores it. */
   private val PracticeDuel: Duel = Duel.initial(0L)
@@ -687,6 +721,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     )
     val body = model.duel.toList.flatMap { d =>
       if d.standoff then Nil
+      else if model.online.momentPick then List(OnlineView.momentPad(model))
       else
         d.pending match
           case Some(p) =>
@@ -719,7 +754,9 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     else
       def item(label: String, msg: Msg, attrs: Attr[Msg]*): Html[Msg] = button(List[Attr[Msg]](onClick(Msg.FromMenu(msg))) ++ attrs)(label)
       val session =
-        if model.lesson.isDefined then List(item("Skip tutorial", Msg.SkipTutorial, title := "Leave the tutorial and build your fighter"))
+        if model.online.inDuel then
+          List(item(if model.online.phase == Online.Phase.Over then "Back to online" else "Forfeit duel", Msg.Online(if model.online.phase == Online.Phase.Over then OnlineMsg.Back else OnlineMsg.Leave), title := "Leave this duel"))
+        else if model.lesson.isDefined then List(item("Skip tutorial", Msg.SkipTutorial, title := "Leave the tutorial and build your fighter"))
         else
           List(
             item("New duel", Msg.NewDuel, title := "New duel with the same loadout"),
@@ -729,7 +766,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         if Display.fullscreenSupported then List(item(if model.fullscreen then "Exit fullscreen" else "Fullscreen", Msg.FullscreenToggled))
         else Nil
       val assist =
-        if model.features.moments then
+        if model.features.moments && !model.online.inDuel then
           List(item(if model.assist then "Assist: on" else "Assist: off", Msg.ToggleAssist, title := "Moments play themselves, with a chance of failing"))
         else Nil
       List(
@@ -738,7 +775,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
             List[Html[Msg]](h3(`class` := "pause-title")("Paused"), item("Resume", Msg.NoOp, `class` := "primary")) ++ session ++ List(
               item("Log", Msg.ToggleLog, title := "Everything that happened in this duel"),
               item(if model.muted then "Sound: off" else "Sound: on", Msg.ToggleMute, attribute(MenuClicks.Silent, "true"), title := (if model.muted then "Unmute" else "Mute"))
-            ) ++ assist ++ fullscreen :+ item("Quit to title", Msg.QuitToTitle)
+            ) ++ assist ++ fullscreen ++ (if model.online.inDuel then Nil else List(item("Quit to title", Msg.QuitToTitle)))
           )
         )
       )
@@ -793,7 +830,9 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
           // Silent: this is usually the first tap, and audio may still be resuming from it, so a click could be cut off.
           button(`class` := "title-start", attribute(MenuClicks.Silent, "true"), onClick(Msg.StartGame))("Start"),
           LoadView.button(model, Msg.StartTutorial, "Tutorial", "title-tutorial", List(attribute(MenuClicks.Silent, "true")))
-        ) ++ Option.when(Practice.available(model.features))(
+        ) ++ Option.when(model.features.pvp)(
+          button(`class` := "title-online", onClick(Msg.Online(OnlineMsg.Open)), disabled(!model.gameReady))(if model.gameReady then "Online" else "Loading...")
+        ).toList ++ Option.when(Practice.available(model.features))(
           button(`class` := "title-practice", onClick(Msg.OpenPractice), disabled(!model.gameReady))(if model.gameReady then "Practice" else "Loading...")
         ).toList
       )
@@ -809,7 +848,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
               div(id := GameContainerId, `class` := "game-frame")(),
               div(`class` := "hud-text")(hudText(model)),
               div(`class` := "labels")(model.labels.map(labelView)),
-            ) ++ logView(model) ++ lessonView(model)
+            ) ++ logView(model) ++ lessonView(model) ++ OnlineView.duelOverlay(model)
           ),
           rightGutter(model)
         ) ++ menuView(model)
@@ -823,6 +862,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       case Screen.Opponents => "shell on-opponents"
       case Screen.Duel      => "shell on-duel"
       case Screen.Skills    => "shell on-skills"
+      case Screen.Online    => "shell on-online"
       // While a practice moment runs, the game's canvas is shown as in a duel. Otherwise the practice panel is.
       case Screen.Practice  => if model.practice.exists(p => Practice.playing(p).isDefined) then "shell on-duel on-practice-play" else "shell on-practice"
     ))(List[Html[Msg]](
@@ -838,7 +878,16 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       titleView(model),
       LoadoutView.view(model),
       OpponentsView.view(model)
-    ) ++ (if Practice.available(model.features) then List(PracticeView.view(model), momentResultView(model)) else Nil) ++ (if model.features.skillWeb then List(SkillsView.view(model)) else Nil) ++ Tutorial.overlayView(model))
+    ) ++ (if model.features.pvp then List(OnlineView.view(model)) else Nil) ++ (if Practice.available(model.features) then List(PracticeView.view(model), momentResultView(model)) else Nil) ++ (if model.features.skillWeb then List(SkillsView.view(model)) else Nil) ++ Tutorial.overlayView(model))
+
+  /** Player against player: the duel's socket, and a tick for the countdown while the Online screen or a duel is up. Nothing without the feature. */
+  def onlineSubscriptions(model: Model): Sub[IO, Msg] =
+    if !model.features.pvp then Sub.None
+    else
+      Sub.Batch(
+        model.online.socket.fold(Sub.None: Sub[IO, Msg])(ws => ws.events(e => Msg.Online(OnlineMsg.Event(e)))),
+        if model.online.phase != Online.Phase.Idle then Sub.every[IO](250.millis, "pvp-tick").map(d => Msg.Online(OnlineMsg.Tick(d.getTime()))) else Sub.None
+      )
 
   def subscriptions(model: Model): Sub[IO, Msg] =
     Sub.Batch(
@@ -848,6 +897,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       ),
       // While anything loads, the browser's download log is read a few times a second for the progress bars.
       if !model.gameReady || model.assets.loading then Sub.every[IO](200.millis, "load-progress").map(_ => Msg.ProgressTick) else Sub.None,
+      onlineSubscriptions(model),
       // Menu buttons click. The duel's own controls at the bottom make combat sounds instead.
       MenuClicks.sub(Msg.MenuButtonPressed)
     )

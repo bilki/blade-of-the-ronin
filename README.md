@@ -191,9 +191,11 @@ Pinned versions: Indigo 0.22.0, Tyrian 0.14.0, ujson 4.4.3, Scala 3.10.1, Scala.
 build.sbt
 project/
 modules/
-  rules/      pure combat and progression rules (cross-platform Scala)
+  rules/      pure combat and progression rules (sbt cross project: shared/, js/, jvm/)
+  protocol/   wire messages between client and server (cross project, on ujson)
   game/       Indigo duel scene
   app/        Tyrian shell that hosts the game
+  server/     JVM server for player against player (http4s, hidden in the client, see Developer notes)
   tools/      JVM asset generators and checks (sbt "tools/run <command>")
 assets/       placeholder art, generated sounds, data files
 docs/         DESIGN.md, ROADMAP.md
@@ -212,7 +214,7 @@ To see what the game costs a device, open it with `?debug=perf`. A line at the t
 
 ## Balance report
 
-`BALANCE_REPORT=1 sbt "rules/testOnly ronin.rules.tools.BalanceReportSuite"` plays thousands of simulated duels and prints win rates for every weapon and armour pair, for attribute spreads, and for each attribute raised to 5 against each one lowered to 1, against all three opponents. It uses three player styles: one that reacts to strike tells, one that only walks in and strikes, and one that feints half the time. It takes a few seconds and is skipped in normal test runs. Run it after changing the data files. `BALANCE_REPORT=standoff` prints only the secret-standoff comparison (win rate and standoff edge odds against each opponent, for a player who sees his stance as before and for blind openings).
+`BALANCE_REPORT=1 sbt "rulesJS/testOnly ronin.rules.tools.BalanceReportSuite"` plays thousands of simulated duels and prints win rates for every weapon and armour pair, for attribute spreads, and for each attribute raised to 5 against each one lowered to 1, against all three opponents. It uses three player styles: one that reacts to strike tells, one that only walks in and strikes, and one that feints half the time. It takes a few seconds and is skipped in normal test runs. Run it after changing the data files. `BALANCE_REPORT=standoff` prints only the secret-standoff comparison (win rate and standoff edge odds against each opponent, for a player who sees his stance as before and for blind openings).
 
 ## Editing game data
 
@@ -237,6 +239,50 @@ cd dist && python3 -m http.server 8080   # then open http://localhost:8080
 ```
 
 For quick iteration use `sbt ~app/fastLinkJS` and point a copy of `modules/app/src/main/resources/index.html` at the `main.js` in `modules/app/target/scala-3.10.1/ronin-app-fastopt/`.
+
+## Developer notes: server
+
+Player against player is built but hidden. Nothing in the player's README applies until the owner switches it on (see the `pvp` feature under Hidden features).
+
+`modules/server` is a JVM service (http4s Ember, skunk on Postgres, Liquibase). It is configured only through environment variables, listed in `ronin.server.Config`: `HOST`, `PORT` (8080), `STORE` (`postgres`, or `memory` for development), `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `ALLOWED_ORIGINS` (page origins for CORS, default the Pages site and localhost:8080), the timers (`TIMER_STANDOFF_MS`, `TIMER_COMMIT_MS`, `TIMER_REACT_MS`, `TIMER_PICK_MS`, `GRACE_MS`, `INVITE_TTL_S`, `START_WAIT_MS`, `TIMEOUTS_TO_FORFEIT`), `SESSION_TTL_DAYS`, `TRUST_PROXY` and `CLIENT_IP_HEADER` (see below), `WS_PING_S` (25, seconds between WebSocket pings), `RATE_LIMIT_PER_MINUTE`, and the passkey relying party `RP_ID`, `RP_NAME` and `RP_ORIGINS` (the page's domain and origins, not the API's). On startup it applies the SQL changelog `modules/server/src/main/resources/db/changelog.sql` and cancels every duel a previous run left open or active.
+
+```
+STORE=memory sbt server/run            # no database needed, forgets everything on exit
+sbt server/test                        # unit tests: no database (an in-memory repository stands in)
+sbt server/IntegrationTest/test        # Postgres tests, see below
+sbt server/Docker/stage                # Docker context in modules/server/target/docker (eclipse-temurin:21-jre)
+```
+
+The integration tests (`modules/server/src/it`) create their own throwaway databases on the Postgres named by `TEST_DB_HOST` (localhost), `TEST_DB_PORT` (5432), `TEST_DB_USER` (postgres) and `TEST_DB_PASSWORD`. The workflow `.github/workflows/server.yml` runs them against a Postgres service container and builds the package when `modules/server`, `modules/protocol`, `modules/rules` or the build change. The Pages workflow is unchanged and never deploys the server. The sbt projects of the cross modules are `rulesJS`, `rulesJVM`, `protocolJS` and `protocolJVM`.
+
+The HTTP API (JSON, bearer tokens, CORS) and the duel WebSocket (first message `auth`) are described in `docs/DESIGN.md`.
+
+### Hosting at home behind a tunnel
+
+Generic guidance for running the server on your own machine and reaching it through a tunnel client such as `cloudflared`, with the Pages site calling the API from another origin. Use your own values for every placeholder (`api.example.com`, `<your-domain>`, `<tunnel-token>`). Real domains, addresses, tunnel names and tokens never go in this repository: keep them in the host's environment, and in GitHub secrets where the build needs one.
+
+- Run the server and the tunnel client as services that restart on failure (systemd units, or containers with a restart policy).
+- Expose only the server's port through the tunnel. Never expose Postgres. Keep the database and the server on an isolated network, reachable from nothing else, and back up Postgres regularly (`pg_dump`, tested by restoring it).
+- Set `ALLOWED_ORIGINS` to the page's origin (CORS and the WebSocket origin check), and `RP_ID` and `RP_ORIGINS` to the page's domain and origins, not the API's (passkeys are bound to them).
+- Set `TRUST_PROXY=true` only if the tunnel is the sole way to reach the server (nothing else may connect to its port). Then the server takes the client address from the last `X-Forwarded-For` entry, which is the tunnel client's view of its peer and the one a visitor cannot choose. If the proxy also sets a header with the client address alone, name it in `CLIENT_IP_HEADER` (for `cloudflared`, `CF-Connecting-IP`; the name is configuration, not built in). It is used only when it holds a single valid IP address, otherwise the server falls back to `X-Forwarded-For`. With `TRUST_PROXY` false, all forwarding headers are ignored and every player behind the tunnel would share the tunnel's address in the rate limits and the 20-sockets-per-address cap.
+- Proxies close a WebSocket that carries no data for a while. The server pings every open socket every `WS_PING_S` seconds (default 25; the browser answers on its own) and the client opens a lost socket again in the lobby or in a duel (once a second, up to 15 times). Keep the interval well under the shortest idle limit of the proxy.
+- A server restart or a long outage cancels the duels still waiting and forfeits the live ones: the server cancels every unfinished duel on start. A player who loses the connection for less than the grace period (10 s) keeps the seat.
+
+## Developer notes: balance audit of online duels
+
+`sbt "tools/run audit dir:PATH"` (or `bundle:FILE`, or `db` with the `DB_*` variables of the server) replays every stored duel log with the pinned rules and prints win rates per weapon, armour and attribute split, weapon and stance matchups, seats, rounds, timeouts, decision times and moments. `sbt "tools/run export-logs db --out logs.bundle"` writes the finished logs into one compressed file. See `docs/DESIGN.md`.
+
+## Developer notes: the hidden `pvp` feature
+
+Player against player is switched off in the client until the owner says otherwise: `?features=pvp` turns it on (see `docs/DESIGN.md`, "Player against player"). The server is `modules/server`. To try it locally:
+
+```
+STORE=memory ALLOWED_ORIGINS=http://localhost:8080 sbt server/run     # the server, on port 8080, no database
+sbt buildSite && cd dist && python3 -m http.server 8000                 # the site
+# open http://localhost:8000/?features=pvp&api=http://localhost:8080 in two browsers (add the page origin to ALLOWED_ORIGINS)
+```
+
+A build that talks to a server by default takes its address from `RONIN_API_BASE` (`RONIN_API_BASE=https://api.example sbt buildSite`). Browser tests: `pvp-hidden` runs with the rest; `PVP_API=http://127.0.0.1:8080 npx playwright test pvp-duel` plays a duel between two browsers (the server must allow the origin `http://127.0.0.1:4173`). `pvp-passkey` tests passkeys with Chrome's virtual authenticator and needs the server started with `RP_ID=localhost RP_ORIGINS=http://localhost:4173 ALLOWED_ORIGINS=http://localhost:4173` (see the file).
 
 ## Browser tests
 

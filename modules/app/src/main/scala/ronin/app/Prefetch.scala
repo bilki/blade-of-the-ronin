@@ -34,6 +34,8 @@ object Prefetch:
         val peeked = model.peek.filterNot(_.id == model.opponent.id).toList.flatMap(a => rank(sheetOf(a)))
         peeked ++ rank(sheetOf(model.opponent)) ++ rank(playerSheet(model)) ++ art ++ List(DuelAssets.Shared) ++ sounds
       case Screen.Practice => art ++ List(DuelAssets.Shared) ++ sounds
+      // Online: the player's own sheet and the duel's sounds, so a duel that starts finds them loaded.
+      case Screen.Online => rank(playerSheet(model)) ++ List(DuelAssets.Shared)
       case _               => Nil
     ordered.filterNot(_ == DuelAssets.Boot).distinct
 
