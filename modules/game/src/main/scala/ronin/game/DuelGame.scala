@@ -5,6 +5,8 @@ import indigo.*
 import ronin.rules.Duel
 import ronin.rules.DuelEvent
 import ronin.rules.Frame
+import indigoextras.subsystems.AssetBundleLoader
+import indigoextras.subsystems.AssetBundleLoaderEvent
 import tyrian.TyrianIndigoBridge
 
 /** What is currently being animated and for how many frames. */
@@ -29,7 +31,8 @@ final case class Model(
     reason: String = "",
     music: MusicState = Music.Silent,
     wantedMusic: Option[Piece] = None,
-    moment: Option[ActiveMoment] = None
+    moment: Option[ActiveMoment] = None,
+    loadedBundles: List[(String, Int)] = Nil
 )
 
 type Bridge = TyrianIndigoBridge[IO, GameMsg, Model]
@@ -56,12 +59,14 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
             .noResize
             .withClearColor(RGBA.fromHexString("14110f"))
         )
-        .withSubSystems(tyrian)
-        .withAssets(Sound.all ++ Music.assets ++ Type.assets ++ SakuraStage.assets ++ FighterSprite.assets ++ MomentArt.assets)
+        .withSubSystems(tyrian, AssetBundleLoader[Model])
+        // Only the boot set. The rest is loaded on request (`GameMsg.LoadAssets`), see `DuelAssets`.
+        .withAssets(DuelAssets.assets(Set(DuelAssets.Boot)))
         .withFonts(Type.fonts)
     )
 
   def setup(bootData: Unit, assetCollection: AssetCollection, dice: Dice): Outcome[Startup[Unit]] =
+    AssetDebug.record(assetCollection)
     Outcome(Startup.Success(()))
 
   def initialModel(startupData: Unit): Outcome[Model] =
@@ -70,7 +75,21 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
   def initialViewModel(startupData: Unit, model: Model): Outcome[Unit] =
     Outcome(())
 
+  /** Frames a loaded bundle is held back before the shell hears of it. Indigo rebuilds its atlases when a bundle lands
+    * and uploads them on the next draw, a long frame in software WebGL. Waiting two frames keeps a duel or a moment
+    * from starting inside that stall.
+    */
+  private val SettleFrames: Int = 2
+
   def updateModel(context: Context[Unit], model: Model): GlobalEvent => Outcome[Model] =
+    case FrameTick if model.loadedBundles.nonEmpty =>
+      val (due, waiting) = model.loadedBundles.map((k, n) => (k, n - 1)).partition(_._2 <= 0)
+      update(context, model.copy(loadedBundles = waiting), FrameTick)
+        .addGlobalEvents(Batch.fromList(due.map((key, _) => tyrian.send(GameMsg.AssetsLoaded(key)))))
+
+    case e => update(context, model, e)
+
+  private def update(context: Context[Unit], model: Model, event: GlobalEvent): Outcome[Model] = event match
     case FrameTick if !model.announcedReady =>
       Outcome(model.copy(announcedReady = true)).addGlobalEvents(tyrian.send(GameMsg.Ready))
 
@@ -103,6 +122,15 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
 
     case tyrian.TyrianEvent.Receive(GameMsg.PlayMusic(piece)) =>
       Outcome(model.copy(wantedMusic = Some(piece)))
+
+    case tyrian.TyrianEvent.Receive(GameMsg.LoadAssets(key, parts)) =>
+      Outcome(model).addGlobalEvents(AssetBundleLoaderEvent.Load(BindingKey(key), DuelAssets.assets(parts)))
+
+    case AssetBundleLoaderEvent.Success(key) =>
+      Outcome(model.copy(loadedBundles = model.loadedBundles :+ (key.toString -> SettleFrames)))
+
+    case AssetBundleLoaderEvent.Failure(key, message) =>
+      Outcome(model).addGlobalEvents(tyrian.send(GameMsg.AssetsFailed(key.toString, message)))
 
     case tyrian.TyrianEvent.Receive(GameMsg.UiClick) =>
       Outcome(model).addGlobalEvents(Batch.fromList(if model.muted then Nil else List(Sound.play(Sound.UiClick))))

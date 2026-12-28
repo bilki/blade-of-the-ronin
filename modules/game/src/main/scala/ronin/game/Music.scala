@@ -15,7 +15,9 @@ final case class MusicState(playing: Option[Piece], level: Double) derives CanEq
 
 object Music:
 
-  val assets: Set[AssetType] = Piece.values.toSet.map(p => AssetType.Audio(p.asset, AssetPath(s"${p.asset}.mp3")))
+  def asset(piece: Piece): AssetType = AssetType.Audio(piece.asset, AssetPath(s"${piece.asset}.mp3"))
+
+  val assets: Set[AssetType] = Piece.values.toSet.map(asset)
 
   /** Loudness at full level. The files are mastered evenly; this keeps them well under the effects. */
   val Level: Double = 0.25

@@ -28,11 +28,26 @@ jobs:
       - uses: sbt/setup-sbt@v1
       - name: Check the fonts are built from their source
         run: pip install fonttools==4.69.1 && python3 scripts/make-fonts.py --check
-      # One sbt run for the checks: sound files, third-party notices, and the stage, fighters and moment sprites drawn from their code.
+      # One sbt run for the checks: sound files (and their sample rate), the effect sounds written from their code, third-party notices, and the stage, fighters and moment sprites drawn from their code.
       - name: Check generated files
-        run: sbt -batch "tools/run check-audio" "thirdPartyNotices --check" "tools/run stage --check" "tools/run fighters --check" "tools/run moments --check"
+        run: sbt -batch "tools/run check-audio" "tools/run sounds --check" "thirdPartyNotices --check" "tools/run stage --check" "tools/run fighters --check" "tools/run moments --check"
       - name: Test and build site
         run: sbt -batch test buildSite
+      # The Closure-linked main.js and the lazy asset loading can only break in a browser, so the specs for them run on
+      # every push (desktop project only). The full suite runs for releases, see browser-tests.yml.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: Install browser test dependencies
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Browser smoke tests (lazy assets, preload, audio, moments)
+        working-directory: e2e
+        run: npx playwright test --project=desktop lazy-assets preload audio.spec music.spec moments.spec
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
