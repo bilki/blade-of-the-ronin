@@ -339,12 +339,13 @@ class DuelSuite extends munit.FunSuite:
 
   // --- standoff -------------------------------------------------------------
 
-  test("a new duel starts in the standoff with a visible opponent stance and weapon and no legal actions") {
+  test("a new duel starts in the standoff with a hidden opponent stance, a visible weapon and no legal actions") {
     val d = Duel.initial(11L)
     assert(d.standoff)
     assertEquals(d.actor, None)
     assertEquals(d.legalActions(Player), Nil)
     assert(Stance.values.contains(d.opponent.stance))
+    assertEquals(d.shownOpponentStance, None)
     assertEquals(d.opponent.weapon, Archetypes.default.loadout.weapon)
     assert(d.act(Strike).isLeft)
   }
@@ -361,6 +362,47 @@ class DuelSuite extends munit.FunSuite:
       }
       assertEquals(duels.map(_.opponent.stance).toSet, a.openingStances.toSet, a.id)
     }
+  }
+
+  test("the opponent's opening stance does not depend on the player's choice") {
+    for a <- Archetypes.all; seed <- 1L to 40L do
+      val before = Duel.initial(seed, archetype = a)
+      val results = Stance.values.toList.map(s => Duel.chooseOpeningStance(before, s).fold(fail(_), identity))
+      results.foreach { (d, frames) =>
+        assertEquals(d.opponent.stance, before.opponent.stance, s"${a.id} seed $seed")
+        frames.head.event match
+          case StandoffEnded(_, o, _) => assertEquals(o, before.opponent.stance)
+          case other                  => fail(s"unexpected $other")
+      }
+  }
+
+  test("the opponent's opening stance is drawn by the opponent alone, from the seed and its habits") {
+    for a <- Archetypes.all; seed <- 1L to 40L do
+      val (_, stance) = Duel.chooseOpponentOpening(a, Rng(seed))
+      assert(a.openingStances.contains(stance), s"${a.id} seed $seed")
+      // The same seed gives the same draw, and the player's loadout does not move it.
+      assertEquals(Duel.chooseOpponentOpening(a, Rng(seed))._2, stance)
+      val other = Loadout.Default.copy(stats = Stats(5, 5, 1, 1))
+      assertEquals(Duel.initial(seed, archetype = a, loadout = other).opponent.stance, Duel.initial(seed, archetype = a).opponent.stance)
+  }
+
+  test("the same seed and opening give the same duel, and the stance is hidden only during the standoff") {
+    val a = Duel.initial(9L)
+    val b = Duel.initial(9L)
+    assertEquals(a, b)
+    assertEquals(Duel.chooseOpeningStance(a, High).toOption.map(_._1), Duel.chooseOpeningStance(b, High).toOption.map(_._1))
+    val (started, _) = Duel.chooseOpeningStance(a, High).fold(fail(_), identity)
+    assertEquals(started.shownOpponentStance, Some(started.opponent.stance))
+  }
+
+  test("the reveal event carries both stances and the edge, once, as the first frame") {
+    for seed <- 1L to 30L; mine <- Stance.values.toList do
+      val before        = Duel.initial(seed)
+      val (_, frames)   = Duel.chooseOpeningStance(before, mine).fold(fail(_), identity)
+      val theirs        = before.opponent.stance
+      val edge          = if mine.beats(theirs) then Some(Player) else if theirs.beats(mine) then Some(Opponent) else None
+      assertEquals(frames.head.event, StandoffEnded(mine, theirs, edge))
+      assertEquals(frames.count(_.event.isInstanceOf[StandoffEnded]), 1)
   }
 
   test("the winning standoff stance starts ahead in initiative") {

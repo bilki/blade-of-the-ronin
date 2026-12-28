@@ -140,6 +140,33 @@ object BalanceReport:
       val off   = play(Loadout.Default, foe, policy, seeds).winRate
       println(f"  ${foe.name}%-10s moments per duel ${all.toDouble / seeds}%4.2f (attack ${attacks.toDouble / seeds}%4.2f, guard ${guards.toDouble / seeds}%4.2f, last-ditch ${lastDitch.toDouble / seeds}%4.2f), assist passes ${pct(passes.toDouble / math.max(1, all))}%%, win ${pct(wins.toDouble / seeds)}%% with moments, ${pct(off)}%% without (${(wins.toDouble / seeds - off) * 100}%+.1f points)")
 
+  /** The secret standoff against the old visible one. Before, the player saw the opponent's stance and took the one that beats it
+    * (`informed`). Now the opening is blind: a fixed stance (`Mid`, what the other tables use) or a random one (a player with no
+    * information). Per opponent: how often each side gets the standoff edge, and the reader's win rate with each opening.
+    */
+  def standoffStats(policy: Bot, seeds: Int = Seeds): Unit =
+    def wins(foe: Archetype, opening: (Duel, Long) => Stance): (Double, Double, Double) =
+      var won, edgePlayer, edgeFoe = 0
+      for seed <- 1 to seeds do
+        val before = Duel.initial(seed.toLong, loadout = Loadout.Default, archetype = foe.withoutTechniques)
+        val stance = opening(before, seed.toLong)
+        var d      = Duel.chooseOpeningStance(before, stance).fold(e => sys.error(e), _._1)
+        if stance.beats(before.opponent.stance) then edgePlayer += 1 else if before.opponent.stance.beats(stance) then edgeFoe += 1
+        var steps = 0
+        while !d.isOver && steps < 500 do
+          d = round(d, policy)
+          steps += 1
+        if d.winner.contains(FighterId.Player) then won += 1
+      (won.toDouble / seeds, edgePlayer.toDouble / seeds, edgeFoe.toDouble / seeds)
+    def informed(d: Duel, seed: Long): Stance = Stance.values.find(_.beats(d.opponent.stance)).get
+    def random(d: Duel, seed: Long): Stance = Stance.values(Rng(seed * 7919L + 13L).nextInt(3)._2)
+    println("  opening: informed (old, sees his stance) / blind Mid / blind random. Win %, and standoff edge % for you / for him")
+    for foe <- Catalog.default.archetypes do
+      val (wi, ei, fi) = wins(foe, informed)
+      val (wm, em, fm) = wins(foe, (_, _) => Stance.Mid)
+      val (wr, er, fr) = wins(foe, random)
+      println(f"  ${foe.name}%-26s win ${pct(wi)}%s / ${pct(wm)}%s / ${pct(wr)}%s   edge you ${pct(ei)}%s / ${pct(em)}%s / ${pct(er)}%s   edge him ${pct(fi)}%s / ${pct(fm)}%s / ${pct(fr)}%s")
+
   def report(): Unit =
     val catalog = Catalog.default
     val foes    = catalog.archetypes
@@ -176,6 +203,12 @@ class BalanceReportSuite extends munit.FunSuite:
   test("balance report") {
     assume(requested(), "set BALANCE_REPORT=1 to print the balance report")
     BalanceReport.report()
+  }
+
+  test("standoff stats") {
+    assume(requested("standoff"), "set BALANCE_REPORT=1 (or standoff) to print the balance report")
+    println("\n=== Standoff, reader"); BalanceReport.standoffStats(BalanceReport.reader)
+    println("=== Standoff, brawler"); BalanceReport.standoffStats(BalanceReport.brawler)
   }
 
   test("hazama moment stats") {
