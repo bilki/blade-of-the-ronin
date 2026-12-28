@@ -25,7 +25,8 @@ enum Msg:
   case FromGame(msg: GameMsg)
 
   // Lazy assets: the duel's sheets and sounds load after the title screen. See `AssetLoading`.
-  case AssetsTimeout(key: String)
+  /** The bundle `key` has had its time. `hidden`: the tab was in the background then, when frames (and so the game's answer) pause. */
+  case AssetsTimeout(key: String, hidden: Boolean)
   case RetryAssets
   case CancelAssets
 
@@ -134,6 +135,8 @@ final case class ShownLabel(id: Int, label: Narration.Label, x: Double, y: Doubl
   *   What the game has loaded and what it is loading. See `AssetLoading`.
   * @param blocked
   *   A start (duel, tutorial, practice) that waits for its assets. While it does, a loading or error panel covers the screen.
+  * @param assetTimeout
+  *   Seconds a bundle may take before it counts as failed. `?assettimeout=N` shortens it, for the browser tests.
   * @param debugSeed
   *   `?seed=` with the moments feature: every duel starts from this seed, for repeatable tests.
   * @param debugPlaying
@@ -173,5 +176,6 @@ final case class Model(
     debugPlaying: Option[MomentKind] = None,
     debugSeed: Option[Long] = None,
     assets: AssetLoading.State = AssetLoading.initial,
-    blocked: Option[Msg] = None
+    blocked: Option[Msg] = None,
+    assetTimeout: Int = AssetLoading.TimeoutSeconds
 )

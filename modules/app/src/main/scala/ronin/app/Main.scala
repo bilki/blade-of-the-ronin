@@ -65,7 +65,8 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         features = features,
         opponent = Archetypes.default,
         debugMoment = MomentFlow.debugKind(features, org.scalajs.dom.window.location.search),
-        debugSeed = MomentFlow.debugSeed(features, org.scalajs.dom.window.location.search)
+        debugSeed = MomentFlow.debugSeed(features, org.scalajs.dom.window.location.search),
+        assetTimeout = Features.param(org.scalajs.dom.window.location.search, "assettimeout").flatMap(_.toIntOption).filter(_ > 0).getOrElse(AssetLoading.TimeoutSeconds)
       ),
       Cmd.Run(IO.sleep(50.millis))(_ => Msg.LaunchGame)
     )
@@ -78,6 +79,12 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
   private def music(model: Model): Piece =
     if model.screen == Screen.Duel || model.practice.exists(p => Practice.playing(p).isDefined) then Piece.Duel else Piece.Menu
 
+  /** Wakes the shell after `seconds` with the bundle `key`. It also reads whether the tab is hidden: a background tab runs
+    * no frames, so the game cannot answer, and that must not count against the bundle.
+    */
+  private def timeout(key: String, seconds: Int): Cmd[IO, Msg] =
+    Cmd.Run(IO.sleep(seconds.seconds) *> IO(org.scalajs.dom.document.hidden))(hidden => Msg.AssetsTimeout(key, hidden))
+
   /** Asks the game for whatever the screens want and it has not loaded yet, one bundle at a time (see `AssetLoading`).
     * A bundle that does not answer in time counts as failed, so a stuck request never leaves the player waiting.
     */
@@ -86,10 +93,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     else
       val (assets, request) = AssetLoading.want(model.assets, AssetLoading.wanted(model))
       val cmds = request.toList.flatMap { r =>
-        List(
-          bridge.publish(GameMsg.LoadAssets(r.key, r.parts)),
-          Cmd.Run(IO.sleep(AssetLoading.TimeoutSeconds.seconds))(_ => Msg.AssetsTimeout(r.key))
-        )
+        List(bridge.publish(GameMsg.LoadAssets(r.key, r.parts)), timeout(r.key, model.assetTimeout))
       }
       (model.copy(assets = assets), cmds)
 
@@ -119,8 +123,11 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     case Msg.FromGame(GameMsg.AssetsFailed(key, message)) =>
       (model.copy(assets = AssetLoading.failed(model.assets, key, message)), Cmd.None)
 
-    case Msg.AssetsTimeout(key) =>
-      (model.copy(assets = AssetLoading.failed(model.assets, key, s"No answer after ${AssetLoading.TimeoutSeconds} seconds")), Cmd.None)
+    case Msg.AssetsTimeout(key, hidden) =>
+      model.assets.status match
+        // Hidden: wait another round instead of failing; the answer arrives with the first frames after the tab is back.
+        case AssetLoading.Status.Loading(`key`, _) if hidden => (model, timeout(key, model.assetTimeout))
+        case _ => (model.copy(assets = AssetLoading.failed(model.assets, key, s"No answer after ${model.assetTimeout} seconds")), Cmd.None)
 
     case Msg.RetryAssets =>
       (model.copy(assets = AssetLoading.retry(model.assets)), Cmd.None)
