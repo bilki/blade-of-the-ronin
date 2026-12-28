@@ -360,15 +360,17 @@ parts together equal the old list, and that every sheet `FighterSprite.sheet` ca
 | part | contents | loaded |
 |---|---|---|
 | `boot` | fonts, stage, menu music, click, the stand-in duel's two sheets (player katana unarmoured, Kenji) | with the game |
-| `duel` | duel music, the nine duel sounds | loadout screen |
-| `sheet:<name>` | one fighter sheet | player's sheet on the loadout screen (it follows weapon and armour), every opponent's on the opponent screen, Sensei's by the tutorial |
-| `moments` | moment sprites and sounds | unless `?moments=off` or `?features=none`: title (it offers Practice), loadout and practice screens |
+| `duel` | duel music, the nine duel sounds | loadout screen (after the pictures) |
+| `sheet:<name>` | one fighter sheet | player's sheet on the loadout screen (it follows weapon and armour), the picked opponent's, and the one the pointer is on at the opponent screen (see "Loading bars and non-blocking loads"), Sensei's by the tutorial |
+| `moments` | moment sprites | unless `?moments=off` or `?features=none`: title (it offers Practice), loadout and practice screens |
+| `moment-sounds` | the four moment sounds | with `moments`, but only from the loadout and practice screens: audio is decoded on the main thread |
 
 The moments are not in the duel bundle with `?moments=off` or `?features=none`. They are on by default, so a shipped duel loads them.
 `AssetLoading` (app module, pure and tested) asks for what the current screen wants, one bundle at a time, and
 replaces the want when it changes. Flicking through weapons does not load every sheet on the way. A duel, the
-tutorial or a practice moment waits for its parts: a loading line shows, and a failure (or 45 s without an answer)
-shows an error with Retry and Cancel. After a failure the same want is not tried again by itself.
+tutorial or a practice moment waits for its parts: its button shows progress and Cancel, and a failure (or 45 s without
+an answer) turns it into Retry (the first version covered the screen with a "Loading the duel..." box). After a failure
+the same want is not tried again by itself.
 
 The game tells the shell a bundle is loaded two frames after Indigo's `Success`, not at once. The rebuild is followed
 by a long first draw that uploads the new atlases (240 ms on the desktop in the sandbox, after a 390 ms rebuild). A
@@ -414,9 +416,9 @@ bundle also costs one atlas rebuild (about 0.1 to 0.3 s on the desktop, more und
 
 Choices and limits:
 
-- The opponent screen loads all opponents' sheets, not only the one that will be picked, so a pick does not wait on the
-  network. That costs up to two 64 MiB atlases that are not drawn. Loading only on pick would save the memory and add
-  a visible wait of one bundle to every first duel against each opponent.
+- (Changed in "Loading bars and non-blocking loads" below.) The opponent screen used to load all opponents' sheets, not
+  only the one that will be picked, so a pick did not wait on the network. That costs up to two 64 MiB atlases that are
+  not drawn, and a stall of 0.6 to 1 s for each sheet that lands. It now loads the one the pointer or focus is on.
 - Loaded sheets are never released (Indigo 0.22.0 has no way to), so a session that tries every gear ends where the old
   build started: 848 MB of atlases.
 - The bundle is one request group, so one failed file fails the group and it is retried whole (the files that did
@@ -558,3 +560,127 @@ Chromium here renders WebGL in software and shares its CPU, so absolute timings 
 run noise is a few hundred ms (the title differences between B and C are inside that). The throttling is Chromium's
 emulation (latency plus a bandwidth cap shared by all requests; the CPU factor is a multiplier on the main thread).
 Compare rows from one session. Byte counts are exact. Safari and iOS were not measured.
+
+## Loading bars and non-blocking loads
+
+Branch `feat/load-progress`. Loading is shown with real bars and never covers the screen. Numbers are from the sandbox
+(software WebGL, shared CPU, Chromium), run with `node scripts/measure-stalls.mjs --dist dist --runs 3`; read them as
+indicative, in particular the long tasks, which are dominated by software WebGL and would be shorter on a GPU.
+
+### Where the progress comes from
+
+Indigo 0.22.0's `AssetBundleLoader` sends `LoadProgress(key, percent, completed, total)`, but the percentage is files
+done over files in the bundle (no bytes), it is only delivered through the game loop (so not while a frame is stuck),
+and nothing at all exists for the boot set, which Indigo's engine loads before the first frame. So the bars do not use
+it. They use two other sources, which work for the page, the boot set and every bundle alike:
+
+1. **A build-time manifest.** `sbt buildSite` writes the size in bytes of `main.js` and of every file the game
+   downloads (about 50 names, 2 KB) into `<script id="asset-manifest" type="application/json">` in `dist/index.html`.
+   No request of its own. A development build has `{}` and the bars then weigh every file the same.
+2. **Resource Timing.** `performance.getEntriesByType("resource")` has an entry with a `responseEnd` for each file whose
+   download has finished (`Timing.scala`, read every 200 ms while something loads, only then). Failed requests
+   (status 0 or an error) do not count. The buffer is raised to 1000 entries in `index.html`.
+
+`main.js` is the exception: a script tag reports no progress and Resource Timing lists it only when done. A first
+version downloaded it with `fetch`, read the stream (a determinate bar over its bytes) and ran it from a blob URL. It
+worked, but it lost the browser's compile-while-downloading for scripts. Measured with `scripts/measure-lazy.mjs` (same
+build, only `index.html` differs, median of 3, sandbox): title shown 4,531 to 5,167 ms on Fast 3G desktop (+636 ms),
+832 to 985 on 4G desktop (+153), 4,860 to 5,548 on Fast 3G phone (+688), 1,168 to 1,384 on 4G phone (+216); game ready
++0.1 to +0.7 s. That is the same kind of cost that got the preload hints dropped, so the shipped page keeps the plain
+`<script src="main.js">` and the bar **sweeps** (moving pixel blocks, no percent) while it downloads. It counts from the
+moment the app runs.
+
+What cannot be measured: how far a file in flight has got (the browser does not say), so each bundle's bar is a step
+per file (by size), then a "preparing" step (95 %) while Indigo repacks atlases and decodes sounds, which is the
+part that cannot be followed. Sheets are 50 to 60 KB each, so a sheet's own bar is 0, then 95 %, then the button
+returns to normal.
+
+### The startup bar
+
+In `index.html`, outside the app, so it shows from the first paint (the stylesheet is render blocking, so the first
+paint already has it). A fixed box at the bottom, 220 px wide (or 70 % of the viewport), in fixed CSS pixels so it does
+not change size when the app sets the game's pixel scale, no pointer events, in the game's palette (ink, gold, crimson
+blocks) and pixel font. Phases (`LoadProgress.Startup`): `main.js` downloads (sweep), the app starts 5 to 15 %, the boot
+assets 15 to 90 % (by bytes, from Resource Timing), preparing 96 %, ready 100 % and it fades out. If `main.js` fails
+the bar says "Could not load the game" and offers Reload. In portrait it sits under the landing text, in phone landscape
+above the bottom inset. `load-progress.spec.ts` checks it at 390x844, 844x390 and 640x300.
+
+### Prefetch
+
+One part per bundle, one bundle at a time, each started after an idle moment of the main thread
+(`requestIdleCallback`, limit 1.5 s, a 250 ms timer where the browser has none). What a pressed start needs is asked
+for at once, in one bundle, without waiting for idle. Order (`Prefetch.order`, tested in `PrefetchSuite`):
+
+| screen | order |
+|---|---|
+| title | the player's sheet and the default opponent's if the kit changed, then the moment pictures (nothing with `?moments=off`) |
+| loadout | player's sheet, picked opponent's sheet, moment pictures, duel sounds and music, moment sounds |
+| opponents | the opponent the pointer or focus is on, the picked one, the player's sheet, moment pictures, duel sounds and music, moment sounds |
+| practice | moment pictures, duel sounds and music, moment sounds |
+
+Pictures come before audio: audio is decoded on the main thread (below), so it is not asked for before a duel or a
+moment is likely. `moments` was split into `moments` (pictures) and `moment-sounds` for that. The change is cheap to
+reverse (`Prefetch.order`) if sheets turn out to matter more than the stalls.
+
+### Main-thread stalls (what was measured, what was done, what Indigo cannot do)
+
+Long tasks (over 50 ms) and frame gaps (over 100 ms) while walking title, loadout, opponents (waiting 6 s on each) and
+into a duel against Akane, desktop profile, no network throttling, 3 runs of this build. Each long task was matched
+to the downloads that finished before it:
+
+| when | what landed | long task |
+|---|---|---|
+| boot | fonts, stage, menu music, 2 sheets | 380 to 1,150 ms (3 to 5 tasks) |
+| title, 3 s | moment pictures (8 files) | 520 to 550 ms (atlas rebuild and upload) |
+| loadout | duel sounds and music (10 files) | 380 to 400 ms (decode) |
+| loadout | moment sounds (4 files) | 390 to 410 ms (decode) |
+| opponents, one sheet (the card under the resting pointer) | Akane | 590 to 610 ms (atlas rebuild, a 4096x4096 atlas per sheet) |
+
+The earlier run of this build, which still loaded every opponent's sheet while the screen was open, had two sheet
+stalls on the opponent screen (590 to 980 ms, the second one the longest since the rebuild grows with the session).
+So each sheet costs a stall of about 0.6 s, each audio bundle about 0.4 s, whatever the network. Only a sheet is
+loaded per look now. The changes that reduce what a player sees:
+
+- The other opponents' sheets are not loaded until the pointer or focus reaches their card, so browsing the screen does
+  not hitch. A duel against an opponent nobody looked at waits for one sheet (the button shows progress and starts the
+  duel by itself). The earlier behaviour (all sheets on arrival) was not measured as a separate build.
+- Audio waits for the loadout screen, Practice or a pressed start.
+- One part per bundle, after an idle moment: a decode and an atlas rebuild never land in the same frame or one after
+  the other. The game holds a loaded bundle back for two frames before the shell hears of it (`SettleFrames`).
+- A start that waited for its bundle (pressed before it was in) starts after the next idle moment, not on the answer
+  itself (`Msg.ReplayStart`). Without that, the moment sounds' decode (210 to 430 ms tasks) ran into the first frames
+  of a `?moment=attack` duel, and the attack touch spec failed 4 of 24 and 3 of 12 runs, against 1 of 24 on
+  `perf/land-lazy-assets`. With it: 1 of 24, the same as before this branch. That spec is flaky under the full suite's
+  load on the base too (see "Lazy asset loading").
+
+The stalls themselves did not shrink (they are Indigo's). They move to idle moments and fewer of them happen.
+Software WebGL inflates the uploads, so a GPU would show shorter tasks. Not measured: a real phone.
+
+What stays on the main thread, because Indigo 0.22.0 does it there and offers no hook:
+
+- **Atlas repack.** A bundle's `LoadAssetBatch` ends in `IndigoSystemEvent.Rebuild`, which merges the files into the
+  collection and rebuilds all texture atlases in the game loop, and the next draw uploads them. There is no incremental
+  atlas, no worker and no way to make the rebuild asynchronous, and it touches every image held so far, so it grows
+  with the session. The only lever is how often and when it happens, which is what the prefetch order does.
+- **Audio decode.** The loader fetches each sound (and then once more from the HTTP cache, which is why every sound
+  appears twice in the network log of a bundle), and Indigo's `AudioPlayer` calls `decodeAudioData` and builds buffers
+  from the game loop. `decodeAudioData` itself runs off the main thread in browsers, but the files are read and
+  wrapped on it, and the measured 400 ms tasks sit right after the audio files arrive. There is no streaming or
+  lazy decode: music files are decoded whole (`music-duel.mp3`).
+- **Boot.** Everything in the boot set is decoded and packed before the first frame (400 to 1,100 ms here).
+- **Nothing is released.** Loaded sheets and sounds stay for the session.
+
+### Checks
+
+`LoadProgressSuite` (manifest parsing, file names, bars from sizes and finished files, never backwards, prepare step,
+startup segments), `PrefetchSuite` (order per screen, audio never early), `AssetLoadingSuite` (one part per idle
+moment, urgent starts at once, retry and stale answers), `StartGateSuite` (leaving the screen cancels, Retry on a card,
+button states) and `DuelAssetsSuite` (moment art and sounds are separate parts). `e2e/tests/load-progress.spec.ts`
+covers the startup bar from the first paint under throttling (sweep, then intermediate counts, never backwards, fixed
+box, portrait and phone landscape, failure with Reload), the tutorial pressed before its bundle (count and percent, same box, grows,
+starts by itself), Cancel, menus usable during a load, Retry on a card that failed in the background, and an idle page
+with no bar. `lazy-assets.spec.ts` was changed from the modal to the button states.
+
+Runs on this branch: `sbt -batch test buildSite` (8 + 256 + 59 + 115 tests), the six generated-file checks and the
+fonts check pass. Full Playwright suite: 157 passed, 8 skipped, 1 failed (13.1 min), the failure being the attack touch
+moment above, which also fails on the base under load.
