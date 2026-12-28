@@ -13,6 +13,8 @@ node scripts/measure-site.mjs --runs 5 --json out.json
 scripts/lighthouse.sh out.json                # Lighthouse, simulated mobile, needs network for npx
 node scripts/measure-lazy.mjs --dist dist     # lazy loading: title, game ready, memory, wait for a duel
 node scripts/measure-preload.mjs --dist dist  # preload hints: reuse per URL, FCP, title and ready timings
+node scripts/measure-stalls.mjs --dist dist   # long tasks and frame gaps while loading
+node scripts/measure-session.mjs --dist dist  # CPU, heap and DOM over a whole session (about 8 minutes for both profiles)
 ```
 
 The script needs Playwright's Chromium: `PLAYWRIGHT_BROWSERS_PATH` or `CHROMIUM_PATH` as for the e2e suite, with
@@ -684,3 +686,160 @@ with no bar. `lazy-assets.spec.ts` was changed from the modal to the button stat
 Runs on this branch: `sbt -batch test buildSite` (8 + 256 + 59 + 115 tests), the six generated-file checks and the
 fonts check pass. Full Playwright suite: 157 passed, 8 skipped, 1 failed (13.1 min), the failure being the attack touch
 moment above, which also fails on the base under load.
+
+## CPU and memory over a session
+
+Branch `feat/load-progress`. Two tools: the `?debug=perf` overlay for a person with a device, and
+`scripts/measure-session.mjs` for a repeatable run in Chromium.
+
+### The `?debug=perf` overlay
+
+Open the game with `?debug=perf` (any other query is kept, for example `?features=none&debug=perf`). A line at the top of the
+page, refreshed twice a second, shows:
+
+```
+perf: 60 fps | frame 16.8 ms (worst 34) | long tasks 2 (140 ms) | heap 24.1 MB / 4.0 GB | assets 33/44, 3.2 MB of 3.8 MB | atlas ~146.5 MB (8 textures)
+```
+
+| field | source |
+|---|---|
+| fps, frame (mean and worst of the last half second) | one `requestAnimationFrame` loop, time between callbacks |
+| long tasks (count since page load, total ms) | `PerformanceObserver` for `longtask`, with `buffered`. Chromium only; elsewhere it stays 0 |
+| heap used / limit | `performance.memory` (Chromium only). `n/a` in other browsers |
+| assets | files of the build's manifest that Resource Timing says have arrived, and their bytes, of all files in the manifest (`main.js` included) |
+| atlas | estimate of texture memory: the page's `texImage2D` and `texStorage2D` calls are wrapped, and each live texture counts `width x height x 4` bytes at level 0. A texture stops counting when it is deleted or when the browser collects it |
+
+Without the flag nothing is installed: no observer, no frame callback, no timer, no wrapped WebGL call
+(`PerfOverlay.install` returns on the first line; `e2e/tests/perf-overlay.spec.ts` checks that no `PerformanceObserver`
+is started). The overlay itself costs a frame callback and a text update twice a second, so read it as a lower bound
+on its own cost. The logic that adds the numbers and writes the line is `PerfStats.scala`, with unit tests
+(`PerfStatsSuite`). The atlas figure is an estimate: it ignores mipmaps (none are made), the canvas buffers and driver
+padding, and counts collection as deletion (Indigo 0.22.0 never deletes the atlas textures it replaces, see below).
+
+### The session script
+
+```
+node scripts/measure-session.mjs --dist dist [--profiles desktop,phone] [--networks "4G,Fast 3G"] [--runs 1] [--idle 5]
+                                 [--no-gc] [--json out.json] [--trace dir]
+```
+
+It plays one session per profile and network: title, loadout, opponent screen, a first duel with a Hazama moment
+(`?moment=attack`), that duel played to its end, "New duel" from the menu, and a second duel played to its end. After
+the title, the loadout, the opponent screen and each finish it waits `--idle` seconds (5) with nothing touched. At
+the end of every phase it reads the DevTools `Performance.getMetrics` and prints the change since the previous
+phase (`TaskDuration`, `ScriptDuration`, `LayoutDuration` and `RecalcStyleDuration` are cumulative, so a phase is a
+difference) and the levels `JSHeapUsedSize`, `Nodes` (DOM nodes) and `JSEventListeners`. The heap is read after a
+forced garbage collection, so it is what the page keeps. Long tasks come from a `PerformanceObserver` that the script
+adds before the page runs. "CPU % of wall" is `TaskDuration` over wall time: the share of one core the main thread used.
+`--trace` writes a Chromium trace per session for the DevTools Performance panel. Profiles and networks are those of
+the table at the top.
+
+### Numbers
+
+**Sandbox timings are indicative only.** The sandbox renders WebGL in software on a shared CPU, one run per cell here,
+and the phone rows are a 4x slowdown of that, not a phone. Compare rows of one table, and compare builds only when
+measured in one session. Heap, DOM nodes and listeners are not timings and are reliable. Commit of this build:
+`feat/load-progress`, one run per cell, idle 5 s.
+
+Desktop, 4G (wall ms, then main-thread ms by kind; the `title` row includes the page load and the boot):
+
+| phase | wall | task | script | layout | style | CPU % | long tasks (count, ms, longest) | heap MB | DOM nodes | listeners |
+|---|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|
+| title | 5095 | 2157 | 1707 | 10 | 14 | 42 | 4, 1872, 1141 | 14.0 | 337 | 114 |
+| title idle | 5122 | 1277 | 958 | 0 | 1 | 25 | 1, 415, 415 | 15.1 | 337 | 98 |
+| loadout | 203 | 134 | 53 | 1 | 1 | 66 | 0 | 15.4 | 349 | 99 |
+| loadout idle | 5090 | 1939 | 1451 | 0 | 0 | 38 | 2, 994, 583 | 15.9 | 340 | 98 |
+| opponent screen | 161 | 81 | 31 | 1 | 1 | 50 | 0 | 16.2 | 350 | 100 |
+| opponents idle | 5049 | 1366 | 1044 | 2 | 1 | 27 | 1, 577, 577 | 16.2 | 342 | 98 |
+| duel 1 + moment | 5552 | 5388 | 901 | 6 | 6 | 97 | 4, 354, 200 | 18.2 | 407 | 111 |
+| duel 1 played, finish | 31865 | 30408 | 3775 | 174 | 127 | 95 | 5, 279, 66 | 19.9 | 411 | 112 |
+| finish idle | 5126 | 4783 | 653 | 2 | 1 | 93 | 0 | 20.3 | 409 | 111 |
+| duel 2 start | 1074 | 969 | 132 | 1 | 2 | 90 | 0 | 20.6 | 407 | 111 |
+| duel 2 played, finish | 29146 | 27795 | 3673 | 133 | 98 | 95 | 11, 594, 56 | 21.2 | 410 | 112 |
+| finish idle 2 | 5119 | 4732 | 625 | 3 | 2 | 92 | 0 | 21.2 | 408 | 111 |
+
+Desktop, Fast 3G: the same shape. The title takes 20 s of wall time (the network) with 2.4 s of main thread, 4 long
+tasks (1,790 ms in all, longest 1,075), CPU 12 %. Menus: the sheet and sound bundles land during the idle phases (opponents
+idle: 3 long tasks, 1,848 ms, longest 761). Duel 1 with the moment: 3 long tasks of 158 ms, longest 55; duel 1 played:
+9 tasks, 492 ms; duel 2 played: 4 tasks, 213 ms. Heap after each phase 13.9 MB (title), 18.2 (duel 1 + moment), 20.1 (duel 1
+finish), 20.7 (duel 2 finish); nodes 337, 405, 410, 410; listeners 114, then 123 to 124.
+
+Phone (4x CPU), 4G:
+
+| phase | wall | task | script | layout | style | CPU % | long tasks (count, ms, longest) | heap MB | DOM nodes | listeners |
+|---|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|
+| title | 7137 | 4392 | 2998 | 29 | 35 | 62 | 6, 3623, 1457 | 13.5 | 329 | 98 |
+| title idle | 5225 | 4291 | 3167 | 0 | 2 | 82 | 1, 1342, 1342 | 15.2 | 337 | 98 |
+| loadout | 660 | 606 | 269 | 6 | 3 | 92 | 0 | 15.5 | 340 | 98 |
+| loadout idle | 5191 | 4940 | 3619 | 0 | 0 | 95 | 2, 2579, 1290 | 15.7 | 340 | 98 |
+| opponent screen | 450 | 436 | 174 | 3 | 2 | 97 | 0 | 15.7 | 341 | 98 |
+| opponents idle | 5142 | 4174 | 3184 | 7 | 4 | 81 | 1, 1829, 1829 | 16.0 | 342 | 98 |
+| duel 1 + moment | 6877 | 6777 | 2473 | 27 | 27 | 99 | 69, 4528, 152 | 17.6 | 407 | 111 |
+| duel 1 played, finish | 24186 | 24101 | 6190 | 260 | 198 | 100 | 4, 216, 59 | 18.4 | 408 | 111 |
+| finish idle | 5228 | 5230 | 1759 | 0 | 0 | 100 | 0 | 18.6 | 408 | 111 |
+| duel 2 start | 2437 | 2394 | 648 | 25 | 16 | 98 | 0 | 18.7 | 409 | 111 |
+| duel 2 played, finish | 27251 | 27156 | 7442 | 267 | 204 | 100 | 74, 4502, 132 | 19.3 | 408 | 111 |
+| finish idle 2 | 5259 | 5226 | 1786 | 0 | 0 | 99 | 0 | 19.3 | 408 | 111 |
+
+Phone, Fast 3G (heavier, since the downloads and the first duel overlap): title 21 s wall, 4.3 s task, 5 long tasks
+(2,401 ms, longest 1,391); duel 1 + moment 70 long tasks (6,319 ms, longest 1,781, a bundle landing as the duel
+started); duel 1 played 45 tasks (2,613 ms); duel 2 played 219 tasks (12,856 ms, none above 124 ms); heap 13.7 MB
+(title), 17.7 (duel 1 + moment), 19.4, 20.1 (duel 2 finish); nodes 329, 407, 408, 408; listeners 98, 123, 123.
+
+How to read them:
+
+- **Duels are dominated by drawing, not by script.** In a duel the main thread is 90 to 100 % busy on desktop and
+  phone, but script is 12 to 13 % of that on desktop (3,775 ms of 30,408 in duel 1) and about 26 % on the phone profile, and layout plus style is 1 to 2 %. The rest is
+  `(program)` in a CPU profile: native work for the canvas. With the canvas hidden (`visibility: hidden`, still
+  drawn into) the same duel costs 14 % of the main thread instead of 87 %; `image-rendering` and `will-change` made no
+  difference (86 and 85 %). So the cost is Chromium handing a software-rendered WebGL canvas to the compositor, which a
+  GPU does not pay. On the phone profile those frames take about 60 ms each, which is why the phone duels show 70 or
+  so "long tasks" of 50 to 150 ms (every frame is one). Treat the count as a frame-rate proxy of the sandbox, not as
+  stalls a phone would show.
+- **Menus.** After the loading settles (a menu left for 12 s) the main thread is 11 to 12 % busy on desktop
+  (title 10.8 %, loadout 12.0 %, script 9 %). That is Indigo's loop: it runs, updates and draws every frame
+  whether or not anything moves, 1.5 ms of script per frame here. The idle rows above are higher because the idle
+  prefetch lands in them (a long task of 400 to 600 ms per bundle, 1,300 to 1,800 ms on the phone profile).
+- **Boot.** 1.1 s task at desktop 4G, 1.46 s at phone 4G, from the atlas build of the boot set; unchanged by this work.
+- **Per-frame allocation.** About 16 MB per second (270 KB per frame) are allocated on the title and in a duel alike
+  (Chromium sampling heap profiler, 5 s, collected objects included). The allocation call stacks all run under
+  Indigo's frame functions (the renderer's instance buffers and scene processing); no application code stands out.
+  The collector cost is 1 to 1.5 % of the main thread.
+- **Leaks across duels.** None found. A run of 8 duels through "New duel" (`?debug=perf`, heap after a forced GC):
+  16.66, 17.17, 17.16, 17.37, 17.39, 17.47, 17.62, 17.59 MB, so about 0.13 MB per duel after the first, DOM nodes
+  403, then 408 flat, listeners 107 flat. In the session runs above the heap at the end of duel 2 is 0.6 to 1.3 MB above that of duel 1 (it also holds the
+  second duel's own state), with nodes within 3 of it.
+- **GPU memory.** The atlas estimate climbs with each bundle and then falls when the browser collects the replaced
+  textures: with `?debug=perf` and no forced collection 286 MB (title), 584 MB (loadout), 797 MB (opponents), and
+  after a collection 146 MB, 146 MB, 210 MB. Indigo repacks every image it holds into new 4096 x 4096 atlases
+  (64 MB each) on every bundle and drops the old ones without deleting them, so the peak, not the steady value, is what
+  a phone with a small GPU budget feels. Not measured on a device.
+
+### Budgets
+
+Recommended limits to hold from here, taken from the numbers above with some room. They apply to the desktop
+profile in this sandbox unless stated, and are meant to be re-checked with `measure-session.mjs` in one session
+before and after a change, not as absolute figures.
+
+| what | budget | measured now |
+|---|---|---|
+| Long task at boot | at most 1,300 ms | 1,075 to 1,141 ms |
+| Long task per asset bundle (atlas rebuild or decode) | at most 650 ms (desktop), none above 2 s on the phone profile | 415 to 583 ms desktop; 1,290 to 1,829 ms phone |
+| Long task during a duel, desktop | none above 100 ms; a moment's start up to 250 ms | 55 to 66 ms; 200 ms at the moment |
+| Idle main thread on a menu once loading has settled, desktop | at most 15 % of one core | 11 to 12 % |
+| JS heap after a forced GC at the end of the second duel | at most 25 MB | 20.7 to 21.2 MB (desktop), 19.3 to 20.1 (phone) |
+| Heap growth from the end of duel 1 to the end of duel 2 (forced GC) | at most 1.5 MB | 0.6 to 1.3 MB |
+| Heap growth per further duel (forced GC) | at most 0.5 MB | about 0.13 MB |
+| DOM nodes after a duel, and between duels | at most 450; change between duels within 10 | 410; within 3 |
+| Event listeners between duels | no growth | 111 to 112 flat (123 to 124 on Fast 3G) |
+| Estimated texture memory after a collection | at most 250 MB | 146 to 210 MB; peak before collection 797 MB |
+
+### What was changed
+
+Nothing in the game's own code needed fixing for the measurements above: no leak across duels, no timers or
+animations running on menus (the only interval is the 200 ms progress read, and only while something loads), no
+per-frame allocation in application code. The costs that stand out are Indigo's (frame loop on menus, atlas
+rebuild per bundle with replaced textures left to the collector, per-frame allocation in its renderer) or the
+sandbox's (software canvas compositing in a duel). Ideas that are not cheap and were not done: lowering the frame
+rate while a full-screen menu covers the canvas (Indigo has only a fixed `frameRateLimit`, and the duel's effect
+timings count 60 Hz frames), and making the boot atlases smaller (art work). They are in `docs/ROADMAP.md`.

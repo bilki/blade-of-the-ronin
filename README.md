@@ -208,6 +208,8 @@ The music is composed in code too. `sbt "tools/run music"` (`Music.scala` in `mo
 
 If sound misbehaves on a device, open the game with `?debug=audio`. A status line at the bottom shows the audio state, how many sounds Indigo started, how many of them started while audio was not running, and the last error.
 
+To see what the game costs a device, open it with `?debug=perf`. A line at the top shows frames per second and frame time, long tasks (count and total ms), the JS heap used and its limit (`n/a` where the browser has no `performance.memory`), how many of the build's files have arrived and their bytes, and an estimate of texture memory. Nothing is installed without the flag. `node scripts/measure-session.mjs --dist dist` plays a session (title, loadout, opponents, a duel with a moment, a second duel) in Chromium on a desktop and a phone profile and prints CPU, heap and DOM figures per phase; `docs/PERFORMANCE.md` has the numbers and budgets.
+
 ## Balance report
 
 `BALANCE_REPORT=1 sbt "rules/testOnly ronin.rules.tools.BalanceReportSuite"` plays thousands of simulated duels and prints win rates for every weapon and armour pair, for attribute spreads, and for each attribute raised to 5 against each one lowered to 1, against all three opponents. It uses three player styles: one that reacts to strike tells, one that only walks in and strikes, and one that feints half the time. It takes a few seconds and is skipped in normal test runs. Run it after changing the data files.
