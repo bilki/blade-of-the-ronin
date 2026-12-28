@@ -5,7 +5,7 @@ name: Server image
 #
 # Image: ghcr.io/<owner>/blade-of-the-ronin-server
 # Tags:
-#   <release tag>  always, for example v0.2.0-alpha.1
+#   <release tag>  always, for example v0.2.0-alpha. It must equal "v" plus the version in build.sbt (checked first).
 #   snapshot       pre-releases only: the newest pre-release
 #   latest         full releases only: the newest full release
 # A pre-release never moves "latest" and a full release never moves "snapshot".
@@ -39,6 +39,24 @@ jobs:
           java-version: "21"
           cache: sbt
       - uses: sbt/setup-sbt@v1
+      # Client and server share one version (ThisBuild / version in build.sbt). The release tag must be "v" plus it, and a
+      # full release must not carry a pre-release suffix such as -alpha. The tag reaches the script through env, not through
+      # an interpolated expression.
+      - name: Release tag matches the version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          version="$(sbt -batch -no-colors "print version" | tail -n 1)"
+          echo "sbt version: ${version}, release tag: ${TAG}"
+          if [ "${TAG}" != "v${version}" ]; then
+            echo "::error::The release tag must be v${version} (the version in build.sbt), not ${TAG}"
+            exit 1
+          fi
+          if [ "${PRERELEASE}" != "true" ] && [[ "${version}" == *-* ]]; then
+            echo "::error::Version ${version} has a pre-release suffix: publish it as a pre-release, not a full release"
+            exit 1
+          fi
       - name: Server tests
         run: sbt -batch server/test
       - name: Stage Docker context

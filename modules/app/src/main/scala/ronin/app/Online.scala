@@ -25,6 +25,8 @@ enum OnlineMsg:
   /** Give up the duel (while it runs) or leave its result (after). Goes back to the Online screen. */
   case Leave
   case Back
+  /** The version the server reported at /health, or none when it could not be read. */
+  case ServerVersion(version: Option[String])
   case Tick(nowMs: Double)
 
   // The account: alias, passkey, recovery
@@ -133,7 +135,8 @@ object Online:
       passkeys: Boolean = false,
       statsOpen: Boolean = false,
       stats: Option[StatsReply] = None,
-      statsSaved: Boolean = false
+      statsSaved: Boolean = false,
+      serverVersion: Option[String] = None
   ):
     /** The online duel is on (or its result is on screen), so the duel screen belongs to it. */
     def inDuel: Boolean = phase == Phase.Playing || phase == Phase.Over
@@ -146,6 +149,14 @@ object Online:
     def momentPick: Boolean = live && view.exists(_.phase == ViewPhase.Moment)
 
   val initial: State = State()
+
+  /** The version in the body of `GET /health`, if it has one (a server older than 0.2.0-alpha does not report it). */
+  def healthVersion(body: String): Option[String] =
+    Try(ujson.read(body)("version").str).toOption.map(_.trim).filter(_.nonEmpty)
+
+  /** A short note for the Online screen when the server runs another version than this client. Play is never blocked by it. */
+  def versionNote(client: String, server: Option[String]): Option[String] =
+    server.filter(_ != client).map(v => s"The server runs version $v and this game is $client. Reload the page if something does not work.")
 
   /** An alias as the server will take it: 3 to 20 characters after trimming (see `ronin.server.Alias`). */
   def aliasValid(text: String): Boolean =

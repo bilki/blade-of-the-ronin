@@ -622,3 +622,29 @@ class OnlineSuite extends munit.FunSuite:
     val f = Fighter.from(mine, 1, Stance.Mid)
     assertEquals(Online.kitLine(f), s"${f.weapon.name}, ${f.armour.name} · Str ${f.stats.strength} Agi ${f.stats.agility} Foc ${f.stats.focus} End ${f.stats.endurance}")
   }
+
+  // The version note: the server's version against this client's
+
+  test("no note when the server runs this version, or does not say") {
+    assertEquals(Online.versionNote("0.2.0-alpha", Some("0.2.0-alpha")), None)
+    assertEquals(Online.versionNote("0.2.0-alpha", None), None)
+  }
+
+  test("a note names both versions when they differ") {
+    val note = Online.versionNote("0.2.0-alpha", Some("0.3.0")).getOrElse("")
+    assert(note.contains("0.3.0") && note.contains("0.2.0-alpha"), note)
+  }
+
+  test("the version is read from the body of /health") {
+    assertEquals(Online.healthVersion("""{"status":"ok","version":"0.2.0-alpha","protocol":1}"""), Some("0.2.0-alpha"))
+    assertEquals(Online.healthVersion("""{"status":"ok","protocol":1}"""), None)
+    assertEquals(Online.healthVersion("not json"), None)
+  }
+
+  test("the server's version reaches the screen only when it differs") {
+    val open = model(on, screen = Screen.Online)
+    val same = online(open, OnlineMsg.ServerVersion(Some(ronin.rules.GameInfo.version)))
+    val other = online(open, OnlineMsg.ServerVersion(Some("9.9.9")))
+    assert(!page(RoninApp.view(same)).ids.contains("online-version-note"))
+    assert(page(RoninApp.view(other)).ids.contains("online-version-note"))
+  }

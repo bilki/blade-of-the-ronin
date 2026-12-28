@@ -38,8 +38,14 @@ object OnlineFlow:
               val next = o.copy(phase = if signedIn then Online.Phase.Menu else Online.Phase.SigningIn, error = None, passkeys = PasskeyBrowser.supported)
               (
                 model.copy(screen = Screen.Online, online = next),
-                if signedIn then Cmd.None else Cmd.Run(Api.signIn(api))(r => Msg.Online(OnlineMsg.SignedIn(r)))
+                Cmd.Batch(
+                  Cmd.Run(Api.serverVersion(api))(v => Msg.Online(OnlineMsg.ServerVersion(v))),
+                  if signedIn then Cmd.None else Cmd.Run(Api.signIn(api))(r => Msg.Online(OnlineMsg.SignedIn(r)))
+                )
               )
+
+      case OnlineMsg.ServerVersion(version) =>
+        (model.copy(online = o.copy(serverVersion = version)), Cmd.None)
 
       case OnlineMsg.SignedIn(Right(account)) =>
         (model.copy(online = o.copy(phase = Online.Phase.Menu, account = Some(account), error = None)), Cmd.None)

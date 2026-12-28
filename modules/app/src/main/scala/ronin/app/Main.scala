@@ -825,6 +825,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     div(`class` := "title-screen")(
       h1(`class` := "game-title")(GameInfo.title),
       p(`class` := "title-tagline")("A duel is a choice made in secret."),
+      p(`class` := "title-version", id := "title-version")(s"v${GameInfo.version}"),
       div(`class` := "title-buttons")(
         List[Html[Msg]](
           // Silent: this is usually the first tap, and audio may still be resuming from it, so a click could be cut off.
@@ -865,7 +866,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
       case Screen.Online    => "shell on-online"
       // While a practice moment runs, the game's canvas is shown as in a duel. Otherwise the practice panel is.
       case Screen.Practice  => if model.practice.exists(p => Practice.playing(p).isDefined) then "shell on-duel on-practice-play" else "shell on-practice"
-    ))(List[Html[Msg]](
+    ), attribute("data-version", GameInfo.version))(List[Html[Msg]](
       // Portrait landing: shown by CSS only in portrait. The game is not playable there.
       div(`class` := "landing")(
         h1(`class` := "title")(GameInfo.title),
