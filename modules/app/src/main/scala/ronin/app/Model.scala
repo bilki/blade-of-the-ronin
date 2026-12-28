@@ -24,6 +24,11 @@ enum Msg:
   case LaunchFailed(reason: String)
   case FromGame(msg: GameMsg)
 
+  // Lazy assets: the duel's sheets and sounds load after the title screen. See `AssetLoading`.
+  case AssetsTimeout(key: String)
+  case RetryAssets
+  case CancelAssets
+
   // Loadout screen
   case AdjustStat(stat: StatKind, delta: Int)
   case SelectWeapon(weapon: Weapon)
@@ -125,6 +130,10 @@ final case class ShownLabel(id: Int, label: Narration.Label, x: Double, y: Doubl
   * @param practice
   *   Where the practice screen is, while it is open (`Screen.Practice`). A practice moment is played over a stand-in
   *   duel that only the game scene knows: `duel` stays None and no moment is resolved in the rules.
+  * @param assets
+  *   What the game has loaded and what it is loading. See `AssetLoading`.
+  * @param blocked
+  *   A start (duel, tutorial, practice) that waits for its assets. While it does, a loading or error panel covers the screen.
   * @param debugSeed
   *   `?seed=` with the moments feature: every duel starts from this seed, for repeatable tests.
   * @param debugPlaying
@@ -162,5 +171,7 @@ final case class Model(
     practice: Option[Practice.State] = None,
     momentOutcome: Option[MomentFlow.Outcome] = None,
     debugPlaying: Option[MomentKind] = None,
-    debugSeed: Option[Long] = None
+    debugSeed: Option[Long] = None,
+    assets: AssetLoading.State = AssetLoading.initial,
+    blocked: Option[Msg] = None
 )

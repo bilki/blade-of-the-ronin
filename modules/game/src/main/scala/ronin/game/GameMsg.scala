@@ -40,3 +40,12 @@ enum GameMsg derives CanEqual:
 
   /** Indigo to Tyrian: the moment is over, including its outcome pictures. Call `Duel.resolveMoment(duel, passed)`. */
   case MomentDone(passed: Boolean)
+
+  /** Tyrian to Indigo: load these asset parts (see `DuelAssets`) as one bundle called `key`. Answered by `AssetsLoaded` or `AssetsFailed`. */
+  case LoadAssets(key: String, parts: Set[String])
+
+  /** Indigo to Tyrian: the bundle `key` is loaded and its assets can be drawn and played. */
+  case AssetsLoaded(key: String)
+
+  /** Indigo to Tyrian: the bundle `key` could not be loaded. */
+  case AssetsFailed(key: String, message: String)
