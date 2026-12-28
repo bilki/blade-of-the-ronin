@@ -302,3 +302,103 @@ it has audio specs for the shared context, battle sounds, menu clicks, mute and 
   A listening pass on a real phone is still worth doing, mostly for the whiff and the music's top end.
 - **Loop seam in a browser**: the decoded length is exactly 48.00 s and the e2e specs see the loops start, but the seam
   was not inspected by ear or by waveform in a browser.
+
+## Lazy asset loading
+
+The game used to load every sheet, sound and picture when it booted (`withAssets(...)`, 46 requests). It now boots
+with a small set and loads the rest in bundles, just before a duel needs it.
+
+### What Indigo 0.22.0 does (read from the 0.22.0 sources)
+
+Checked in `indigo`, `indigo-extras` and `tyrian-indigo-bridge` 0.22.0 (the `-sources.jar` files on Maven Central).
+
+- `indigoextras.subsystems.AssetBundleLoader[Model]` is a sub-system, added with `BootResult.withSubSystems`. It takes
+  `AssetBundleLoaderEvent.Load(key: BindingKey, assets: Set[AssetType])` (a command, also a `SubSystemEvent`) and answers
+  with `Started(key)`, `LoadProgress(key, percent, completed, total)`, then `Success(key)` or `Failure(key, message)`
+  as global events. `Retry(key)` exists too.
+- The loader sends one `AssetEvent.LoadAsset(asset, BindingKey(path), makeAvailable = false)` per file (downloaded, not
+  yet usable). When all have answered it sends one `LoadAssetBatch(assets, key, makeAvailable = true)`. That loads the
+  files again (the HTTP cache serves them), builds one `AssetCollection` and pushes `IndigoSystemEvent.Rebuild`.
+  `Success(key)` comes after the rebuild, so when it arrives the assets can be drawn and played at once.
+  A failed file gives `Failure` only after every file of the bundle has answered. Nothing is made available then,
+  not even the files that did load.
+- A rebuild (`GameEngine.rebuildGameLoop(firstRun = false)`) locks the loop for a frame, merges the new files into the
+  accumulated collection, adds the new sounds to the same `AudioPlayer` (so lazily loaded sounds and music use the
+  same sound system, and the page's shared `AudioContext` from `AudioShim` still applies), runs `setup` again,
+  and builds all texture atlases again from everything loaded so far. The model, view model and sub-system state are
+  kept. Nothing is ever removed from the collection, so memory only grows within a session.
+- Each fighter sheet (768x3168) gets an atlas of its own, 4096x4096. At 4 bytes a pixel that is 64 MiB of texture per
+  sheet, whatever the PNG weighs. The stage, fonts and moment sprites share one small atlas.
+- A bitmap that is not in the collection makes Indigo throw ("Failed to find texture ref + offset"), which stops the
+  game loop. That is why a duel never starts before its sheets are in (see `AssetLoading`).
+- The loader keeps a bundle under its key for good. `Retry(key)` re-requests the files but reuses the old record, whose
+  failed entries are still marked failed, so a retry can report a second `Failure` before the files come back. The shell
+  therefore uses a new key (`assets-1`, `assets-2`, ...) for every attempt and ignores answers for other keys. A late
+  success of an old attempt makes one extra rebuild, and only on the retry path.
+- Not verified: Safari/iOS (Chromium only).
+
+### What loads when
+
+`DuelAssets` (game module) splits the old list into parts. Every asset is in exactly one part, a test checks that the
+parts together equal the old list, and that every sheet `FighterSprite.sheet` can return is in exactly one part.
+
+| part | contents | loaded |
+|---|---|---|
+| `boot` | fonts, stage, menu music, click, the stand-in duel's two sheets (player katana unarmoured, Kenji) | with the game |
+| `duel` | duel music, the nine duel sounds | loadout screen |
+| `sheet:<name>` | one fighter sheet | player's sheet on the loadout screen (it follows weapon and armour), every opponent's on the opponent screen, Sensei's by the tutorial |
+| `moments` | moment sprites and sounds | only with `?features=moments`: title (it offers Practice), loadout and practice screens |
+
+The moments are not in the duel bundle when the feature is off, which is how the game is shipped, so they cost nothing.
+`AssetLoading` (app module, pure and tested) asks for what the current screen wants, one bundle at a time, and
+replaces the want when it changes. Flicking through weapons does not load every sheet on the way. A duel, the
+tutorial or a practice moment waits for its parts: a loading line shows, and a failure (or 45 s without an answer)
+shows an error with Retry and Cancel. After a failure the same want is not tried again by itself.
+
+The game tells the shell a bundle is loaded two frames after Indigo's `Success`, not at once. The rebuild is followed
+by a long first draw that uploads the new atlases (240 ms on the desktop in the sandbox, after a 390 ms rebuild). A
+practice moment started inside that stall failed the touch e2e spec under parallel load (2 of 3 runs). With the two
+frames it passed every run. With moments on, the title screen also fetches the practice parts, because it offers
+Practice.
+
+### Measured
+
+`node scripts/measure-lazy.mjs --dist <dir>` on the previous commit (`perf/shrink-bundle`) and on this one. Cold loads,
+HTTP cache on, median of 3, sandbox Chromium with software WebGL, so the timings are indicative only (see the caveat
+above). KB are bytes on the wire. "Game ready" is the moment the title's Tutorial button turns from "Loading..." to
+"Tutorial". "Wait for duel" is the time from pressing Duel against Akane to the standoff, with 0 ms (worst case, the
+bundles are not there yet) or 4 s spent on the opponent screen. GPU texture memory is the sum of edge x edge x 4 of
+the atlases Indigo logs, an estimate and not a reading of the GPU.
+
+| | before | after |
+|---|---:|---:|
+| requests until quiet at the title | 46 | 13 |
+| KB at the title | 2,007.5 | 958.5 |
+| JS heap at the title | 12-13 MB | 13 MB |
+| GPU textures at the title | 848 MB (13 sheet atlases) | 132 MB (2 sheets) |
+| GPU textures at the duel against Akane | 848 MB | 260 MB (4 sheets) |
+| asset builds at a duel (1 at boot) | 1 | 3 |
+
+| profile | network | game ready before | game ready after | wait for duel after (0 ms / 4 s) | before |
+|---|---|---:|---:|---:|---:|
+| desktop | Fast 3G | 17,137 | 8,255 | 5,973 / 1,954 | 216 |
+| desktop | 4G | 5,015 | 1,923 | 2,469 / 293 | 117 |
+| phone (4x CPU) | Fast 3G | 21,850 | 9,911 | 8,010 / 3,895 | 347 |
+| phone (4x CPU) | 4G | 10,128 | 3,683 | 4,607 / 381 | 357 |
+
+The time until the title shows (4.4 s on Fast 3G) does not change: it waits for `main.js`. What changes is when the
+game is ready (the Tutorial button), by about half, and the memory. The price is a wait before the first duel with a
+sheet that is not loaded yet. A player who spends a few seconds on the opponent screen (the cards need reading) waits
+about 0.3 s on 4G and 2 to 4 s on Fast 3G for the rest, and someone who taps through at once waits 2.5 to 8 s. Each
+bundle also costs one atlas rebuild (about 0.1 to 0.3 s on the desktop, more under the 4x CPU slowdown).
+
+Choices and limits:
+
+- The opponent screen loads all opponents' sheets, not only the one that will be picked, so a pick does not wait on the
+  network. That costs up to two 64 MiB atlases that are not drawn. Loading only on pick would save the memory and add
+  a visible wait of one bundle to every first duel against each opponent.
+- Loaded sheets are never released (Indigo 0.22.0 has no way to), so a session that tries every gear ends where the old
+  build started: 848 MB of atlases.
+- The bundle is one request group, so one failed file fails the group and it is retried whole (the files that did
+  load come from the HTTP cache).
+- The service worker was left out of scope.

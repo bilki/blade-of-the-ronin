@@ -64,6 +64,10 @@ Decisions captured from planning. "Open" items are not decided yet.
 - Layout: loadout screen two-column when techniques are off. Buttons have focus rings. Touch tap highlight suppressed. HUD text padded away from the top-right buttons.
 - Build script copies audio WAVs into dist/.
 
+## Lazy assets
+- Boot loads only what the title, loadout and opponent screens draw (`DuelAssets.Boot`). The duel's sheets, sounds and music load later, as named parts, in one bundle at a time (`GameMsg.LoadAssets`, answered by `AssetsLoaded` or `AssetsFailed`, over Indigo's `AssetBundleLoader` sub-system). The shell's `AssetLoading` state decides what to ask for and a duel, the tutorial or a practice moment waits for its parts, because Indigo throws on a bitmap it does not hold. Details, API facts checked in the 0.22.0 sources, and measurements: `docs/PERFORMANCE.md`.
+- `window.roninAssets()` (`AssetDebug.scala`) returns the images and sounds Indigo holds and how many times it built its collection, for the browser tests.
+
 ## Balance pass (v0.1.1-alpha)
 Measured with `BalanceReportSuite`: 300 to 400 simulated duels per cell, default settings (all tells readable, no techniques), two player styles: a reader that answers every visible tell, and a brawler that only walks in and strikes.
 
