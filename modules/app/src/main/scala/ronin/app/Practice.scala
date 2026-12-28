@@ -4,7 +4,7 @@ import ronin.rules.Difficulty
 import ronin.rules.MomentKind
 import ronin.rules.Moments
 
-/** Practice mode (`?features=moments`): play one Hazama moment on its own, without a duel. Pure, so it can be tested.
+/** Practice mode (on with moments, off with `?moments=off`): play one Hazama moment on its own, without a duel. Pure, so it can be tested.
   *
   * The flow is Picker -> Playing(kind) -> Result(kind, passed). From the result the player can retry the same moment,
   * pick another, or leave. The app never keeps a duel for it and never resolves a moment in the rules.

@@ -297,7 +297,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         seed, model.rules, Progression.forDuel(model.features, model.loadout), Progression.foe(model.features, model.opponent),
         moments = Progression.moments(model.features)
       )
-      // Debug hook: `?features=moments&moment=attack|catch|mirror` plays that moment once, right over the first duel.
+      // Debug hook: `?moment=attack|catch|mirror` plays that moment once, right over the first duel.
       val debug = model.debugMoment.map(kind => MomentDebug.start(kind, duel))
       (
         model.copy(

@@ -6,25 +6,28 @@ import ronin.rules.Mastery
 import ronin.rules.Perks
 import ronin.rules.Skills
 
-/** Switches for features that are built and tested but hidden for now. All are off by default.
+/** Switches for features that are built and tested but hidden for now. Skills and techniques are off by default, Hazama moments are on.
   *
-  * They exist because progression and special techniques need a decision about persistent characters and cheating protection (for player against player),
-  * which in turn needs a backend. Turn them on with a URL query: `?features=skills,techniques,moments`.
+  * Skills and techniques need a decision about persistent characters and cheating protection (for player against player), which in turn needs a backend.
+  * Turn them on with a URL query: `?features=skills,techniques`. Moments are on unless the query says `?moments=off`, or `?features=none`, which
+  * turns every one of these off.
   *
   * @param skillWeb
   *   Mastery tracking and the skill web. Off: no mastery is counted, and the player has every tell and every technique open from the start.
   * @param techniques
   *   Techniques in loadouts and duels, for the player and for opponents. Off: nobody uses any.
   * @param moments
-  *   Hazama moments: short mini-games that can pause a round (`?features=moments`). Off: duels never contain one, and the
-  *   assist setting is not offered.
+  *   Hazama moments: short mini-games that can pause a round. On by default. Off (`?moments=off` or `?features=none`): duels never
+  *   contain one, practice and the assist setting are not offered.
   */
-final case class Features(skillWeb: Boolean, techniques: Boolean, moments: Boolean = false)
+final case class Features(skillWeb: Boolean, techniques: Boolean, moments: Boolean = true)
 
 object Features:
   val Off: Features = Features(skillWeb = false, techniques = false, moments = false)
 
-  /** Reads `features=a,b` from a URL query string such as `?features=skills,techniques&x=1`. Unknown names are ignored. */
+  /** Reads `features=a,b` and `moments=off` from a URL query string such as `?features=skills,techniques&x=1`. Unknown names are ignored.
+    * Moments stay on whatever the list says; only `features=none` or `moments=off` turns them off.
+    */
   def parse(query: String): Features =
     val names = query
       .stripPrefix("?")
@@ -35,7 +38,13 @@ object Features:
         case _                        => Nil
       )
       .toSet
-    Features(skillWeb = names.contains("skills"), techniques = names.contains("techniques"), moments = names.contains("moments"))
+    if names.contains("none") then Off
+    else
+      Features(
+        skillWeb = names.contains("skills"),
+        techniques = names.contains("techniques"),
+        moments = !param(query, "moments").contains("off")
+      )
 
   /** The value of `key` in a URL query string such as `?moment=attack&x=1`, lowercased. */
   def param(query: String, key: String): Option[String] =

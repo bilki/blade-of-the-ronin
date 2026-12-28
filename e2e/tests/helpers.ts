@@ -98,7 +98,7 @@ export async function openUntouched(page: Page): Promise<void> {
   let lastRequest = 0;
   page.on('request', r => { if (r.url().endsWith('.wav')) { requested.add(r.url()); lastRequest = Date.now(); } });
   page.on('requestfinished', r => { if (r.url().endsWith('.wav')) finished.add(r.url()); });
-  await page.goto('/');
+  await page.goto('/?features=none');
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
     const allArrived = requested.size > 0 && [...requested].every(u => finished.has(u));
@@ -114,7 +114,7 @@ export async function openGame(page: Page): Promise<void> {
   page.on('console', m => log.push(`${m.type()}: ${m.text().slice(0, 160)}`));
   page.on('requestfailed', r => log.push(`request failed: ${r.url()} ${r.failure()?.errorText ?? ''}`));
   page.on('pageerror', e => log.push(`page error: ${e.message}`));
-  await page.goto('/');
+  await page.goto('/?features=none');
   try {
     await waitUntilReady(page);
   } catch (e) {

@@ -7,11 +7,11 @@ class PracticeSuite extends munit.FunSuite:
 
   private def phase(s: Practice.State): Practice.Phase = s.phase
 
-  test("practice only exists with the moments feature") {
-    assert(Practice.available(Features.parse("?features=moments")))
-    assert(Practice.available(Features.parse("?features=skills,moments")))
-    assert(!Practice.available(Features.parse("")))
-    assert(!Practice.available(Features.parse("?features=skills,techniques")))
+  test("practice exists while moments are on") {
+    assert(Practice.available(Features.parse("")))
+    assert(Practice.available(Features.parse("?features=skills,techniques")))
+    assert(!Practice.available(Features.parse("?moments=off")))
+    assert(!Practice.available(Features.parse("?features=none")))
     assert(!Practice.available(Features.Off))
   }
 

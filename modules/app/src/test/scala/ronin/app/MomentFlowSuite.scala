@@ -39,18 +39,22 @@ class MomentFlowSuite extends munit.FunSuite:
   }
 
   test("the debug query needs the feature and a known kind") {
-    assertEquals(MomentFlow.debugKind(on, "?features=moments&moment=attack"), Some(MomentKind.Attack))
+    assertEquals(MomentFlow.debugKind(on, "?moment=attack"), Some(MomentKind.Attack))
     assertEquals(MomentFlow.debugKind(on, "?moment=catch"), Some(MomentKind.GuardCatch))
     assertEquals(MomentFlow.debugKind(on, "?moment=mirror"), Some(MomentKind.GuardMirror))
     assertEquals(MomentFlow.debugKind(on, "?moment=dance"), None)
     assertEquals(MomentFlow.debugKind(Features.Off, "?moment=attack"), None)
+    assertEquals(MomentFlow.debugKind(Features.parse("?moments=off"), "?moment=attack&moments=off"), None)
+    assertEquals(MomentFlow.debugKind(Features.parse("?moment=attack"), "?moment=attack"), Some(MomentKind.Attack))
   }
 
   test("the seed query needs the feature and a number") {
-    assertEquals(MomentFlow.debugSeed(on, "?features=moments&seed=12"), Some(12L))
+    assertEquals(MomentFlow.debugSeed(on, "?seed=12"), Some(12L))
     assertEquals(MomentFlow.debugSeed(on, "?seed=abc"), None)
-    assertEquals(MomentFlow.debugSeed(on, "?features=moments"), None)
+    assertEquals(MomentFlow.debugSeed(on, "?x=1"), None)
     assertEquals(MomentFlow.debugSeed(Features.Off, "?seed=12"), None)
+    assertEquals(MomentFlow.debugSeed(Features.parse("?features=none&seed=12"), "?features=none&seed=12"), None)
+    assertEquals(MomentFlow.debugSeed(Features.parse("?seed=12"), "?seed=12"), Some(12L))
   }
 
   test("the assist and a played moment both resolve the paused duel") {
