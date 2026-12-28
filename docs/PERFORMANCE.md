@@ -358,7 +358,9 @@ shows an error with Retry and Cancel. After a failure the same want is not tried
 The game tells the shell a bundle is loaded two frames after Indigo's `Success`, not at once. The rebuild is followed
 by a long first draw that uploads the new atlases (240 ms on the desktop in the sandbox, after a 390 ms rebuild). A
 practice moment started inside that stall failed the touch e2e spec under parallel load (2 of 3 runs). With the two
-frames it passed every run. With moments on, the title screen also fetches the practice parts, because it offers
+frames and the title prefetch below it passed 6 of 6 runs. The attack moment's touch spec stays flaky under the full
+suite's load on the previous commit too (1 of 6 failed there, same frame rate during the moment, about 20 fps in
+software WebGL), so a rare failure of it is not caused by the lazy loading. With moments on, the title screen also fetches the practice parts, because it offers
 Practice.
 
 ### Measured
