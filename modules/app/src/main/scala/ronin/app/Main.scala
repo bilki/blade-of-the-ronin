@@ -843,5 +843,6 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
 @main def start(): Unit =
   // Both must be in place before the app renders and the game asks for audio.
   AudioShim.install()
+  PerfOverlay.install() // only with ?debug=perf, and before Indigo makes its WebGL context
   PixelScale.install()
   RoninApp.launch("app")
