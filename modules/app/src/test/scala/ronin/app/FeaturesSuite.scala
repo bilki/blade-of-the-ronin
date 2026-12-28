@@ -37,6 +37,30 @@ class FeaturesSuite extends munit.FunSuite:
     assertEquals(Features.parse("?features=skills"), Features(true, false, true))
   }
 
+  test("pvp is off by default, off with none, and on only when a features list names it") {
+    assert(!Features.parse("").pvp)
+    assert(!Features.parse("?").pvp)
+    assert(!Features.parse("?features=").pvp)
+    assert(!Features.parse("?features=skills,techniques").pvp)
+    assert(!Features.parse("?pvp=on").pvp, "only the features list turns it on")
+    assert(!Features.parse("?moments=off").pvp)
+    assert(!Features.Off.pvp)
+    assert(!Features.parse("?features=none").pvp)
+    assert(!Features.parse("?features=pvp,none").pvp, "none wins, as for every feature")
+    assert(!Features.parse("?features=NONE&features=pvp").pvp)
+    assert(Features.parse("?features=pvp").pvp)
+    assert(Features.parse("?features=PVP").pvp)
+    assert(Features.parse("?x=1&features=skills, pvp&y=2").pvp)
+  }
+
+  test("pvp changes nothing else, and the other features change nothing about it") {
+    assertEquals(Features.parse("?features=pvp"), Features(skillWeb = false, techniques = false, moments = true, pvp = true))
+    assertEquals(Features.parse("?features=pvp,skills,techniques"), Features(true, true, true, true))
+    assertEquals(Features.parse("?features=pvp&moments=off"), Features(false, false, false, true))
+    assertEquals(Features.parse("?features=skills"), Features(true, false, true, false))
+    assertEquals(Features.parse(""), Features(false, false, true, false))
+  }
+
   test("unknown feature names are ignored") {
     assertEquals(Features.parse("?features=skills,teleport"), Features(skillWeb = true, techniques = false))
   }

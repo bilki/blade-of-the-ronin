@@ -81,7 +81,7 @@ Testing: the rules engine gets unit tests from slice 1, because the rules are pu
 - Not done: Safari/iOS check, releasing loaded sheets (Indigo 0.22.0 cannot), splitting `main.js`, a service worker (out of scope), byte progress inside a file (the browser reports a file only when it has arrived), moving atlas repacking and audio decoding off the main thread (Indigo 0.22.0 does both on it, see `docs/PERFORMANCE.md`).
 
 ## Player against player (hidden)
-Built in phases from `docs/PVP_PLAN.md`, behind the `pvp` feature (off by default, `?features=pvp`). Not announced to players until the owner says so. Done: 1 repository split (cross projects `rules` and `protocol`, `server`, `server.yml`), 2 rules (`PvpDuel`, `View`, moments by secret choice, duel log with replay), 3 server core (Postgres, Liquibase, guests and sessions, create and join by code, duel over WebSocket, timers, forfeit, log storage).
+Built in phases from `docs/PVP_PLAN.md`, behind the `pvp` feature (off by default, `?features=pvp`). Not announced to players until the owner says so. Done: 1 repository split (cross projects `rules` and `protocol`, `server`, `server.yml`), 2 rules (`PvpDuel`, `View`, moments by secret choice, duel log with replay), 3 server core (Postgres, Liquibase, guests and sessions, create and join by code, duel over WebSocket, timers, forfeit, log storage), 4 client (Online screen, scene fed by the view, kits at the start, countdowns, disconnect states; `main.js` +4.2%).
 
 ## After the alpha (not scheduled)
 Saves, player versus player, keyboard and gamepad support, mentors and campaign, more slots and weapons, projectile weapons, automated UI tests, licence decision.

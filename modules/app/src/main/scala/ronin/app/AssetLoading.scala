@@ -125,6 +125,12 @@ object AssetLoading:
   def forDuel(model: Model, opponent: Archetype): Set[Part] =
     DuelAssets.forDuel(model.loadout, opponent, model.features.moments)
 
+  /** An online duel: both fighters' sheets in their own gear, and the duel's sounds. Moments are decided by the server, with no mini-game. */
+  def forOnline(model: Model): Set[Part] =
+    model.online.view.fold(Set.empty[Part])(v =>
+      DuelAssets.forLoadout(v.own.weapon, v.own.armour, moments = false) ++ DuelAssets.forLoadout(v.other.weapon, v.other.armour, moments = false)
+    )
+
   /** The tutorial: the player's default kit against Sensei. Duels in the tutorial have no moments. */
   def forTutorial: Set[Part] =
     DuelAssets.forDuel(ronin.rules.Loadout.Default, Lessons.sensei, moments = false)
@@ -137,11 +143,12 @@ object AssetLoading:
     case Msg.PickOpponent(archetype) => forDuel(model, archetype)
     case Msg.StartTutorial           => forTutorial
     case Msg.PracticePick(_) | Msg.PracticeRetry => forPractice
+    case Msg.PvpEnter                => forOnline(model)
     case _                           => Set.empty
 
   /** Whether `msg` has to wait for assets: it starts a duel, the tutorial or a practice moment. */
   def isStart(msg: Msg): Boolean = msg match
-    case Msg.PickOpponent(_) | Msg.StartTutorial | Msg.PracticePick(_) | Msg.PracticeRetry => true
+    case Msg.PickOpponent(_) | Msg.StartTutorial | Msg.PracticePick(_) | Msg.PracticeRetry | Msg.PvpEnter => true
     case _                                                                                  => false
 
   /** What a pressed start needs, if one is parked. */

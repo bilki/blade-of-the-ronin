@@ -125,10 +125,11 @@ final class Room private (
           pvp   = PvpDuel.start(seed, state.hostLoadout, guestLoadout, tie).fold(e => throw IllegalStateException(e), identity)
           live  = Live(pvp, seed, tie, now, Nil, Map(Seat.A -> 0, Seat.B -> 0), 0L, now, now)
           _    <- IO(log.info(s"duel $id: started"))
-          _    <- Seat.values.toList.traverse_ { seat =>
-                    sendTo(state, seat, ServerMsg.Started(peerOf(state, seat.other))) *> update(state, live, seat, Nil, now)
-                  }
           s    <- newPrompt(state.copy(live = Some(live)), now)
+          // Told after the first prompt began, so the time left is the real one.
+          _    <- Seat.values.toList.traverse_ { seat =>
+                    sendTo(s, seat, ServerMsg.Started(peerOf(s, seat.other))) *> update(s, s.live.get, seat, Nil, now)
+                  }
         yield s
       case _ => IO.pure(state)
 

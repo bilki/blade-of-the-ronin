@@ -181,6 +181,19 @@ class RoomSuite extends CatsEffectSuite:
     })
   }
 
+  test("the very first view already carries the full time for the standoff") {
+    TestControl.executeEmbed(setup(Support.config(quick)).use { s =>
+      for
+        a <- FakeClient.make(1)
+        b <- FakeClient.make(2)
+        _ <- s.room.attach(Seat.A, a.conn)
+        _ <- s.room.attach(Seat.B, b.conn)
+        _ <- IO.sleep(1.millis)
+        msgs <- a.drain
+      yield assertEquals(msgs.collectFirst { case ServerMsg.Update(_, r, _) => r }, Some(Some(10000L)))
+    })
+  }
+
   test("three timeouts in a row forfeit the seat: both idle, the standoff and two commits, 26 seconds") {
     TestControl.executeEmbed(setup(Support.config(quick)).use { s =>
       for

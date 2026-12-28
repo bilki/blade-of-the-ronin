@@ -190,6 +190,7 @@ object Wire:
     "legal" -> ujson.Arr.from(x.legal.map(a => str(actionName(a)))),
     "reactions" -> ujson.Arr.from(x.reactions.map(a => str(actionName(a)))),
     "tell" -> opt(x.tell.map(tellJson)),
+    "committed" -> opt(x.committed.map(a => str(actionName(a)))),
     "moment" -> opt(x.moment.map(m => ujson.Obj("kind" -> momentKind(m.kind), "striker" -> m.striker, "lastDitch" -> m.lastDitch, "lethal" -> m.lethal))),
     "winner" -> opt(x.winner.map(fighterId)),
     "events" -> ujson.Arr.from(x.events.map(f => ujson.Obj("e" -> eventJson(f.event), "own" -> fighterJson(f.own), "other" -> fighterJson(f.other))))
@@ -203,6 +204,7 @@ object Wire:
       own = fighter(field(v, "own")), other = fighter(field(v, "other")),
       legal = arr(v, "legal").map(a => action(a.str)), reactions = arr(v, "reactions").map(a => action(a.str)),
       tell = optional(v, "tell").map(tell),
+      committed = optional(v, "committed").map(a => action(a.str)),
       moment = optional(v, "moment").map(m => MomentView(momentKind(m, "kind"), b(m, "striker"), b(m, "lastDitch"), b(m, "lethal"))),
       winner = optional(v, "winner").map(x => if x.num.toInt == 0 then FighterId.Player else FighterId.Opponent),
       events = arr(v, "events").map(f => ViewFrame(event(field(f, "e")), fighter(field(f, "own")), fighter(field(f, "other"))))
@@ -244,6 +246,9 @@ object Wire:
   def writeJoined(x: Joined): String = ujson.write(ujson.Obj("duelId" -> x.duelId, "host" -> peerJson(x.host)))
   def readJoined(text: String): Either[String, Joined] =
     guarded { val v = ujson.read(text); Joined(s(v, "duelId"), peer(field(v, "host"))) }
+
+  /** The `error` of a server error reply, or an empty string when the text is not one. */
+  def errorOf(text: String): String = Try(ujson.read(text)("error").str).getOrElse("")
 
   // Messages
 

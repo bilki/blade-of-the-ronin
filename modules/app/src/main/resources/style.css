@@ -279,6 +279,36 @@ button { font: inherit; padding: 12px 18px; min-height: 44px; background: #a4161
 .shell.on-practice-play .menu-button { display: none; }
 @media (orientation: portrait) { .practice { display: none; } }
 
+/* Online (the pvp feature, hidden): the Online screen, and what an online duel adds over the scene. */
+.shell:not(.on-online) .online { display: none; }
+.online { position: absolute; inset: 0; display: flex; flex-direction: column; background: #14110f; text-align: left; box-sizing: border-box; font-size: var(--small);
+  padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+.online-title { font-family: var(--brush-family); font-size: var(--brush); letter-spacing: var(--ui-px); text-transform: uppercase; color: #f2c14e; margin: 0 0 6px; }
+.online-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.online-note, .online-who, .online-kit-text { margin: 0; opacity: 0.9; }
+.online-error { margin: 0; color: #ff6b5e; }
+.online-row { display: flex; gap: 8px; align-items: center; }
+.online-row button { min-width: 110px; min-height: 40px; }
+.online-code-input { min-width: 0; width: 9em; min-height: 40px; box-sizing: border-box; padding: 0 8px; background: #221d19; color: #f1e6d2; border: 1px solid rgba(201, 183, 156, 0.4);
+  font: inherit; letter-spacing: 0.15em; text-transform: uppercase; }
+.online-code { font-family: var(--brush-family); font-size: calc(28 * var(--text-px)); letter-spacing: 0.2em; color: #f1e6d2; }
+.online-link { width: min(100%, 36em); box-sizing: border-box; padding: 4px 6px; background: #221d19; color: #c9b79c; border: 1px solid rgba(201, 183, 156, 0.3); font: inherit; }
+.online-kit { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.title-buttons button.title-online { background: #2b2420; border: 1px solid #e06a4a; color: #e06a4a; }
+@media (orientation: portrait) { .online { display: none; } }
+.online-hud { position: absolute; bottom: 2cqh; left: 50%; transform: translateX(-50%); z-index: 4; display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 1.5cqw;
+  max-width: 70cqw; padding: 0.6cqh 2cqw; background: rgba(20, 17, 15, 0.8); border: 1px solid rgba(201, 183, 156, 0.3); font-size: var(--small); pointer-events: none; }
+.online-count { font-family: var(--brush-family); font-size: var(--brush); color: #f2c14e; min-width: 1.2em; text-align: center; }
+.online-count[data-seconds="1"], .online-count[data-seconds="2"] { color: #ff6b5e; }
+.online-count[data-seconds=""] { display: none; }
+.online-warning { color: #ff6b5e; flex-basis: 100%; text-align: center; }
+.online-kits { position: absolute; top: 40cqh; left: 50%; transform: translateX(-50%); z-index: 4; display: flex; gap: 2cqw; pointer-events: none; }
+.online-kit-card { display: flex; flex-direction: column; padding: 0.8cqh 1.5cqw; background: rgba(20, 17, 15, 0.85); border: 1px solid rgba(201, 183, 156, 0.3); font-size: var(--small); }
+.online-kit-name { color: #f2c14e; font-family: var(--brush-family); }
+.online-result { position: absolute; inset: 0; z-index: 7; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: rgba(20, 17, 15, 0.82); }
+.online-verdict { margin: 0; font-family: var(--brush-family); font-size: calc(24 * var(--text-px)); color: #f1e6d2; text-align: center; max-width: 80%; }
+.online-pad { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+
 /* Startup bar (index.html). In the page from the first paint. A fixed box at the bottom: it never moves anything and never
    takes a tap, apart from Reload when the download failed. Sizes are fixed CSS pixels, not the game's pixel scale (which the app sets after it starts), so the box never changes. */
 .boot { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 80; box-sizing: border-box;

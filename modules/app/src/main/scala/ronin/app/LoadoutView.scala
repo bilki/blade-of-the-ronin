@@ -137,7 +137,8 @@ object LoadoutView:
         model.startError.toList.map(reason => p(`class` := "start-error")(s"The game could not start: $reason")) ++
         (if model.features.skillWeb then
            List(button(`class` := "secondary", title := "What you have learned and what is still to learn", onClick(Msg.OpenSkills))("Skill web"))
-         else Nil) ++ List(
+         else Nil) ++
+        (if model.features.pvp then List(button(`class` := "secondary", title := "Duel a friend online with this kit", onClick(Msg.Online(OnlineMsg.Open)))("Online")) else Nil) ++ List(
         button(`class` := "secondary", title := "A clean hit to the head or torso ends the duel at once.", onClick(Msg.ToggleLethal))(
           if model.rules.lethalVitalHits then "Lethal: on" else "Lethal: off"
         ),

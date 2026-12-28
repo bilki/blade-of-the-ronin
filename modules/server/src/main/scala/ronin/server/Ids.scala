@@ -4,13 +4,13 @@ import java.security.{MessageDigest, SecureRandom}
 import java.util.Base64
 
 import cats.effect.IO
+import ronin.protocol.Codes
 
 /** Random identifiers, tokens and the hashes that are stored in place of tokens. */
 object Ids:
   private val random = new SecureRandom()
 
-  /** No 0, O, 1, I or L: an ID read aloud or typed cannot be mistaken. 31 symbols. */
-  val Alphabet: String = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+  val Alphabet: String = Codes.Alphabet
 
   private def word(n: Int): String = String(Array.fill(n)(Alphabet(random.nextInt(Alphabet.length))))
 
@@ -36,9 +36,9 @@ object Ids:
     MessageDigest.getInstance("SHA-256").digest(token.getBytes("UTF-8")).map(b => f"${b & 0xff}%02x").mkString
 
   /** An ID as people write it: upper case, no dash or spaces. */
-  def normalise(code: String): String = code.filterNot(c => c == '-' || c.isWhitespace).toUpperCase
+  def normalise(code: String): String = Codes.clean(code)
 
-  def display(playerId: String): String = if playerId.length == 8 then s"${playerId.take(4)}-${playerId.drop(4)}" else playerId
+  def display(playerId: String): String = Codes.display(playerId)
 
 /** Alias rules: 3 to 20 characters after trimming, no uniqueness, no filter. Control characters are refused. */
 object Alias:
@@ -52,4 +52,4 @@ object Alias:
     else if alias.exists(Character.isISOControl) then Left("An alias cannot contain control characters")
     else Right(alias)
 
-  def guestDefault(playerId: String): String = s"Ronin ${playerId.take(4)}"
+  def guestDefault(playerId: String): String = s"Ronin-${playerId.take(4)}"

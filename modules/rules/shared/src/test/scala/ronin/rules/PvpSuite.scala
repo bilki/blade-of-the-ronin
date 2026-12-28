@@ -276,7 +276,7 @@ class PvpSuite extends munit.FunSuite:
     val fields = View.of(ready(1L), Seat.A).productElementNames.toSet
     assertEquals(
       fields,
-      Set("seat", "round", "phase", "awaiting", "standoff", "own", "other", "legal", "reactions", "tell", "moment", "winner", "events")
+      Set("seat", "round", "phase", "awaiting", "standoff", "own", "other", "legal", "reactions", "tell", "committed", "moment", "winner", "events")
     )
     assertEquals(MomentView(MomentKind.Attack, true, false, false).productElementNames.toSet, Set("kind", "striker", "lastDitch", "lethal"))
   }
@@ -341,4 +341,56 @@ class PvpSuite extends munit.FunSuite:
   test("a duel against the AI does not use symmetric moments") {
     val duel = Duel.initial(7L, moments = true)
     assertEquals(duel.moments.map(_.symmetric), Some(false))
+  }
+
+  // The displayed duel
+
+  test("a view displays as a duel the screens can query, from the seat's own side") {
+    val foe = Archetypes.default.copy(id = "player", name = "Kenji")
+    val d   = reached(11L)
+    val v   = View.of(d, Seat.B)
+    val shown = View.display(v, foe)
+    assertEquals(shown.player, v.own)
+    assertEquals(shown.opponent, v.other)
+    assertEquals(shown.legalActions(FighterId.Player), d.legalActions(Seat.B))
+    assert(shown.playerCanAct)
+    assertEquals(shown.shownOpponentStance, Some(v.other.stance))
+    assertEquals(shown.archetype.name, "Kenji")
+    assertEquals(FighterId.values.length, 2)
+  }
+
+  test("a view in the standoff displays as a standoff, and a reacting view as a pending round") {
+    val foe  = Archetypes.default
+    val s    = View.display(View.of(fresh(3L), Seat.A), foe)
+    assert(s.standoff)
+    assertEquals(s.shownOpponentStance, None)
+    val d    = reached(12L)
+    val both = submit(submit(d, Seat.A, Intent.Commit(Action.Strike)).duel, Seat.B, Intent.Commit(Action.Guard)).duel
+    val va   = View.of(both, Seat.A)
+    val shown = View.display(va, foe)
+    assertEquals(va.committed, Some(Action.Strike))
+    assertEquals(View.of(both, Seat.B).committed, Some(Action.Guard))
+    assertEquals(shown.pending.map(_.playerAction), Some(Action.Strike))
+    assertEquals(shown.pending.map(_.reactions), Some(va.reactions))
+    assertEquals(shown.pending.map(_.tell), va.tell)
+    assert(!shown.playerCanAct, "while reacting the player cannot commit")
+    // Once this seat has held, nothing is pending for it any more.
+    val held = submit(both, Seat.A, Intent.React(None)).duel
+    assertEquals(View.display(View.of(held, Seat.A), foe).pending, None)
+  }
+
+  test("the frames of a step carry each event with the fighters as they stood, from the seat's side") {
+    val foe  = Archetypes.default
+    val game = (1L to 20L).iterator.map(seed => play(fresh(seed, tieOf(seed)), seed * 5)).find(_.steps.exists(_.frames.exists(_.event.isInstanceOf[DuelEvent.Struck]))).get
+    val step = game.steps.find(_.frames.exists(_.event.isInstanceOf[DuelEvent.Struck])).get
+    Seat.values.foreach { seat =>
+      val v      = View.of(step.duel, seat, step.frames)
+      val frames = View.frames(v, foe)
+      assertEquals(frames.map(_.event), v.events.map(_.event))
+      assertEquals(frames.last.duel.player, v.events.last.own)
+      assert(frames.forall(!_.duel.standoff))
+    }
+    val last = game.steps.last
+    val over = View.frames(View.of(last.duel, Seat.A, last.frames), foe)
+    assertEquals(over.last.duel.winner, View.of(last.duel, Seat.A).winner, "the last frame names the winner, from this seat's side")
   }

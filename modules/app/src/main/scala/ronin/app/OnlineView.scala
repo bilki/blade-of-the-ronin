@@ -1,0 +1,136 @@
+package ronin.app
+
+import ronin.rules.*
+import tyrian.*
+import tyrian.Html.*
+
+/** The Online screen, and what an online duel adds to the duel screen. Only built with the `pvp` feature. */
+object OnlineView:
+
+  private def online(msg: OnlineMsg): Msg = Msg.Online(msg)
+
+  private def kit(model: Model): Html[Msg] =
+    val l = model.loadout
+    val s = l.stats
+    div(`class` := "online-kit")(
+      span(`class` := "online-kit-text")(s"Your kit: ${l.weapon.name}, ${l.armour.name} · Str ${s.strength} Agi ${s.agility} Foc ${s.focus} End ${s.endurance}"),
+      button(`class` := "secondary online-kit-change", onClick(Msg.OpenLoadout))("Change kit")
+    )
+
+  private def errorLine(o: Online.State): List[Html[Msg]] =
+    o.error.toList.map(e => p(`class` := "online-error", attribute("role", "alert"))(e))
+
+  private def body(model: Model): List[Html[Msg]] =
+    val o = model.online
+    o.phase match
+      case Online.Phase.Unconfigured =>
+        List(p(`class` := "online-note")("This build has no server to play on. Open the page with ?api=https://your-server to use one."))
+      case Online.Phase.SigningIn => List(p(`class` := "online-note")("Signing in..."))
+      case Online.Phase.Menu =>
+        val who = o.account.map(a => p(`class` := "online-who")(s"You are ${a.me.alias} · your ID ${Online.displayId(a.me.id)}")).toList
+        val actions =
+          if o.account.isEmpty then List(button(`class` := "begin online-retry", onClick(online(OnlineMsg.Open)))("Try again"))
+          else
+            List(
+              div(`class` := "online-row")(
+                button(`class` := "begin online-host", onClick(online(OnlineMsg.Host)))("Host a duel")
+              ),
+              div(`class` := "online-row")(
+                input(
+                  `class` := "online-code-input", id := "online-code", attribute("aria-label", "Duel code"), placeholder := "Code", value := o.codeInput,
+                  attribute("maxlength", "9"), attribute("autocomplete", "off"), attribute("autocapitalize", "characters"), onInput(t => online(OnlineMsg.CodeEdited(t)))
+                ),
+                button(`class` := "begin online-join", onClick(online(OnlineMsg.JoinByCode)), disabled(!Online.validCode(o.codeInput)))("Join")
+              )
+            )
+        who ++ (if o.account.isDefined then List(kit(model)) else Nil) ++ errorLine(o) ++ actions
+      case Online.Phase.Working => List(p(`class` := "online-note")("Contacting the server..."))
+      case Online.Phase.Waiting =>
+        val invite = o.invite
+        val code   = invite.fold("")(_.code)
+        val link   = Online.shareLink(Api.pageBase(), code, o.api, customApi = Features.param(Api.pageQuery(), "api", lower = false).isDefined)
+        List(
+          p(`class` := "online-note")("Give this code to your friend:"),
+          div(`class` := "online-code", id := "online-share-code")(code),
+          input(`class` := "online-link", attribute("readonly", "readonly"), attribute("aria-label", "Link to share"), value := link),
+          p(`class` := "online-note")(s"Waiting for your opponent. The code works for ${invite.fold(0)(_.expiresInSeconds / 60)} minutes.")
+        ) ++ errorLine(o)
+      case Online.Phase.Connecting => List(p(`class` := "online-note")("Joining the duel..."))
+      case Online.Phase.Loading =>
+        val failure = model.assets.failure
+        List(p(`class` := "online-note")(failure.fold("The duel is starting. Loading...")(f => s"The duel could not load: $f"))) ++
+          failure.toList.map(_ => button(`class` := "begin", onClick(Msg.RetryStart(Msg.PvpEnter)))("Try again"))
+      case Online.Phase.Idle | Online.Phase.Playing | Online.Phase.Over => Nil
+
+  def view(model: Model): Html[Msg] =
+    val o = model.online
+    val leave =
+      if o.phase == Online.Phase.Waiting || o.phase == Online.Phase.Connecting || o.phase == Online.Phase.Loading then
+        button(`class` := "secondary online-leave", onClick(online(OnlineMsg.Leave)))("Cancel")
+      else button(`class` := "secondary online-back", onClick(Msg.QuitToTitle))("Back")
+    div(`class` := "online", id := "online-screen")(
+      h2(`class` := "online-title")("Online duel"),
+      div(`class` := "online-body")(body(model)),
+      div(`class` := "footer")(leave)
+    )
+
+  // The duel screen of an online duel
+
+  /** Everything an online duel puts over the scene: the countdown, who is awaited, both kits at the start, the result. */
+  def duelOverlay(model: Model): List[Html[Msg]] =
+    val o = model.online
+    if !o.inDuel then Nil
+    else
+      o.view.toList.flatMap { v =>
+        val foe       = o.opponent.fold("your opponent")(_.alias)
+        val seconds   = Online.secondsLeft(o.deadline, model.now)
+        val status =
+          if !o.opponentHere then s"$foe lost the connection. Waiting for them to come back."
+          else if o.phase == Online.Phase.Over then ""
+          else if o.socket.isEmpty then "Connection lost. Reconnecting..."
+          else if v.awaiting then (if v.phase == ViewPhase.Moment then "Your choice" else "Your move")
+          else s"Waiting for $foe"
+        val warning =
+          if o.timeouts > 0 && o.phase != Online.Phase.Over then
+            List(span(`class` := "online-warning")(s"You let ${o.timeouts} decision${if o.timeouts == 1 then "" else "s"} run out in a row. A third forfeits the duel."))
+          else Nil
+        val hud = div(`class` := "online-hud", attribute("aria-live", "polite"))(
+          List[Html[Msg]](
+            span(`class` := "online-count", attribute("data-seconds", seconds.fold("")(_.toString)))(seconds.fold("")(s => s.toString)),
+            span(`class` := "online-status")(status)
+          ) ++ warning
+        )
+        val kits = Option.when(v.standoff && o.phase == Online.Phase.Playing)(
+          div(`class` := "online-kits")(
+            div(`class` := "online-kit-card")(span(`class` := "online-kit-name")("You"), span(Online.kitLine(v.own))),
+            div(`class` := "online-kit-card")(span(`class` := "online-kit-name")(foe), span(Online.kitLine(v.other)))
+          )
+        )
+        val result = o.outcome.filter(_ => o.phase == Online.Phase.Over && !o.playing).map { out =>
+          div(`class` := "online-result", attribute("role", "status"))(
+            p(`class` := "online-verdict")(Online.outcomeText(out)),
+            button(`class` := "begin online-done", onClick(online(OnlineMsg.Back)))("Back")
+          )
+        }
+        // Read by tests and screen readers: where the online duel is, without looking at pixels.
+        val status2 = div(
+          `class` := "visually-hidden", id := "online-status",
+          attribute("data-phase", v.phase.toString), attribute("data-awaiting", v.awaiting.toString), attribute("data-round", v.round.toString),
+          attribute("data-over", (o.phase == Online.Phase.Over).toString)
+        )(text(status))
+        List[Html[Msg]](hud, status2) ++ kits.toList ++ result.toList
+      }
+
+  /** The moment's three choices, in place of the combat pad: the angle of the cut, or the height of the guard. */
+  def momentPad(model: Model): Html[Msg] =
+    val striker = model.online.view.flatMap(_.moment).exists(_.striker)
+    def pick(stance: Stance, label: String): Html[Msg] =
+      button(
+        `class` := "pad-btn enso online-pick", attribute("aria-label", label), onClick(online(OnlineMsg.Pick(stance))),
+        disabled(!model.online.canDecide)
+      )(span(`class` := "pad-mark")(label.take(1)), span(`class` := "pad-word")(label))
+    div(`class` := "enso-pad combat-controls online-pad")(
+      pick(Stance.High, if striker then "High cut" else "Guard high"),
+      pick(Stance.Mid, if striker then "Mid cut" else "Guard mid"),
+      pick(Stance.Low, if striker then "Low cut" else "Guard low")
+    )

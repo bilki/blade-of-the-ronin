@@ -16,7 +16,7 @@ import ronin.rules.TechniqueDef
 import ronin.rules.Weapon
 
 enum Screen derives CanEqual:
-  case Title, Loadout, Opponents, Duel, Skills, Practice
+  case Title, Loadout, Opponents, Duel, Skills, Practice, Online
 
 enum Msg:
   case LaunchGame
@@ -94,6 +94,12 @@ enum Msg:
   case PracticeSway
   case PracticeExit
 
+  /** Player against player (the `pvp` feature): every message of the Online screen and of an online duel. */
+  case Online(msg: OnlineMsg)
+
+  /** An online duel has its first view and its assets are loaded (or being loaded): open the duel screen. Starts like a duel does. */
+  case PvpEnter
+
   case FullscreenToggled
   case FullscreenChanged(active: Boolean)
   case StartClicked
@@ -154,6 +160,10 @@ final case class ShownLabel(id: Int, label: Narration.Label, x: Double, y: Doubl
   *   The opponent whose card the pointer or focus is on, for `Prefetch`.
   * @param launched
   *   True once Indigo has been launched, before the game is ready. For the startup bar.
+  * @param online
+  *   Player against player: the Online screen and the online duel (`pvp` feature). Untouched while the feature is off.
+  * @param now
+  *   The device clock in milliseconds, updated by a tick while an online duel or the Online screen runs. For the countdown.
   * @param manifest
   *   File sizes written by the build into `index.html`. Empty in a development build. For the progress bars.
   * @param assetTimeout
@@ -204,5 +214,7 @@ final case class Model(
     readyTimeout: Int = AssetLoading.ReadySeconds,
     peek: Option[Archetype] = None,
     launched: Boolean = false,
-    manifest: LoadProgress.Manifest = Map.empty
+    manifest: LoadProgress.Manifest = Map.empty,
+    online: ronin.app.Online.State = ronin.app.Online.initial,
+    now: Double = 0.0
 )

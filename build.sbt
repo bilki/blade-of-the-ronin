@@ -111,6 +111,10 @@ lazy val game = (project in file("modules/game"))
     )
   )
 
+// The player against player server the client talks to, set when building the site: `RONIN_API_BASE=https://api.example sbt buildSite`.
+// Empty by default (hosting is undecided). `?api=URL` in the page address overrides it. See ronin.app.Api.
+lazy val apiBase = settingKey[String]("Base URL of the player against player server, empty when there is none")
+
 // Tyrian shell that hosts the game.
 lazy val app = (project in file("modules/app"))
   .enablePlugins(ScalaJSPlugin)
@@ -118,6 +122,21 @@ lazy val app = (project in file("modules/app"))
   .settings(commonSettings)
   .settings(
     name := "ronin-app",
+    apiBase := sys.env.getOrElse("RONIN_API_BASE", "").trim.stripSuffix("/"),
+    Compile / sourceGenerators += Def.task {
+      val out = (Compile / sourceManaged).value / "ronin" / "app" / "BuildConfig.scala"
+      IO.write(
+        out,
+        s"""package ronin.app
+           |
+           |/** Generated from the build settings. Do not edit. */
+           |object BuildConfig:
+           |  /** `apiBase` in build.sbt: the server this build talks to, or empty. */
+           |  val apiBase: String = "${apiBase.value.replace("\\", "\\\\").replace("\"", "\\\"")}"
+           |""".stripMargin
+      )
+      Seq(out)
+    }.taskValue,
     scalaJSUseMainModuleInitializer := true,
     // The Closure Compiler runs in fullLinkJS only (so in buildSite, not in the fast development link). It cuts main.js
     // from 8.7 MB to 2.5 MB, see docs/PERFORMANCE.md.

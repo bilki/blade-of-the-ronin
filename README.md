@@ -257,6 +257,18 @@ The integration tests (`modules/server/src/it`) create their own throwaway datab
 
 The HTTP API (JSON, bearer tokens, CORS) and the duel WebSocket (first message `auth`) are described in `docs/DESIGN.md`.
 
+## Developer notes: the hidden `pvp` feature
+
+Player against player is switched off in the client until the owner says otherwise: `?features=pvp` turns it on (see `docs/DESIGN.md`, "Player against player"). The server is `modules/server`. To try it locally:
+
+```
+STORE=memory ALLOWED_ORIGINS=http://localhost:8080 sbt server/run     # the server, on port 8080, no database
+sbt buildSite && cd dist && python3 -m http.server 8000                 # the site
+# open http://localhost:8000/?features=pvp&api=http://localhost:8080 in two browsers (add the page origin to ALLOWED_ORIGINS)
+```
+
+A build that talks to a server by default takes its address from `RONIN_API_BASE` (`RONIN_API_BASE=https://api.example sbt buildSite`). Browser tests: `pvp-hidden` runs with the rest; `PVP_API=http://127.0.0.1:8080 npx playwright test pvp-duel` plays a duel between two browsers (the server must allow the origin `http://127.0.0.1:4173`).
+
 ## Browser tests
 
 `e2e/` holds Playwright smoke tests that run the built site in Chromium, as a desktop browser and as a Galaxy S24 in landscape, both with Chrome's strict autoplay rule. They cover the flows that broke during the alpha: playing a duel to the end, the portrait landing screen, one shared audio context that only starts on the first tap, battle sounds, menu clicks, mute, and starting in a browser that defines `webkitAudioContext`. They are slow, so they do not run on pushes or pull requests. The `Browser tests` workflow runs the full suite when a release or pre-release is published, against the release's tag, and on demand from the Actions tab with "Run workflow" (on any branch, for example before publishing). Pushes and pull requests run the rules tests and the sound and notices checks.
