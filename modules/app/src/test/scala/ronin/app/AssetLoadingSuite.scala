@@ -103,9 +103,9 @@ class AssetLoadingSuite extends munit.FunSuite:
 
   // --- what the screens want --------------------------------------------------------------
 
-  test("the title screen wants nothing, so its network log is the boot set; with moments on it wants what Practice needs") {
+  test("the title screen wants nothing with moments off, so its network log is the boot set; with moments on (the default) it wants what Practice needs") {
     assertEquals(wanted(model(Screen.Title)), Set.empty[String])
-    assertEquals(wanted(model(Screen.Title, features = Features.parse("?features=moments"))), forPractice)
+    assertEquals(wanted(model(Screen.Title, features = Features.parse(""))), forPractice)
   }
 
   test("the loadout screen wants the player's sheet and the duel's sounds, and follows the weapon and the armour") {
@@ -115,9 +115,21 @@ class AssetLoadingSuite extends munit.FunSuite:
     assert(wanted(naginata).contains("sheet:fighter-player-naginata-none"))
   }
 
-  test("moments parts are only wanted with the moments feature") {
+  test("moment parts are wanted by default and not with ?moments=off or ?features=none") {
     assert(!wanted(model(Screen.Loadout)).contains(DuelAssets.Moments))
-    assert(wanted(model(Screen.Loadout, features = Features.parse("?features=moments"))).contains(DuelAssets.Moments))
+    assert(!wanted(model(Screen.Loadout, features = Features.parse("?moments=off"))).contains(DuelAssets.Moments))
+    assert(!wanted(model(Screen.Loadout, features = Features.parse("?features=none"))).contains(DuelAssets.Moments))
+    assert(wanted(model(Screen.Loadout, features = Features.parse(""))).contains(DuelAssets.Moments))
+  }
+
+  test("a duel started with the default features needs the moment art and sounds, and one with moments off does not") {
+    val foe  = Catalog.default.archetypes.last
+    val on   = model(Screen.Opponents, features = Features.parse(""))
+    val off  = model(Screen.Opponents, features = Features.parse("?moments=off"))
+    assert(needed(on, Msg.PickOpponent(foe)).contains(DuelAssets.Moments))
+    assert(!needed(off, Msg.PickOpponent(foe)).contains(DuelAssets.Moments))
+    val files = DuelAssets.paths(needed(on, Msg.PickOpponent(foe)))
+    assert(files.contains("tsuba.png") && files.contains("slash.wav") && files.contains("moment-start.wav"))
   }
 
   test("the opponent screen also wants every opponent's sheet") {

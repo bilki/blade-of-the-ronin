@@ -25,7 +25,7 @@ object DuelAssets:
   /** The duel music and the duel's sounds. */
   val Shared: Part = "duel"
 
-  /** Moment sprites and sounds. Only needed with the moments feature. */
+  /** Moment sprites and sounds. Needed when moments are on, which is the default. */
   val Moments: Part = "moments"
 
   private def sheetAsset(name: String): AssetType = AssetType.Image(AssetName(name), AssetPath(s"$name.png"))

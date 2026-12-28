@@ -57,6 +57,16 @@ class DuelAssetsSuite extends munit.FunSuite:
       assert(!DuelAssets.forDuel(w, a, arch, moments).contains(DuelAssets.Boot))
   }
 
+  test("with moments on (the default) a duel's parts hold every moment sprite and sound; with them off, none") {
+    val momentFiles = paths(Sound.moments ++ MomentArt.assets)
+    assert(momentFiles.exists(_.endsWith(".png")) && momentFiles.exists(_.endsWith(".wav")))
+    for arch <- archetypes do
+      val on  = paths(DuelAssets.assets(DuelAssets.forDuel(Loadout.Default, arch, moments = true)))
+      val off = paths(DuelAssets.assets(DuelAssets.forDuel(Loadout.Default, arch, moments = false) + DuelAssets.Boot))
+      assert(momentFiles.subsetOf(on), arch.id)
+      assertEquals(off.intersect(momentFiles), Set.empty[String], arch.id)
+  }
+
   test("the parts of a duel are the loadout's and the opponent's together") {
     val arch = archetypes.last
     val l    = Loadout.Default.copy(weapon = Weapons.all.last, armour = Armours.all.last)

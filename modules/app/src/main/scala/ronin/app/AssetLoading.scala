@@ -103,7 +103,7 @@ object AssetLoading:
     case _                                                                                  => false
 
   /** What the current screen wants loaded ahead of time, plus what a blocked start needs. The title screen wants nothing
-    * (its network log is the boot set) unless the moments feature puts Practice on it. On the loadout screen the player's sheet and the duel's sounds come first; the
+    * (its network log is the boot set) unless moments are on (the default), which put Practice on it. On the loadout screen the player's sheet and the duel's sounds come first; the
     * opponent screen adds every opponent's sheet, and the practice screen wants the moments.
     */
   def wanted(model: Model): Set[Part] =
@@ -112,7 +112,7 @@ object AssetLoading:
       case Screen.Opponents =>
         DuelAssets.forLoadout(model.loadout, model.features.moments) ++ Catalog.default.archetypes.flatMap(DuelAssets.forOpponent)
       case Screen.Practice => forPractice
-      // With moments on the title offers Practice, so its parts come early. Off (as shipped), the title wants nothing.
+      // With moments on the title offers Practice, so its parts come early. Off (`?moments=off`), the title wants nothing.
       case Screen.Title if model.features.moments => forPractice
       case _               => Set.empty[Part]
     ahead ++ model.blocked.fold(Set.empty[Part])(needed(model, _))
