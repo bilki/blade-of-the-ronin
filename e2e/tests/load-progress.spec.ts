@@ -109,6 +109,30 @@ test('a failed download of main.js shows that, with Reload', async ({ page }) =>
   await expect(boot(page)).toHaveAttribute('data-state', 'done', { timeout: 60_000 });
 });
 
+test('a game that launches but cannot start (no WebGL) ends the startup bar with Reload', async ({ page }) => {
+  // No WebGL: Indigo launches but never answers Ready, so the ready timeout ends the bar. A synchronous launch error
+  // (LaunchFailed) takes the same exit, and is covered at the update level in StartGateSuite: this Indigo does not throw.
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: any[]) {
+      if (type.startsWith('webgl') || type === 'experimental-webgl') return null;
+      return (get as any).call(this, type, ...rest);
+    } as any;
+  });
+  await page.goto('/?readytimeout=3');
+  await expect(boot(page)).toHaveAttribute('data-state', 'failed', { timeout: 30_000 });
+  await expect(page.locator('#boot-label')).toContainText('Could not load');
+  await expect(page.locator('#boot-reload')).toBeVisible();
+});
+
+test('a game that never answers Ready ends the startup bar with Reload after the timeout', async ({ page }) => {
+  // A boot asset that never arrives keeps the game from becoming ready; the bar must not stay on Loading forever.
+  await page.route('**/sakura.png', route => route.abort());
+  await page.goto('/?readytimeout=3');
+  await expect(boot(page)).toHaveAttribute('data-state', 'failed', { timeout: 30_000 });
+  await expect(page.locator('#boot-reload')).toBeVisible();
+});
+
 test('the manifest in the page lists main.js and the assets, and the bars use Resource Timing', async ({ page }) => {
   await page.goto('/');
   await waitForTitle(page);
@@ -201,6 +225,24 @@ test('a failed prefetch of the card under the pointer shows Retry on its button,
   await page.unroute('**/fighter-akane-tanto-none.png');
   await press(akane, testInfo);
   await expect(page.locator('.hud-message')).toContainText('Standoff', { timeout: 30_000 });
+});
+
+test('a failed prefetch shows Retry only on the cards whose sheet failed, not on the others', async ({ page }, testInfo) => {
+  await page.route('**/fighter-akane-tanto-none.png', route => route.abort());
+  await toOpponents(page, testInfo);
+  await page.locator('.opponent', { hasText: 'Akane' }).hover();
+  await expect(cardButton(page, 'Akane')).toHaveAttribute('data-load', 'failed', { timeout: 60_000 });
+  const hanzo = cardButton(page, 'Hanzo');
+  await expect(hanzo).not.toHaveAttribute('data-load', 'failed');
+  await expect(hanzo).toHaveAttribute('aria-label', /Duel|Cancel/);
+  await page.unroute('**/fighter-akane-tanto-none.png');
+});
+
+test('keyboard focus on a card button prefetches that card\'s sheet, as hovering does', async ({ page }, testInfo) => {
+  await toOpponents(page, testInfo);
+  const sheet = page.waitForRequest(r => r.url().includes('fighter-akane-tanto-none.png'), { timeout: 60_000 });
+  await cardButton(page, 'Akane').focus();
+  await sheet;
 });
 
 test('with nothing loading, buttons look and work as before: no bar, the plain label', async ({ page }, testInfo) => {

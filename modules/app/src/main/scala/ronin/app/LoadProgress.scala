@@ -90,8 +90,9 @@ object LoadProgress:
     if state.ready(parts) then Load.Ready
     else
       state.status match
-        // A failure holds the queue until Retry, so every card waiting behind it shows it.
-        case AssetLoading.Status.Failed(_, message) => Load.Failed(message)
+        // Only a start whose own parts were in the failed bundle shows the failure. The rest wait behind it, queued,
+        // until Retry or a changed want clears it.
+        case AssetLoading.Status.Failed(failedParts, message) if failedParts.exists(parts) => Load.Failed(message)
         case AssetLoading.Status.Loading(_, inFlight) if inFlight.exists(parts) =>
           val finished = state.downloaded ++ state.loaded.flatMap(filesOf)
           Load.Loading(bar(filesOf(parts), manifest, finished))

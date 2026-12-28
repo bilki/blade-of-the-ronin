@@ -22,6 +22,8 @@ enum Msg:
   case LaunchGame
   case GameLaunched
   case LaunchFailed(reason: String)
+  /** Time is up for the game to answer `Ready` after launch. `hidden`: the tab is in the background. */
+  case ReadyTimeout(hidden: Boolean)
   case FromGame(msg: GameMsg)
 
   // Lazy assets: the duel's sheets and sounds load after the title screen. See `AssetLoading`.
@@ -156,6 +158,8 @@ final case class ShownLabel(id: Int, label: Narration.Label, x: Double, y: Doubl
   *   File sizes written by the build into `index.html`. Empty in a development build. For the progress bars.
   * @param assetTimeout
   *   Seconds a bundle may take before it counts as failed. `?assettimeout=N` shortens it, for the browser tests.
+  * @param readyTimeout
+  *   Seconds the game may take to answer `Ready` after launch before the startup bar fails. `?readytimeout=N` shortens it.
   * @param debugSeed
   *   `?seed=` with the moments feature: every duel starts from this seed, for repeatable tests.
   * @param debugPlaying
@@ -197,6 +201,7 @@ final case class Model(
     assets: AssetLoading.State = AssetLoading.initial,
     blocked: Option[Msg] = None,
     assetTimeout: Int = AssetLoading.TimeoutSeconds,
+    readyTimeout: Int = AssetLoading.ReadySeconds,
     peek: Option[Archetype] = None,
     launched: Boolean = false,
     manifest: LoadProgress.Manifest = Map.empty

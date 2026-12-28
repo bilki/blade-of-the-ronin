@@ -161,6 +161,29 @@ class StartGateSuite extends munit.FunSuite:
     assertEquals(LoadView.look(done, akane)._1, LoadView.Look.Idle)
   }
 
+  test("a stale IdleReached during a pressed start's bundle does not let the next prefetch start when it lands") {
+    val m     = model().copy(peek = Some(Archetypes.all.head))
+    val start = update(m, akane)
+    assert(start.assets.loading)
+    val stale = update(start, Msg.IdleReached)
+    assert(!stale.assets.idle)
+    val landed = update(stale, Msg.FromGame(GameMsg.AssetsLoaded(keyOf(stale))))
+    assert(!landed.assets.loading, "no prefetch bundle follows at once: " + landed.assets.status)
+  }
+
+  test("LaunchFailed shows the error and tells the startup bar; ReadyTimeout does so only while the game is not ready") {
+    val m      = model().copy(gameReady = false)
+    val (e, c) = RoninApp.update(m)(Msg.LaunchFailed("no webgl"))
+    assertEquals(e.startError, Some("no webgl"))
+    assertNotEquals(c, tyrian.Cmd.None)
+    assertNotEquals(RoninApp.update(m.copy(launched = true))(Msg.ReadyTimeout(false))._2, tyrian.Cmd.None)
+    // A background tab waits another round; a ready game or a reported error needs nothing.
+    assertNotEquals(RoninApp.update(m.copy(launched = true))(Msg.ReadyTimeout(true))._2, tyrian.Cmd.None)
+    // (A ready game still gets its asset commands from `update`, so only the model without its assets is compared.)
+    assertEquals(RoninApp.update(model())(Msg.ReadyTimeout(false))._1.copy(assets = model().assets), model())
+    assertEquals(RoninApp.update(e)(Msg.ReadyTimeout(false))._1.copy(assets = e.assets), e)
+  }
+
   test("a start whose bundle landed waits for the idle replay, and a cancel in between wins") {
     val parked = update(model(), akane)
     val landed = update(parked, Msg.FromGame(GameMsg.AssetsLoaded(keyOf(parked))))

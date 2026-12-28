@@ -24,7 +24,6 @@ object OpponentsView:
     div(
       `class` := (if model.opponent.id == a.id then "opponent last" else "opponent"),
       onMouseOver(Msg.PeekOpponent(a)),
-      onFocus(Msg.PeekOpponent(a)),
       onClick(Msg.PeekOpponent(a))
     )(
       List[Html[Msg]](
@@ -40,7 +39,8 @@ object OpponentsView:
       ) ++ techniques ++ List[Html[Msg]](
         matchup(model, shown),
         p(`class` := "opp-tips")(a.tips),
-        LoadView.button(model, Msg.PickOpponent(a), "Duel", "begin")
+        // Focus does not bubble from the button to the card, so the button itself reports a keyboard visit.
+        LoadView.button(model, Msg.PickOpponent(a), "Duel", "begin", List(onFocus(Msg.PeekOpponent(a))))
       )
     )
 

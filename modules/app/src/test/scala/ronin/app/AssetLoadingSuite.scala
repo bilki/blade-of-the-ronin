@@ -55,6 +55,19 @@ class AssetLoadingSuite extends munit.FunSuite:
     assertEquals(want(idle(s2), s2.wanted, Set.empty)._2, Some(Request("assets-2", Set(b))))
   }
 
+  test("an idle callback that arrives during a bundle is stale: it grants no idle moment for the next prefetch") {
+    val (asked, _) = want(initial, List(a, DuelAssets.Shared), Set.empty)
+    val waiting    = idleAsked(asked)
+    // An urgent bundle starts before the callback fires.
+    val (busy, r) = want(waiting, List(a, DuelAssets.Shared), Set(b))
+    assert(r.isDefined)
+    val stale = idleReached(busy)
+    assert(!stale.idle && !stale.idleAsked)
+    val landed = loaded(stale, "assets-1")
+    assertEquals(want(landed, landed.wanted)._2, None, "the next prefetch waits for a real idle moment")
+    assert(needsIdle(landed))
+  }
+
   test("nothing is loaded twice: a want for loaded parts starts nothing and asks for no idle moment") {
     val s = loaded(want(initial, List(a), Set(a))._1, "assets-1")
     val (s2, r) = want(idle(s), List(a))

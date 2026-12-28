@@ -26,6 +26,9 @@ object Timing:
   /** Moves the startup bar of the page shell. */
   def startup(fraction: Double, label: String): Unit = shell.foreach(_.set(fraction, label))
 
+  /** The game cannot start: the startup bar says so, with Reload. */
+  def startupFail(): Unit = shell.foreach(_.fail())
+
   /** The game is ready: the startup bar fills and goes. */
   def startupDone(): Unit = shell.foreach(_.done())
 

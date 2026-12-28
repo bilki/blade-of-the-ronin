@@ -67,6 +67,7 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         debugMoment = MomentFlow.debugKind(features, org.scalajs.dom.window.location.search),
         debugSeed = MomentFlow.debugSeed(features, org.scalajs.dom.window.location.search),
         manifest = Timing.manifest(),
+        readyTimeout = Features.param(org.scalajs.dom.window.location.search, "readytimeout").flatMap(_.toIntOption).filter(_ > 0).getOrElse(AssetLoading.ReadySeconds),
         assetTimeout = Features.param(org.scalajs.dom.window.location.search, "assettimeout").flatMap(_.toIntOption).filter(_ > 0).getOrElse(AssetLoading.TimeoutSeconds)
       ),
       Cmd.Run(IO.sleep(50.millis))(_ => Msg.LaunchGame)
@@ -85,6 +86,10 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
     */
   private def timeout(key: String, seconds: Int): Cmd[IO, Msg] =
     Cmd.Run(IO.sleep(seconds.seconds) *> IO(org.scalajs.dom.document.hidden))(hidden => Msg.AssetsTimeout(key, hidden))
+
+  /** Waits for the game to answer `Ready` after it launched; `Msg.ReadyTimeout` says the startup bar has waited long enough. */
+  private def readyTimeout(model: Model): Cmd[IO, Msg] =
+    Cmd.Run(IO.sleep(model.readyTimeout.seconds) *> IO(org.scalajs.dom.document.hidden))(Msg.ReadyTimeout(_))
 
   /** Asks the game for whatever the screens want and it has not loaded yet, one bundle at a time (see `AssetLoading`).
     * A pressed start gets its parts at once. The rest is prefetched one part per bundle, each after an idle moment of
@@ -197,10 +202,16 @@ object RoninApp extends TyrianIOApp[Msg, Model]:
         (model, Cmd.Run(launch)(identity))
 
     case Msg.LaunchFailed(reason) =>
-      (model.copy(startError = Some(reason)), Cmd.None)
+      (model.copy(startError = Some(reason)), Cmd.SideEffect(IO(Timing.startupFail())))
 
     case Msg.GameLaunched =>
-      (model.copy(launched = true), Cmd.None)
+      (model.copy(launched = true), readyTimeout(model))
+
+    case Msg.ReadyTimeout(hidden) =>
+      if model.gameReady || model.startError.isDefined then (model, Cmd.None)
+      // A background tab is throttled: wait another round instead of calling a slow start a failure.
+      else if hidden then (model, readyTimeout(model))
+      else (model, Cmd.SideEffect(IO(Timing.startupFail())))
 
     case Msg.NoOp =>
       (model, Cmd.None)

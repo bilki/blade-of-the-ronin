@@ -60,6 +60,9 @@ object AssetLoading:
   /** How long a bundle may take before it counts as failed, in seconds. */
   val TimeoutSeconds: Int = 45
 
+  /** How long the game may take to answer `Ready` after it launched, in seconds, before the startup bar gives up. */
+  val ReadySeconds: Int = 60
+
   private def begin(state: State, parts: Set[Part]): (State, Option[Request]) =
     val key = s"assets-${state.attempts + 1}"
     (state.copy(status = Status.Loading(key, parts), attempts = state.attempts + 1, idle = false), Some(Request(key, parts)))
@@ -86,8 +89,13 @@ object AssetLoading:
 
   def idleAsked(state: State): State = state.copy(idleAsked = true)
 
-  /** The browser has been idle: the next prefetch bundle may start. */
-  def idleReached(state: State): State = state.copy(idle = true, idleAsked = false)
+  /** The browser has been idle: the next prefetch bundle may start. A callback that arrives while a bundle is loading
+    * (an urgent one started first) is stale: the idle moment it stands for is gone, so it only clears the request.
+    * Otherwise the next prefetch would start right after the bundle lands, next to its decode.
+    */
+  def idleReached(state: State): State = state.status match
+    case Status.Idle => state.copy(idle = true, idleAsked = false)
+    case _           => state.copy(idleAsked = false)
 
   /** The browser has finished downloading these files (names, see `LoadProgress.fileName`). */
   def downloaded(state: State, names: Set[String]): State =

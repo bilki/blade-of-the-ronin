@@ -68,7 +68,7 @@ class LoadProgressSuite extends munit.FunSuite:
 
   private val sheet = "sheet:fighter-akane-tanto-none"
 
-  test("load: ready when loaded; loading with a bar when a bundle holds the parts; queued; failed holds every card behind it") {
+  test("load: ready when loaded; loading with a bar when a bundle holds the parts; queued; failed only on the cards whose parts failed") {
     val s = AssetLoading.initial.copy(wanted = List(sheet, DuelAssets.Shared))
     assertEquals(load(s, manifest, Set(DuelAssets.Boot)), Load.Ready)
     assertEquals(load(s, manifest, Set(sheet)), Load.Queued)
@@ -81,7 +81,9 @@ class LoadProgressSuite extends munit.FunSuite:
     assertEquals(load(loading, manifest, Set(DuelAssets.Shared)), Load.Queued)
     val failed = AssetLoading.failed(loading, "assets-1", "boom")
     assertEquals(load(failed, manifest, Set(sheet)), Load.Failed("boom"))
-    assertEquals(load(failed, manifest, Set(DuelAssets.Shared)), Load.Failed("boom"))
+    // A start whose parts are not in the failed bundle is not shown as failed: it was never asked for.
+    assertEquals(load(failed, manifest, Set(DuelAssets.Shared)), Load.Queued)
+    assertEquals(load(failed, manifest, Set(sheet, DuelAssets.Shared)), Load.Failed("boom"))
     assertEquals(load(failed, manifest, Set(DuelAssets.Boot)), Load.Ready)
   }
 
