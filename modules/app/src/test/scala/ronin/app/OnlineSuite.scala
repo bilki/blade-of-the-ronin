@@ -280,6 +280,40 @@ class OnlineSuite extends munit.FunSuite:
     assertEquals(online(full, OnlineMsg.LoggedIn(Left("That ID and code do not match"))).online.error, Some("That ID and code do not match"))
   }
 
+  // Stats
+
+  private val stats = StatsReply(
+    Tally(3, 2), Map("katana" -> Tally(2, 1), "tanto" -> Tally(1, 1)), Map("naginata" -> Tally(2, 2), "tanto" -> Tally(1, 0)),
+    List(HistoryEntry("d3", 3L, Peer("WXYZ2345", "Kenji"), "tanto", "naginata", "won", "forfeit"), HistoryEntry("d2", 2L, Peer("AAAA2222", "Akane"), "katana", "tanto", "lost", "defeat"))
+  )
+
+  test("the stats screen shows the server's numbers: totals, by weapon, against weapon, the latest duels") {
+    val open = online(menu, OnlineMsg.OpenStats)
+    assert(open.online.statsOpen)
+    assert(page(RoninApp.view(open)).texts.contains("Loading your stats..."))
+    val shown = online(open, OnlineMsg.StatsLoaded(Right(stats)))
+    val p     = page(RoninApp.view(shown))
+    assert(p.texts.exists(_.contains("Duels: 3 · 2 won of 3")))
+    assert(p.texts.contains("Katana: 1 won of 2") && p.texts.contains("Naginata: 2 won of 2"))
+    assert(p.texts.exists(t => t.contains("Won against Kenji") && t.contains("forfeit")))
+    assert(p.texts.exists(_.contains("Lost against Akane")))
+    assert(!p.texts.exists(_.toLowerCase.contains("rating")) && !p.texts.exists(_.toLowerCase.contains("rank")))
+    assert(!p.classes.contains("online-stats-saved"))
+    val closed = online(shown, OnlineMsg.CloseStats)
+    assert(page(RoninApp.view(closed)).classes.contains("online-host"))
+  }
+
+  test("a saved copy is shown until the server answers, and a failed refresh keeps it with the error") {
+    val withCopy = menu.copy(online = menu.online.copy(statsOpen = true, stats = Some(stats), statsSaved = true))
+    assert(page(RoninApp.view(withCopy)).classes.contains("online-stats-saved"))
+    val failed = online(withCopy, OnlineMsg.StatsLoaded(Left("The server cannot be reached")))
+    val p      = page(RoninApp.view(failed))
+    assert(p.texts.contains("The server cannot be reached"))
+    assert(p.texts.exists(_.contains("Duels: 3")), "the copy stays")
+    assert(!online(withCopy, OnlineMsg.StatsLoaded(Right(stats))).online.statsSaved)
+    assert(page(RoninApp.view(online(menu.copy(online = menu.online.copy(statsOpen = true)), OnlineMsg.StatsLoaded(Right(StatsReply(Tally(0, 0), Map.empty, Map.empty, Nil)))))).texts.exists(_.contains("No duels yet")))
+  }
+
   // The duel
 
   private val mine  = Loadout(Stats(3, 3, 3, 3), Catalog.default.weapon("katana"), Catalog.default.armour("leather"), Nil)

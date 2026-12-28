@@ -116,6 +116,11 @@ final class Routes(
         }
       }
 
+    case req @ GET -> Root / "api" / "me" / "stats" =>
+      authed(req) { (p, _) =>
+        PlayerStats.forPlayer(repo, p).flatMap(st => json(Status.Ok, Wire.writeStats(st)))
+      }
+
     case req @ POST -> Root / "api" / "passkey" / "register" / "start" =>
       authed(req) { (p, _) =>
         limited(guestLimit, s"ip:${ip(req)}") {

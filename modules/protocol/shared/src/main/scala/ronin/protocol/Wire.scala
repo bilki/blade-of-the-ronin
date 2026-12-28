@@ -247,6 +247,28 @@ object Wire:
   def readPasskeyRegistered(text: String): Either[String, PasskeyRegistered] =
     guarded { val v = ujson.read(text); PasskeyRegistered(me(field(v, "me")), arr(v, "recoveryCodes").map(_.str)) }
 
+  private def tallyJson(t: Tally): ujson.Value = ujson.Obj("games" -> num(t.games), "wins" -> num(t.wins))
+  private def tally(v: ujson.Value): Tally      = Tally(i(v, "games"), i(v, "wins"))
+  private def tallies(m: Map[String, Tally]): ujson.Value = ujson.Obj.from(m.toList.sortBy(_._1).map((k, t) => k -> tallyJson(t)))
+  private def readTallies(v: ujson.Value, k: String): Map[String, Tally] = obj(field(v, k)).value.toList.map((n, t) => n -> tally(t)).toMap
+
+  def writeStats(x: StatsReply): String =
+    ujson.write(ujson.Obj(
+      "total" -> tallyJson(x.total), "byWeapon" -> tallies(x.byWeapon), "versus" -> tallies(x.versus),
+      "recent" -> ujson.Arr.from(x.recent.map(h => ujson.Obj(
+        "duelId" -> h.duelId, "finishedAt" -> num(h.finishedAt), "opponent" -> peerJson(h.opponent), "ownWeapon" -> h.ownWeapon,
+        "theirWeapon" -> h.theirWeapon, "result" -> h.result, "endedBy" -> h.endedBy
+      )))
+    ))
+  def readStats(text: String): Either[String, StatsReply] =
+    guarded {
+      val v = ujson.read(text)
+      StatsReply(
+        tally(field(v, "total")), readTallies(v, "byWeapon"), readTallies(v, "versus"),
+        arr(v, "recent").map(h => HistoryEntry(s(h, "duelId"), l(h, "finishedAt"), peer(field(h, "opponent")), s(h, "ownWeapon"), s(h, "theirWeapon"), s(h, "result"), s(h, "endedBy")))
+      )
+    }
+
   def writeInvite(x: Invite): String =
     ujson.write(ujson.Obj("duelId" -> x.duelId, "code" -> x.code, "expiresInSeconds" -> num(x.expiresInSeconds)))
   def readInvite(text: String): Either[String, Invite] =

@@ -1,5 +1,6 @@
 package ronin.app
 
+import ronin.protocol.Tally
 import ronin.rules.*
 import tyrian.*
 import tyrian.Html.*
@@ -19,6 +20,31 @@ object OnlineView:
 
   private def errorLine(o: Online.State): List[Html[Msg]] =
     o.error.toList.map(e => p(`class` := "online-error", attribute("role", "alert"))(e))
+
+  private def tallyText(t: Tally): String = s"${t.wins} won of ${t.games}"
+
+  private def statsTable(title: String, rows: Map[String, Tally]): Html[Msg] =
+    div(`class` := "online-stats-table")(
+      h3(title) :: rows.toList.sortBy(r => (-r._2.games, r._1)).map((name, t) => p(`class` := "online-stats-row")(s"${name.capitalize}: ${tallyText(t)}"))
+    )
+
+  /** The player's own numbers: from the server, or the saved copy until the server has answered. */
+  private def statsView(o: Online.State): List[Html[Msg]] =
+    val body: List[Html[Msg]] = o.stats match
+      case None => List(p(`class` := "online-note")(if o.error.isDefined then "" else "Loading your stats..."))
+      case Some(s) =>
+        val total = p(`class` := "online-stats-total")(s"Duels: ${s.total.games} · ${tallyText(s.total)}")
+        val saved = if o.statsSaved then List(p(`class` := "online-note online-stats-saved")("Showing what was saved on this device. Updating...")) else Nil
+        val tables: List[Html[Msg]] =
+          if s.total.games == 0 then List(p(`class` := "online-note")("No duels yet. Host one and give the code to a friend."))
+          else
+            val entries = s.recent.map { h =>
+              val by = if h.endedBy == "defeat" then "" else s" · ${h.endedBy}"
+              p(`class` := "online-stats-entry")(s"${if h.result == "won" then "Won" else "Lost"} against ${h.opponent.alias} · ${h.ownWeapon} against ${h.theirWeapon}$by")
+            }
+            List(statsTable("With your weapon", s.byWeapon), statsTable("Against their weapon", s.versus), div(`class` := "online-stats-recent")(h3("Latest") :: entries))
+        total :: saved ::: tables
+    List[Html[Msg]](h3("Your duels")) ++ errorLine(o) ++ body ++ List(button(`class` := "secondary online-stats-close", onClick(online(OnlineMsg.CloseStats)))("Back"))
 
   /** The account block, the duel actions, and what to do when there is no account (an error, or a session that ended). */
   private def menu(model: Model): List[Html[Msg]] =
@@ -42,6 +68,8 @@ object OnlineView:
     )
     val passkeyLogin =
       if o.passkeys then List(button(`class` := "secondary online-passkey-login", onClick(online(OnlineMsg.PasskeyLogin)))("Sign in with a passkey")) else Nil
+    if o.statsOpen then statsView(o)
+    else
     o.account match
       case None =>
         errorLine(o) ++ o.note.toList.map(n => p(`class` := "online-note")(n)) ++
@@ -76,7 +104,8 @@ object OnlineView:
             button(`class` := "begin online-join", onClick(online(OnlineMsg.JoinByCode)), disabled(!Online.validCode(o.codeInput)))("Join")
           )
         )
-        codes ++ List(who, alias) ++ List(kit(model)) ++ errorLine(o) ++ actions ++ passkey ++ passkeyLogin
+        val statsButton = List(button(`class` := "secondary online-stats-open", onClick(online(OnlineMsg.OpenStats)))("My stats"))
+        codes ++ List(who, alias) ++ List(kit(model)) ++ errorLine(o) ++ actions ++ statsButton ++ passkey ++ passkeyLogin
 
   private def body(model: Model): List[Html[Msg]] =
     val o = model.online

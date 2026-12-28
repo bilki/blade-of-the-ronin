@@ -71,6 +71,11 @@ test('host and guest play a duel through the server and each sees a result', asy
   expect([a, b].filter(t => t.startsWith('Defeat')).length).toBe(1);
   await host.locator('.online-done').click();
   await expect(host.locator('#online-screen')).toBeVisible();
+  // The stats count the duel, and the browser keeps a copy for the next visit.
+  await host.locator('.online-stats-open').click();
+  await expect(host.locator('.online-stats-total')).toHaveText(/^Duels: 1 · [01] won of 1$/);
+  await expect(host.locator('.online-stats-entry')).toHaveCount(1);
+  expect(await host.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('ronin.pvp.stats.')).length)).toBe(1);
 });
 
 test('a player who stops answering is forfeited and the other is told', async ({ browser }) => {

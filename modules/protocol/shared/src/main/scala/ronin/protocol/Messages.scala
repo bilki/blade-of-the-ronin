@@ -46,6 +46,17 @@ final case class PasskeyStart(challengeId: String, options: String)
   */
 final case class PasskeyRegistered(me: Me, recoveryCodes: List[String])
 
+/** Duels and wins. */
+final case class Tally(games: Int, wins: Int)
+
+/** One finished duel, from the caller's side. `result` is "won" or "lost"; `endedBy` is "defeat", "forfeit" or "timeouts". */
+final case class HistoryEntry(duelId: String, finishedAt: Long, opponent: Peer, ownWeapon: String, theirWeapon: String, result: String, endedBy: String)
+
+/** What the caller may know about its own duels, worked out from the stored duel logs: totals, by own weapon, by the
+  * opponent's weapon, and the latest duels. No ranking, no rating, and nothing about anyone else.
+  */
+final case class StatsReply(total: Tally, byWeapon: Map[String, Tally], versus: Map[String, Tally], recent: List[HistoryEntry])
+
 /** Messages from the client, over the WebSocket of a duel. */
 enum ClientMsg derives CanEqual:
   /** First message: the session token. Nothing else is accepted before it. */

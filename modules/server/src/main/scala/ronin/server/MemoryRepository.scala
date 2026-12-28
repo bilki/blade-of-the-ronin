@@ -75,6 +75,13 @@ final class MemoryRepository private (state: Ref[IO, MemoryRepository.State]) ex
 
   def duel(id: String): IO[Option[DuelRecord]] = state.get.map(_.duels.get(id))
 
+  def finishedDuelsOf(playerId: String, limit: Int): IO[List[DuelRecord]] =
+    state.get.map(
+      _.duels.values
+        .filter(d => (d.host == playerId || d.guest.contains(playerId)) && (d.status == DuelStatus.Finished || d.status == DuelStatus.Forfeited))
+        .toList.sortBy(d => d.finishedAt.map(_.toEpochMilli).getOrElse(0L))(using Ordering[Long].reverse).take(limit)
+    )
+
   def setKind(playerId: String, kind: String): IO[Unit] =
     state.update(s => s.copy(players = s.players.updatedWith(playerId)(_.map(_.copy(kind = kind)))))
   def addCredential(credential: Credential, now: Instant): IO[Unit] =

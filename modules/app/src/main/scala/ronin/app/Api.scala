@@ -153,6 +153,23 @@ object Api:
   def recover(base: String, id: String, code: String): IO[Either[String, Online.Account]] =
     request(base, "POST", "/api/recover", None, Some(ujson.write(ujson.Obj("id" -> id, "code" -> code)))).map(r => parse(r)(Wire.readSession).map(grantAccount))
 
+  // Stats: the server's numbers, and the last answer kept in localStorage so the screen shows something at once. The copy is for
+  // display only: the server is asked every time, and nothing is ever decided from the copy.
+
+  private def statsKey(playerId: String) = s"ronin.pvp.stats.$playerId"
+
+  def cachedStats(playerId: String): Option[StatsReply] =
+    scala.util.Try(Option(dom.window.localStorage.getItem(statsKey(playerId)))).toOption.flatten.flatMap(Wire.readStats(_).toOption)
+
+  def saveStats(playerId: String, stats: StatsReply): Unit =
+    scala.util.Try(dom.window.localStorage.setItem(statsKey(playerId), Wire.writeStats(stats)))
+
+  def stats(base: String, account: Online.Account): IO[Either[String, StatsReply]] =
+    request(base, "GET", "/api/me/stats", Some(account.session), None).map(r => parse(r)(Wire.readStats)).map { r =>
+      r.foreach(saveStats(account.me.id, _))
+      r
+    }
+
   def host(base: String, account: Online.Account, loadout: LoadoutDto): IO[Either[String, Invite]] =
     request(base, "POST", "/api/duels", Some(account.session), Some(Wire.writeLoadout(loadout))).map(_.flatMap(Wire.readInvite(_).left.map(_ => "The server's answer was not understood")))
 

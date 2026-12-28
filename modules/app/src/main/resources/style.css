@@ -348,3 +348,6 @@ button { font: inherit; padding: 12px 18px; min-height: 44px; background: #a4161
 .online-recovery-input { width: 11em; }
 .online-codes { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; background: #221d19; border: 1px solid #f2c14e; }
 .online-code-list { display: grid; grid-template-columns: repeat(5, auto); gap: 2px 12px; font-family: var(--brush-family); color: #f1e6d2; letter-spacing: 0.1em; }
+.online-stats-table, .online-stats-recent { display: flex; flex-direction: column; gap: 1px; }
+.online-body h3 { margin: 4px 0 2px; color: #f2c14e; font-family: var(--brush-family); font-weight: normal; }
+.online-stats-row, .online-stats-entry, .online-stats-total { margin: 0; }

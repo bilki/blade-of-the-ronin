@@ -151,6 +151,18 @@ object OnlineFlow:
               (model.copy(online = o.copy(error = Some("Write your ID (8 characters) and one recovery code (10 characters)"))), Cmd.None)
             else (model.copy(online = o.copy(phase = Online.Phase.Working, error = None)), Cmd.Run(Api.recover(api, o.recoverId, o.recoverCode))(r => Msg.Online(OnlineMsg.LoggedIn(r))))
           case _ => (model, Cmd.None)
+      case OnlineMsg.OpenStats =>
+        (o.api, o.account) match
+          case (Some(api), Some(account)) if o.phase == Online.Phase.Menu =>
+            val saved = Api.cachedStats(account.me.id)
+            (
+              model.copy(online = o.copy(statsOpen = true, stats = saved, statsSaved = saved.isDefined, error = None)),
+              Cmd.Run(Api.stats(api, account))(r => Msg.Online(OnlineMsg.StatsLoaded(r)))
+            )
+          case _ => (model, Cmd.None)
+      case OnlineMsg.StatsLoaded(Right(stats)) => (model.copy(online = o.copy(stats = Some(stats), statsSaved = false, error = None)), Cmd.None)
+      case OnlineMsg.StatsLoaded(Left(error))  => (model.copy(online = o.copy(error = Some(error))), Cmd.None)
+      case OnlineMsg.CloseStats                => (model.copy(online = o.copy(statsOpen = false, error = None)), Cmd.None)
       case OnlineMsg.CodesSaved => (model.copy(online = o.copy(recoveryCodes = Nil)), Cmd.None)
       case OnlineMsg.NewGuest =>
         o.api match

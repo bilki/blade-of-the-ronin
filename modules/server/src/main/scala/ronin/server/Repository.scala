@@ -70,6 +70,9 @@ trait Repository:
 
   def duel(id: String): IO[Option[DuelRecord]]
 
+  /** The finished and forfeited duels of a player, with their logs, newest first. */
+  def finishedDuelsOf(playerId: String, limit: Int): IO[List[DuelRecord]]
+
   // Passkeys and recovery codes
 
   def setKind(playerId: String, kind: String): IO[Unit]

@@ -42,3 +42,8 @@ class MigrationsSuite extends CatsEffectSuite:
         assertEquals(rec, None, "a failed create leaves no half-made duel")
     }
   }
+
+/** The stats queries, on Postgres. */
+class PostgresPlayerStatsSuite extends PlayerStatsContract:
+  private lazy val db                      = PostgresFixture.create()
+  def repository: Resource[IO, Repository] = PostgresFixture.repository(db)

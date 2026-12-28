@@ -97,6 +97,19 @@ class RoutesSuite extends CatsEffectSuite:
     }
   }
 
+  test("the stats endpoint needs a session and answers with the caller's numbers") {
+    Support.routes().use { (app, _, _) =>
+      for
+        g    <- guest(app)
+        none <- call(app, request(Method.GET, "/api/me/stats"))
+        ok   <- call(app, request(Method.GET, "/api/me/stats", Some(g.session)))
+      yield
+        assertEquals(none._1, Status.Unauthorized)
+        assertEquals(ok._1, Status.Ok)
+        assertEquals(Wire.readStats(ok._2).map(_.total), Right(Tally(0, 0)))
+    }
+  }
+
   test("the limit on creating duels is per client, and the reply says so") {
     Support.routes(Support.config(rate = 3)).use { (app, _, _) =>
       for

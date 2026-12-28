@@ -81,6 +81,9 @@ final class PostgresRepository(sessions: Resource[IO, Session[IO]]) extends Repo
 
   def duel(id: String): IO[Option[DuelRecord]] = one(selectDuel, id)
 
+  def finishedDuelsOf(playerId: String, limit: Int): IO[List[DuelRecord]] =
+    sessions.use(_.prepare(selectFinishedOf).flatMap(_.stream((playerId, playerId, limit), 64).compile.toList))
+
   def setKind(playerId: String, kind: String): IO[Unit] = exec(updateKind, (kind, playerId)).void
   def addCredential(c: Credential, now: Instant): IO[Unit] =
     exec(insertCredential, (c.id, c.playerId, c.publicKey.toArray, c.signCount, odt(now))).void
@@ -167,6 +170,15 @@ object PostgresRepository:
     sql"UPDATE recovery_codes SET used_at = $timestamptz WHERE player_id = $text AND code_hash = $text AND used_at IS NULL RETURNING code_hash".query(text)
   private val countRecovery: Query[String, Long] =
     sql"SELECT count(*) FROM recovery_codes WHERE player_id = $text AND used_at IS NULL".query(int8)
+
+  private val duelCodec: Codec[DuelRecord] =
+    (text *: text *: text *: text.opt *: int4 *: bytea.opt *: text.opt *: timestamptz.opt *: timestamptz.opt).imap {
+      case (id, status, host, guest, version, log, result, started, finished) =>
+        DuelRecord(id, DuelStatus.fromDb(status), host, guest, version, log.map(_.toVector), result, started.map(_.toInstant), finished.map(_.toInstant))
+    }(_ => throw UnsupportedOperationException("read only"))
+  private val selectFinishedOf: Query[(String, String, Int), DuelRecord] =
+    sql"""SELECT id, status, host, guest, ruleset_version, log, result, started_at, finished_at FROM duels
+          WHERE (host = $text OR guest = $text) AND status IN ('finished', 'forfeited') ORDER BY finished_at DESC LIMIT $int4""".query(duelCodec)
 
   private val selectDuel: Query[String, DuelRecord] =
     sql"""SELECT id, status, host, guest, ruleset_version, log, result, started_at, finished_at FROM duels WHERE id = $text"""

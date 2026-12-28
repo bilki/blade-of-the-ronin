@@ -41,6 +41,9 @@ enum OnlineMsg:
   /** The recovery codes were written down: they are not shown again. */
   case CodesSaved
   case NewGuest
+  case OpenStats
+  case StatsLoaded(result: Either[String, StatsReply])
+  case CloseStats
 
 /** State of the Online screen and of the online duel on this client. Pure data, so the rules of the screen can be tested. */
 object Online:
@@ -127,7 +130,10 @@ object Online:
       recoverId: String = "",
       recoverCode: String = "",
       note: Option[String] = None,
-      passkeys: Boolean = false
+      passkeys: Boolean = false,
+      statsOpen: Boolean = false,
+      stats: Option[StatsReply] = None,
+      statsSaved: Boolean = false
   ):
     /** The online duel is on (or its result is on screen), so the duel screen belongs to it. */
     def inDuel: Boolean = phase == Phase.Playing || phase == Phase.Over
