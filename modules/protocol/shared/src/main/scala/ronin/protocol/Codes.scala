@@ -9,5 +9,8 @@ object Codes:
   /** What people type for a code: upper case, without dashes and spaces. */
   def clean(text: String): String = text.filterNot(c => c == '-' || c.isWhitespace).toUpperCase
 
+  /** Recovery codes are ten symbols of the alphabet, written `ABCDE-FGHJK`. */
+  def displayRecovery(code: String): String = if code.length == 10 then s"${code.take(5)}-${code.drop(5)}" else code
+
   /** A player ID the way it is shown: `ABCD-2345`. */
   def display(playerId: String): String = if playerId.length == 8 then s"${playerId.take(4)}-${playerId.drop(4)}" else playerId

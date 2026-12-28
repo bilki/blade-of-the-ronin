@@ -75,13 +75,37 @@ final class MemoryRepository private (state: Ref[IO, MemoryRepository.State]) ex
 
   def duel(id: String): IO[Option[DuelRecord]] = state.get.map(_.duels.get(id))
 
+  def setKind(playerId: String, kind: String): IO[Unit] =
+    state.update(s => s.copy(players = s.players.updatedWith(playerId)(_.map(_.copy(kind = kind)))))
+  def addCredential(credential: Credential, now: Instant): IO[Unit] =
+    state.modify { s =>
+      if s.credentials.contains(credential.id) then (s, false)
+      else (s.copy(credentials = s.credentials.updated(credential.id, credential)), true)
+    }.flatMap(ok => if ok then IO.unit else IO.raiseError(IllegalStateException("credential exists")))
+  def credential(id: String): IO[Option[Credential]]       = state.get.map(_.credentials.get(id))
+  def credentialsOf(playerId: String): IO[List[Credential]] = state.get.map(_.credentials.values.filter(_.playerId == playerId).toList)
+  def updateSignCount(id: String, count: Long): IO[Unit] =
+    state.update(s => s.copy(credentials = s.credentials.updatedWith(id)(_.map(_.copy(signCount = count)))))
+
+  def addRecoveryCodes(playerId: String, hashes: List[String]): IO[Unit] =
+    state.update(s => s.copy(recovery = s.recovery ++ hashes.map(h => (playerId, h) -> false)))
+  def useRecoveryCode(playerId: String, hash: String, now: Instant): IO[Boolean] =
+    state.modify { s =>
+      s.recovery.get((playerId, hash)) match
+        case Some(false) => (s.copy(recovery = s.recovery.updated((playerId, hash), true)), true)
+        case _           => (s, false)
+    }
+  def recoveryCodesLeft(playerId: String): IO[Int] = state.get.map(_.recovery.count { case ((p, _), used) => p == playerId && !used })
+
 object MemoryRepository:
   final case class State(
       players: Map[String, Player],
       devices: Map[String, String],
       sessions: Map[String, (String, Instant)],
       duels: Map[String, DuelRecord],
-      invites: Map[String, (String, Instant)]
+      invites: Map[String, (String, Instant)],
+      credentials: Map[String, Credential] = Map.empty,
+      recovery: Map[(String, String), Boolean] = Map.empty
   )
 
   def create: IO[MemoryRepository] = Ref.of[IO, State](State(Map.empty, Map.empty, Map.empty, Map.empty, Map.empty)).map(MemoryRepository(_))

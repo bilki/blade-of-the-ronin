@@ -27,7 +27,9 @@ final class Routes(
     repo: Repository,
     createLimit: RateLimiter,
     joinLimit: RateLimiter,
-    guestLimit: RateLimiter
+    guestLimit: RateLimiter,
+    recoverLimit: RateLimiter,
+    passkeys: Passkeys
 ):
   import Routes.*
 
@@ -112,6 +114,67 @@ final class Routes(
               }
             }
         }
+      }
+
+    case req @ POST -> Root / "api" / "passkey" / "register" / "start" =>
+      authed(req) { (p, _) =>
+        limited(guestLimit, s"ip:${ip(req)}") {
+          passkeys.startRegistration(p).flatMap(s => json(Status.Ok, Wire.writePasskeyStart(s)))
+        }
+      }
+
+    case req @ POST -> Root / "api" / "passkey" / "register" / "finish" =>
+      authed(req) { (p, _) =>
+        limited(guestLimit, s"ip:${ip(req)}") {
+          body(req).flatMap {
+            case Left(e) => error(Status.PayloadTooLarge, e)
+            case Right(text) =>
+              parsed(text)(v => (v("challengeId").str, ujson.write(v("credential")))) { (challenge, credential) =>
+                passkeys.finishRegistration(challenge, p, credential).flatMap {
+                  case Left(e) => error(Status.UnprocessableEntity, e)
+                  case Right(c) =>
+                    accounts.registerPasskey(p, c).flatMap(codes => json(Status.Ok, Wire.writePasskeyRegistered(PasskeyRegistered(accounts.me(p.copy(kind = "passkey")), codes))))
+                }
+              }
+          }
+        }
+      }
+
+    case req @ POST -> Root / "api" / "passkey" / "login" / "start" =>
+      limited(guestLimit, s"ip:${ip(req)}") {
+        passkeys.startLogin.flatMap(s => json(Status.Ok, Wire.writePasskeyStart(s)))
+      }
+
+    case req @ POST -> Root / "api" / "passkey" / "login" / "finish" =>
+      limited(guestLimit, s"ip:${ip(req)}") {
+        body(req).flatMap {
+          case Left(e) => error(Status.PayloadTooLarge, e)
+          case Right(text) =>
+            parsed(text)(v => (v("challengeId").str, ujson.write(v("credential")))) { (challenge, credential) =>
+              passkeys.finishLogin(challenge, credential).flatMap {
+                case Left(e) => error(Status.Unauthorized, e)
+                case Right(playerId) =>
+                  accounts.sessionFor(playerId).flatMap {
+                    case None        => error(Status.Unauthorized, "Unknown account")
+                    case Some(grant) => json(Status.Ok, Wire.writeSession(grant))
+                  }
+              }
+            }
+        }
+      }
+
+    case req @ POST -> Root / "api" / "recover" =>
+      body(req).flatMap {
+        case Left(e) => error(Status.PayloadTooLarge, e)
+        case Right(text) =>
+          parsed(text)(v => (v("id").str, v("code").str)) { (id, code) =>
+            limited(recoverLimit, s"ip:${ip(req)}", s"player:${Codes.clean(id)}") {
+              accounts.recover(id, code).flatMap {
+                case None        => error(Status.Unauthorized, "That ID and code do not match, or the code was used")
+                case Some(grant) => json(Status.Ok, Wire.writeSession(grant))
+              }
+            }
+          }
       }
 
     case req @ POST -> Root / "api" / "duels" =>

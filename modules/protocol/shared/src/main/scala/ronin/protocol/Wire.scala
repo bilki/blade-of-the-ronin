@@ -238,6 +238,15 @@ object Wire:
   def readSession(text: String): Either[String, SessionGrant] =
     guarded { val v = ujson.read(text); SessionGrant(me(field(v, "me")), s(v, "session")) }
 
+  def writePasskeyStart(x: PasskeyStart): String = ujson.write(ujson.Obj("challengeId" -> x.challengeId, "options" -> ujson.read(x.options)))
+  def readPasskeyStart(text: String): Either[String, PasskeyStart] =
+    guarded { val v = ujson.read(text); PasskeyStart(s(v, "challengeId"), ujson.write(field(v, "options"))) }
+
+  def writePasskeyRegistered(x: PasskeyRegistered): String =
+    ujson.write(ujson.Obj("me" -> meJson(x.me), "recoveryCodes" -> ujson.Arr.from(x.recoveryCodes.map(c => str(c)))))
+  def readPasskeyRegistered(text: String): Either[String, PasskeyRegistered] =
+    guarded { val v = ujson.read(text); PasskeyRegistered(me(field(v, "me")), arr(v, "recoveryCodes").map(_.str)) }
+
   def writeInvite(x: Invite): String =
     ujson.write(ujson.Obj("duelId" -> x.duelId, "code" -> x.code, "expiresInSeconds" -> num(x.expiresInSeconds)))
   def readInvite(text: String): Either[String, Invite] =

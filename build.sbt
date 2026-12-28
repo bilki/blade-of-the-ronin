@@ -83,6 +83,8 @@ lazy val server = (project in file("modules/server"))
       // Liquibase and the JDBC driver run the migrations only, skunk talks to Postgres itself.
       "org.liquibase"    % "liquibase-core"      % liquibaseVersion,
       "org.postgresql"   % "postgresql"          % postgresVersion,
+      // WebAuthn (passkeys), behind the Passkeys trait. Pure Java, so it works on the JVM server only.
+      "com.yubico"       % "webauthn-server-core" % "2.6.0",
       "ch.qos.logback"   % "logback-classic"     % logbackVersion,
       "org.scalameta"   %% "munit"               % munitVersion % "test,it",
       "org.typelevel"   %% "munit-cats-effect"   % "2.1.0" % "test,it",

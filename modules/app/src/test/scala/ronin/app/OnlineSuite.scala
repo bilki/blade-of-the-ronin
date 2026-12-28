@@ -213,6 +213,73 @@ class OnlineSuite extends munit.FunSuite:
     assertEquals(Online.secondsLeft(None, 0.0), None)
   }
 
+  // The account: alias, passkey, recovery
+
+  private val guestMenu = menu.copy(online = menu.online.copy(passkeys = true))
+
+  test("the alias is edited on the menu and saved only when it is valid and changed") {
+    val typed = online(guestMenu, OnlineMsg.AliasEdited("Hanzo"))
+    assert(page(RoninApp.view(typed)).classes.contains("online-alias-input"))
+    val (saving, cmd) = RoninApp.update(quiet(typed))(Msg.Online(OnlineMsg.SaveAlias))
+    assertEquals(saving.online.phase, Online.Phase.Working)
+    assertNotEquals(cmd, Cmd.None)
+    val short = online(guestMenu, OnlineMsg.AliasEdited("ab"))
+    val refused = online(short, OnlineMsg.SaveAlias)
+    assertEquals(refused.online.phase, Online.Phase.Menu)
+    assert(refused.online.error.isDefined)
+    assert(Online.aliasValid("  武士道 ") && !Online.aliasValid("x") && !Online.aliasValid("a" * 21))
+    val saved = online(saving, OnlineMsg.AliasSaved(Right(account.copy(me = account.me.copy(alias = "Hanzo")))))
+    assertEquals(saved.online.account.map(_.me.alias), Some("Hanzo"))
+    assertEquals(saved.online.aliasInput, None)
+    assert(page(RoninApp.view(saved)).texts.exists(_.contains("You are Hanzo")))
+  }
+
+  test("a guest on a browser with passkeys is offered one; without support it plays as a guest and says so") {
+    val with_ = page(RoninApp.view(guestMenu))
+    assert(with_.classes.contains("online-passkey-add") && with_.classes.contains("online-passkey-login"))
+    assert(with_.texts.exists(_.contains("guest account")))
+    val without = page(RoninApp.view(menu))
+    assert(!without.classes.contains("online-passkey-add") && !without.classes.contains("online-passkey-login"))
+    assert(without.classes.contains("online-no-passkeys"))
+    assert(without.classes.contains("online-host"), "the duel is playable all the same")
+    // A press without support does nothing.
+    assertEquals(online(menu, OnlineMsg.AddPasskey).online.phase, Online.Phase.Menu)
+    assertEquals(online(menu, OnlineMsg.PasskeyLogin).online.phase, Online.Phase.Menu)
+    assertEquals(online(guestMenu, OnlineMsg.AddPasskey).online.phase, Online.Phase.Working)
+  }
+
+  test("a new passkey account shows its recovery codes once, until they are written down") {
+    val working = guestMenu.copy(online = guestMenu.online.copy(phase = Online.Phase.Working))
+    val upgraded = account.copy(me = account.me.copy(kind = "passkey"))
+    val codes    = List("ABCDE-FGHJK", "ABCDE-FGHJM")
+    val m        = online(working, OnlineMsg.PasskeyAdded(Right((upgraded, codes))))
+    val p        = page(RoninApp.view(m))
+    assertEquals(m.online.phase, Online.Phase.Menu)
+    assert(codes.forall(p.texts.contains) && p.classes.contains("online-codes-saved"))
+    assert(p.texts.exists(_.contains("passkey account")))
+    assert(!p.classes.contains("online-passkey-add"), "already a passkey account")
+    val done = online(m, OnlineMsg.CodesSaved)
+    assert(!codes.exists(page(RoninApp.view(done)).texts.contains), "not shown again")
+    assert(online(working, OnlineMsg.PasskeyAdded(Left("The passkey request was cancelled or timed out"))).online.error.isDefined)
+  }
+
+  test("signing in with a passkey or a recovery code replaces the account; a bad code is asked for again") {
+    val none = menu.copy(online = menu.online.copy(account = None, passkeys = true))
+    val p    = page(RoninApp.view(none))
+    assert(p.classes.contains("online-passkey-login") && p.classes.contains("online-recover-go") && p.classes.contains("online-new-guest"))
+    val short = online(online(none, OnlineMsg.RecoverIdEdited("abcd-2345")), OnlineMsg.RecoverCodeEdited("abc"))
+    assertEquals(short.online.recoverId, "ABCD2345")
+    val refused = online(short, OnlineMsg.Recover)
+    assertEquals(refused.online.phase, Online.Phase.Menu)
+    assert(refused.online.error.isDefined)
+    val full = online(online(short, OnlineMsg.RecoverCodeEdited("abcde-fghjk")), OnlineMsg.Recover)
+    assertEquals(full.online.phase, Online.Phase.Working)
+    val back = online(full, OnlineMsg.LoggedIn(Right(account.copy(deviceToken = ""))))
+    assertEquals(back.online.account.map(_.me.id), Some(account.me.id))
+    assertEquals(back.online.recoverCode, "")
+    assertEquals(online(full, OnlineMsg.LoggedIn(Left("That ID and code do not match"))).online.error, Some("That ID and code do not match"))
+  }
+
   // The duel
 
   private val mine  = Loadout(Stats(3, 3, 3, 3), Catalog.default.weapon("katana"), Catalog.default.armour("leather"), Nil)

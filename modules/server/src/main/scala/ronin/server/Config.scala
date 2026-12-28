@@ -36,15 +36,24 @@ final case class Config(
     timers: Timers,
     sessionTtl: FiniteDuration,
     trustProxy: Boolean,
-    rateLimitPerMinute: Int
+    rateLimitPerMinute: Int,
+    relyingParty: RelyingPartyConfig = RelyingPartyConfig.Default
 )
+
+/** The WebAuthn relying party. Passkeys are bound to `id`, which must be the domain of the page (the client is on
+  * `bilki.github.io`, not on the API's domain), and the server checks that the browser says one of `origins`.
+  */
+final case class RelyingPartyConfig(id: String, name: String, origins: Set[String])
+
+object RelyingPartyConfig:
+  val Default: RelyingPartyConfig = RelyingPartyConfig("bilki.github.io", "Blade of the Ronin", Set("https://bilki.github.io"))
 
 /** Everything comes from environment variables, nothing from files:
   *
   * `HOST` (0.0.0.0), `PORT` (8080), `STORE` (`postgres`, or `memory` for development), `DB_HOST`, `DB_PORT` (5432), `DB_NAME`,
   * `DB_USER`, `DB_PASSWORD`, `ALLOWED_ORIGINS` (comma list of page origins for CORS), `TIMER_STANDOFF_MS`, `TIMER_COMMIT_MS`,
   * `TIMER_REACT_MS`, `TIMER_PICK_MS`, `GRACE_MS`, `INVITE_TTL_S`, `START_WAIT_MS`, `TIMEOUTS_TO_FORFEIT`, `SESSION_TTL_DAYS` (30),
-  * `TRUST_PROXY` (false), `RATE_LIMIT_PER_MINUTE` (30). Anything unset takes its default.
+  * `TRUST_PROXY` (false), `RATE_LIMIT_PER_MINUTE` (30), `RP_ID` (bilki.github.io), `RP_NAME`, `RP_ORIGINS` (https://bilki.github.io; the origins the browser may report for a passkey). Anything unset takes its default.
   */
 object Config:
   val DefaultOrigins: Set[String] = Set("https://bilki.github.io", "http://localhost:8080", "http://127.0.0.1:8080")
@@ -88,5 +97,10 @@ object Config:
       timers = Timers(standoff, commit, react, pick, grace, invite.seconds, wait, forfeit),
       sessionTtl = days.days,
       trustProxy = text("TRUST_PROXY", "false").equalsIgnoreCase("true"),
-      rateLimitPerMinute = rate
+      rateLimitPerMinute = rate,
+      relyingParty = RelyingPartyConfig(
+        text("RP_ID", RelyingPartyConfig.Default.id),
+        text("RP_NAME", RelyingPartyConfig.Default.name),
+        env.get("RP_ORIGINS").map(_.split(",").map(_.trim).filter(_.nonEmpty).toSet).getOrElse(RelyingPartyConfig.Default.origins)
+      )
     )

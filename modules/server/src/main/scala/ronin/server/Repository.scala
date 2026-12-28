@@ -29,6 +29,9 @@ final case class DuelRecord(
     finishedAt: Option[Instant]
 )
 
+/** A passkey: the credential ID (base64url), its public key (COSE) and the last signature counter seen. */
+final case class Credential(id: String, playerId: String, publicKey: Vector[Byte], signCount: Long)
+
 enum JoinFailure derives CanEqual:
   case UnknownCode, Expired, OwnDuel
 
@@ -66,3 +69,18 @@ trait Repository:
   def cancelUnfinished(at: Instant): IO[Int]
 
   def duel(id: String): IO[Option[DuelRecord]]
+
+  // Passkeys and recovery codes
+
+  def setKind(playerId: String, kind: String): IO[Unit]
+  def addCredential(credential: Credential, now: Instant): IO[Unit]
+  def credential(id: String): IO[Option[Credential]]
+  def credentialsOf(playerId: String): IO[List[Credential]]
+  def updateSignCount(id: String, count: Long): IO[Unit]
+
+  /** Stores the hashes of one-time recovery codes. */
+  def addRecoveryCodes(playerId: String, hashes: List[String]): IO[Unit]
+
+  /** Uses a recovery code: true once, for a hash that is stored and not used. */
+  def useRecoveryCode(playerId: String, hash: String, now: Instant): IO[Boolean]
+  def recoveryCodesLeft(playerId: String): IO[Int]

@@ -35,7 +35,7 @@ object OnlineFlow:
               (model.copy(screen = Screen.Online, online = o.copy(phase = Online.Phase.Unconfigured, error = None)), Cmd.None)
             case Some(api) =>
               val signedIn = o.account.isDefined
-              val next = o.copy(phase = if signedIn then Online.Phase.Menu else Online.Phase.SigningIn, error = None)
+              val next = o.copy(phase = if signedIn then Online.Phase.Menu else Online.Phase.SigningIn, error = None, passkeys = PasskeyBrowser.supported)
               (
                 model.copy(screen = Screen.Online, online = next),
                 if signedIn then Cmd.None else Cmd.Run(Api.signIn(api))(r => Msg.Online(OnlineMsg.SignedIn(r)))
@@ -110,6 +110,53 @@ object OnlineFlow:
       case OnlineMsg.Back  => leave(model, show, forfeit = false)
 
       case OnlineMsg.Tick(nowMs) => (model.copy(now = nowMs), Cmd.None)
+
+      case OnlineMsg.AliasEdited(text) => (model.copy(online = o.copy(aliasInput = Some(text.take(40)), error = None)), Cmd.None)
+      case OnlineMsg.SaveAlias =>
+        (o.api, o.account, o.aliasInput) match
+          case (Some(api), Some(account), Some(text)) if o.phase == Online.Phase.Menu =>
+            if !Online.aliasValid(text) then (model.copy(online = o.copy(error = Some("An alias has 3 to 20 characters"))), Cmd.None)
+            else (model.copy(online = o.copy(phase = Online.Phase.Working, error = None)), Cmd.Run(Api.setAlias(api, account, text.trim))(r => Msg.Online(OnlineMsg.AliasSaved(r))))
+          case _ => (model, Cmd.None)
+      case OnlineMsg.AliasSaved(Right(account)) =>
+        (model.copy(online = o.copy(phase = Online.Phase.Menu, account = Some(account), aliasInput = None, error = None)), Cmd.None)
+      case OnlineMsg.AliasSaved(Left(error)) => (model.copy(online = o.copy(phase = Online.Phase.Menu, error = Some(error))), Cmd.None)
+
+      case OnlineMsg.AddPasskey =>
+        (o.api, o.account) match
+          case (Some(api), Some(account)) if o.phase == Online.Phase.Menu && o.passkeys =>
+            (model.copy(online = o.copy(phase = Online.Phase.Working, error = None, note = Some("Follow your browser's passkey prompt..."))), Cmd.Run(Api.addPasskey(api, account))(r => Msg.Online(OnlineMsg.PasskeyAdded(r))))
+          case _ => (model, Cmd.None)
+      case OnlineMsg.PasskeyAdded(Right((account, codes))) =>
+        (model.copy(online = o.copy(phase = Online.Phase.Menu, account = Some(account), recoveryCodes = codes, note = None, error = None)), Cmd.None)
+      case OnlineMsg.PasskeyAdded(Left(error)) =>
+        (model.copy(online = o.copy(phase = Online.Phase.Menu, note = None, error = Some(error))), Cmd.None)
+
+      case OnlineMsg.PasskeyLogin =>
+        o.api match
+          case Some(api) if (o.phase == Online.Phase.Menu) && o.passkeys =>
+            (model.copy(online = o.copy(phase = Online.Phase.Working, error = None, note = Some("Follow your browser's passkey prompt..."))), Cmd.Run(Api.passkeyLogin(api))(r => Msg.Online(OnlineMsg.LoggedIn(r))))
+          case _ => (model, Cmd.None)
+      case OnlineMsg.LoggedIn(Right(account)) =>
+        (model.copy(online = o.copy(phase = Online.Phase.Menu, account = Some(account), aliasInput = None, note = None, error = None, recoverId = "", recoverCode = "")), Cmd.None)
+      case OnlineMsg.LoggedIn(Left(error)) =>
+        (model.copy(online = o.copy(phase = Online.Phase.Menu, note = None, error = Some(error))), Cmd.None)
+
+      case OnlineMsg.RecoverIdEdited(text)   => (model.copy(online = o.copy(recoverId = Codes.clean(text).take(8), error = None)), Cmd.None)
+      case OnlineMsg.RecoverCodeEdited(text) => (model.copy(online = o.copy(recoverCode = Codes.clean(text).take(10), error = None)), Cmd.None)
+      case OnlineMsg.Recover =>
+        o.api match
+          case Some(api) if o.phase == Online.Phase.Menu =>
+            if o.recoverId.length != 8 || o.recoverCode.length != 10 then
+              (model.copy(online = o.copy(error = Some("Write your ID (8 characters) and one recovery code (10 characters)"))), Cmd.None)
+            else (model.copy(online = o.copy(phase = Online.Phase.Working, error = None)), Cmd.Run(Api.recover(api, o.recoverId, o.recoverCode))(r => Msg.Online(OnlineMsg.LoggedIn(r))))
+          case _ => (model, Cmd.None)
+      case OnlineMsg.CodesSaved => (model.copy(online = o.copy(recoveryCodes = Nil)), Cmd.None)
+      case OnlineMsg.NewGuest =>
+        o.api match
+          case Some(api) if o.phase == Online.Phase.Menu =>
+            (model.copy(online = o.copy(phase = Online.Phase.SigningIn, error = None)), Cmd.Run(Api.newGuest(api))(r => Msg.Online(OnlineMsg.SignedIn(r))))
+          case _ => (model, Cmd.None)
 
   /** The socket for the duel: it signs in with the first message (`onOpenMessage`), never with the address. */
   private def connect(o: Online.State): Cmd[IO, Msg] =

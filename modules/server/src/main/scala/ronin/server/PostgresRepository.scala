@@ -81,6 +81,22 @@ final class PostgresRepository(sessions: Resource[IO, Session[IO]]) extends Repo
 
   def duel(id: String): IO[Option[DuelRecord]] = one(selectDuel, id)
 
+  def setKind(playerId: String, kind: String): IO[Unit] = exec(updateKind, (kind, playerId)).void
+  def addCredential(c: Credential, now: Instant): IO[Unit] =
+    exec(insertCredential, (c.id, c.playerId, c.publicKey.toArray, c.signCount, odt(now))).void
+  def credential(id: String): IO[Option[Credential]] = one(selectCredential, id)
+  def credentialsOf(playerId: String): IO[List[Credential]] =
+    sessions.use(_.prepare(selectCredentialsOf).flatMap(_.stream(playerId, 64).compile.toList))
+  def updateSignCount(id: String, count: Long): IO[Unit] = exec(updateCount, (count, id)).void
+
+  def addRecoveryCodes(playerId: String, hashes: List[String]): IO[Unit] =
+    sessions.use { s =>
+      s.transaction.use(_ => hashes.foldLeft(IO.unit)((acc, h) => acc *> s.prepare(insertRecovery).flatMap(_.execute((playerId, h))).void))
+    }
+  def useRecoveryCode(playerId: String, hash: String, now: Instant): IO[Boolean] =
+    one(useRecovery, (odt(now), playerId, hash)).map(_.isDefined)
+  def recoveryCodesLeft(playerId: String): IO[Int] = one(countRecovery, playerId).map(_.getOrElse(0L).toInt)
+
 object PostgresRepository:
 
   /** A pool of up to `max` sessions. Run `Migrations.run` first. */
@@ -133,6 +149,24 @@ object PostgresRepository:
     sql"UPDATE duels SET status = 'cancelled', finished_at = $timestamptz WHERE id = $text AND status IN ('open', 'active')".command
   private val cancelAll: Command[OffsetDateTime] =
     sql"UPDATE duels SET status = 'cancelled', finished_at = $timestamptz WHERE status IN ('open', 'active')".command
+
+  private val credentialCodec: Codec[Credential] =
+    (text *: text *: bytea *: int8).imap { case (id, player, key, count) => Credential(id, player, key.toVector, count) }(c =>
+      (c.id, c.playerId, c.publicKey.toArray, c.signCount)
+    )
+  private val updateKind: Command[(String, String)] = sql"UPDATE players SET kind = $text WHERE id = $text".command
+  private val insertCredential: Command[(String, String, Array[Byte], Long, OffsetDateTime)] =
+    sql"INSERT INTO credentials (credential_id, player_id, public_key, sign_count, created_at) VALUES ($text, $text, $bytea, $int8, $timestamptz)".command
+  private val selectCredential: Query[String, Credential] =
+    sql"SELECT credential_id, player_id, public_key, sign_count FROM credentials WHERE credential_id = $text".query(credentialCodec)
+  private val selectCredentialsOf: Query[String, Credential] =
+    sql"SELECT credential_id, player_id, public_key, sign_count FROM credentials WHERE player_id = $text".query(credentialCodec)
+  private val updateCount: Command[(Long, String)] = sql"UPDATE credentials SET sign_count = $int8 WHERE credential_id = $text".command
+  private val insertRecovery: Command[(String, String)] = sql"INSERT INTO recovery_codes (player_id, code_hash) VALUES ($text, $text)".command
+  private val useRecovery: Query[(OffsetDateTime, String, String), String] =
+    sql"UPDATE recovery_codes SET used_at = $timestamptz WHERE player_id = $text AND code_hash = $text AND used_at IS NULL RETURNING code_hash".query(text)
+  private val countRecovery: Query[String, Long] =
+    sql"SELECT count(*) FROM recovery_codes WHERE player_id = $text AND used_at IS NULL".query(int8)
 
   private val selectDuel: Query[String, DuelRecord] =
     sql"""SELECT id, status, host, guest, ruleset_version, log, result, started_at, finished_at FROM duels WHERE id = $text"""

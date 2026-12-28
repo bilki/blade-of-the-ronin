@@ -34,7 +34,9 @@ object Main extends IOApp.Simple:
       create     <- Resource.eval(limit)
       join       <- Resource.eval(limit)
       guest      <- Resource.eval(limit)
-    yield Services(accounts, hub, Routes(config, accounts, hub, repo, create, join, guest))
+      recover    <- Resource.eval(RateLimiter.create(math.min(10, config.rateLimitPerMinute), scala.concurrent.duration.DurationInt(1).minute))
+      passkeys   <- Resource.eval(YubicoPasskeys.create(config.relyingParty, repo))
+    yield Services(accounts, hub, Routes(config, accounts, hub, repo, create, join, guest, recover, passkeys))
 
   def app(config: Config, repo: Repository): Resource[IO, WebSocketBuilder2[IO] => HttpApp[IO]] =
     services(config, repo).map { s => (wsb: WebSocketBuilder2[IO]) =>

@@ -56,6 +56,39 @@ final class Accounts(repo: Repository, sessionTtl: FiniteDuration):
                }
     yield valid.map(_._1)
 
+  /** Recovery codes made at the first passkey, how many. */
+  val RecoveryCodes: Int = 10
+
+  /** Stores a new passkey and makes the account a passkey account (a guest is upgraded: same ID, same history). The first
+    * time, it also makes the recovery codes and returns them: this is the only time they are shown, only their hashes are kept.
+    */
+  def registerPasskey(player: Player, credential: Credential): IO[List[String]] =
+    for
+      now   <- IO.realTimeInstant
+      _     <- repo.addCredential(credential, now)
+      _     <- repo.setKind(player.id, "passkey")
+      left  <- repo.recoveryCodesLeft(player.id)
+      first <- repo.credentialsOf(player.id).map(_.size == 1)
+      codes <- if first && left == 0 then List.fill(RecoveryCodes)(()).traverse(_ => Ids.recoveryCode) else IO.pure(Nil)
+      _     <- if codes.isEmpty then IO.unit else repo.addRecoveryCodes(player.id, codes.map(c => Ids.hash(Codes.clean(c))))
+    yield codes.map(Codes.displayRecovery)
+
+  /** A session for the owner of a passkey that has just signed in. */
+  def sessionFor(playerId: String): IO[Option[SessionGrant]] =
+    for
+      now    <- IO.realTimeInstant
+      player <- repo.player(playerId)
+      grant  <- player.traverse(p => newSession(p.id, now).map(SessionGrant(me(p), _)))
+    yield grant
+
+  /** Signs in with a one-time recovery code, for a player who lost the passkey. The code is used up. The caller then registers a new passkey. */
+  def recover(playerId: String, code: String): IO[Option[SessionGrant]] =
+    for
+      now <- IO.realTimeInstant
+      ok  <- repo.useRecoveryCode(Codes.clean(playerId), Ids.hash(Codes.clean(code)), now)
+      out <- if ok then sessionFor(Codes.clean(playerId)) else IO.pure(None)
+    yield out
+
   def revoke(token: String): IO[Unit] = repo.deleteSession(Ids.hash(token))
 
   def setAlias(player: Player, raw: String): IO[Either[String, Player]] =

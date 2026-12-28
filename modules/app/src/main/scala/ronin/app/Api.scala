@@ -73,6 +73,9 @@ object Api:
       case Some(a) =>
         request(base, "GET", "/api/me", Some(a.session), None).flatMap {
           case Right(text) => IO.pure(Wire.readMe(text).toOption.map(me => a.copy(me = me)).toRight("The server's answer was not understood"))
+          // A passkey account has no device token: when its session has run out, the passkey (or a recovery code) signs in again.
+          case Left(_) if a.deviceToken.isEmpty =>
+            IO.pure(Left("Your session ended. Sign in with your passkey, or use a recovery code."))
           case Left(_) =>
             request(base, "POST", "/api/session", None, Some(ujson.write(ujson.Obj("deviceToken" -> a.deviceToken)))).flatMap {
               case Right(text) =>
@@ -84,6 +87,71 @@ object Api:
               case Left(_) => fresh
             }
         }
+
+  /** A new guest on this browser, replacing any saved account. */
+  def newGuest(base: String): IO[Either[String, Online.Account]] =
+    request(base, "POST", "/api/guest", None, None).map(_.flatMap(Wire.readGuest(_).left.map(_ => "The server's answer was not understood")).map { g =>
+      val a = Online.Account(g.me, g.session, g.deviceToken)
+      save(a)
+      a
+    })
+
+  def setAlias(base: String, account: Online.Account, alias: String): IO[Either[String, Online.Account]] =
+    request(base, "PUT", "/api/me/alias", Some(account.session), Some(ujson.write(ujson.Obj("alias" -> alias)))).map(
+      _.flatMap(Wire.readMe(_).left.map(_ => "The server's answer was not understood")).map { me =>
+        val a = account.copy(me = me)
+        save(a)
+        a
+      }
+    )
+
+  private def parse[A](r: Either[String, String])(read: String => Either[String, A]): Either[String, A] =
+    r.flatMap(read(_).left.map(_ => "The server's answer was not understood"))
+
+  /** Makes a passkey for this account: the server's options, the browser's ceremony, the server's check. The account becomes a
+    * passkey account with the same ID. Recovery codes come back the first time.
+    */
+  def addPasskey(base: String, account: Online.Account): IO[Either[String, (Online.Account, List[String])]] =
+    request(base, "POST", "/api/passkey/register/start", Some(account.session), None).flatMap { started =>
+      parse(started)(Wire.readPasskeyStart) match
+        case Left(e) => IO.pure(Left(e))
+        case Right(start) =>
+          PasskeyBrowser.create(start.options).flatMap {
+            case Left(e) => IO.pure(Left(e))
+            case Right(credential) =>
+              val body = ujson.write(ujson.Obj("challengeId" -> start.challengeId, "credential" -> ujson.read(credential)))
+              request(base, "POST", "/api/passkey/register/finish", Some(account.session), Some(body)).map(r =>
+                parse(r)(Wire.readPasskeyRegistered).map { done =>
+                  val a = account.copy(me = done.me)
+                  save(a)
+                  (a, done.recoveryCodes)
+                }
+              )
+          }
+    }
+
+  private def grantAccount(g: SessionGrant): Online.Account =
+    val a = Online.Account(g.me, g.session, "")
+    save(a)
+    a
+
+  /** Signs in with a passkey, whoever's it is: this browser then holds that account. */
+  def passkeyLogin(base: String): IO[Either[String, Online.Account]] =
+    request(base, "POST", "/api/passkey/login/start", None, None).flatMap { started =>
+      parse(started)(Wire.readPasskeyStart) match
+        case Left(e) => IO.pure(Left(e))
+        case Right(start) =>
+          PasskeyBrowser.get(start.options).flatMap {
+            case Left(e) => IO.pure(Left(e))
+            case Right(credential) =>
+              val body = ujson.write(ujson.Obj("challengeId" -> start.challengeId, "credential" -> ujson.read(credential)))
+              request(base, "POST", "/api/passkey/login/finish", None, Some(body)).map(r => parse(r)(Wire.readSession).map(grantAccount))
+          }
+    }
+
+  /** Signs in with the ID and a one-time recovery code. */
+  def recover(base: String, id: String, code: String): IO[Either[String, Online.Account]] =
+    request(base, "POST", "/api/recover", None, Some(ujson.write(ujson.Obj("id" -> id, "code" -> code)))).map(r => parse(r)(Wire.readSession).map(grantAccount))
 
   def host(base: String, account: Online.Account, loadout: LoadoutDto): IO[Either[String, Invite]] =
     request(base, "POST", "/api/duels", Some(account.session), Some(Wire.writeLoadout(loadout))).map(_.flatMap(Wire.readInvite(_).left.map(_ => "The server's answer was not understood")))

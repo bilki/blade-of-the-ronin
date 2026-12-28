@@ -29,6 +29,9 @@ object Ids:
     Base64.getUrlEncoder.withoutPadding.encodeToString(bytes)
   }
 
+  /** A recovery code: 10 symbols (about 50 bits), shown as `XXXXX-XXXXX`, used once. */
+  def recoveryCode: IO[String] = IO(word(10))
+
   def seed: IO[Long] = IO(random.nextLong())
 
   /** Tokens are stored as this hash, so a copy of the database cannot be used to sign in. */

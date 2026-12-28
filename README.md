@@ -244,7 +244,7 @@ For quick iteration use `sbt ~app/fastLinkJS` and point a copy of `modules/app/s
 
 Player against player is built but hidden. Nothing in the player's README applies until the owner switches it on (see the `pvp` feature under Hidden features).
 
-`modules/server` is a JVM service (http4s Ember, skunk on Postgres, Liquibase). It is configured only through environment variables, listed in `ronin.server.Config`: `HOST`, `PORT` (8080), `STORE` (`postgres`, or `memory` for development), `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `ALLOWED_ORIGINS` (page origins for CORS, default the Pages site and localhost:8080), the timers (`TIMER_STANDOFF_MS`, `TIMER_COMMIT_MS`, `TIMER_REACT_MS`, `TIMER_PICK_MS`, `GRACE_MS`, `INVITE_TTL_S`, `START_WAIT_MS`, `TIMEOUTS_TO_FORFEIT`), `SESSION_TTL_DAYS`, `TRUST_PROXY` and `RATE_LIMIT_PER_MINUTE`. On startup it applies the SQL changelog `modules/server/src/main/resources/db/changelog.sql` and cancels every duel a previous run left open or active.
+`modules/server` is a JVM service (http4s Ember, skunk on Postgres, Liquibase). It is configured only through environment variables, listed in `ronin.server.Config`: `HOST`, `PORT` (8080), `STORE` (`postgres`, or `memory` for development), `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `ALLOWED_ORIGINS` (page origins for CORS, default the Pages site and localhost:8080), the timers (`TIMER_STANDOFF_MS`, `TIMER_COMMIT_MS`, `TIMER_REACT_MS`, `TIMER_PICK_MS`, `GRACE_MS`, `INVITE_TTL_S`, `START_WAIT_MS`, `TIMEOUTS_TO_FORFEIT`), `SESSION_TTL_DAYS`, `TRUST_PROXY`, `RATE_LIMIT_PER_MINUTE`, and the passkey relying party `RP_ID`, `RP_NAME` and `RP_ORIGINS` (the page's domain and origins, not the API's). On startup it applies the SQL changelog `modules/server/src/main/resources/db/changelog.sql` and cancels every duel a previous run left open or active.
 
 ```
 STORE=memory sbt server/run            # no database needed, forgets everything on exit
@@ -267,7 +267,7 @@ sbt buildSite && cd dist && python3 -m http.server 8000                 # the si
 # open http://localhost:8000/?features=pvp&api=http://localhost:8080 in two browsers (add the page origin to ALLOWED_ORIGINS)
 ```
 
-A build that talks to a server by default takes its address from `RONIN_API_BASE` (`RONIN_API_BASE=https://api.example sbt buildSite`). Browser tests: `pvp-hidden` runs with the rest; `PVP_API=http://127.0.0.1:8080 npx playwright test pvp-duel` plays a duel between two browsers (the server must allow the origin `http://127.0.0.1:4173`).
+A build that talks to a server by default takes its address from `RONIN_API_BASE` (`RONIN_API_BASE=https://api.example sbt buildSite`). Browser tests: `pvp-hidden` runs with the rest; `PVP_API=http://127.0.0.1:8080 npx playwright test pvp-duel` plays a duel between two browsers (the server must allow the origin `http://127.0.0.1:4173`). `pvp-passkey` tests passkeys with Chrome's virtual authenticator and needs the server started with `RP_ID=localhost RP_ORIGINS=http://localhost:4173 ALLOWED_ORIGINS=http://localhost:4173` (see the file).
 
 ## Browser tests
 

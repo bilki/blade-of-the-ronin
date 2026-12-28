@@ -27,6 +27,21 @@ enum OnlineMsg:
   case Back
   case Tick(nowMs: Double)
 
+  // The account: alias, passkey, recovery
+  case AliasEdited(text: String)
+  case SaveAlias
+  case AliasSaved(result: Either[String, Online.Account])
+  case AddPasskey
+  case PasskeyAdded(result: Either[String, (Online.Account, List[String])])
+  case PasskeyLogin
+  case LoggedIn(result: Either[String, Online.Account])
+  case RecoverIdEdited(text: String)
+  case RecoverCodeEdited(text: String)
+  case Recover
+  /** The recovery codes were written down: they are not shown again. */
+  case CodesSaved
+  case NewGuest
+
 /** State of the Online screen and of the online duel on this client. Pure data, so the rules of the screen can be tested. */
 object Online:
 
@@ -106,7 +121,13 @@ object Online:
       outcome: Option[Outcome] = None,
       error: Option[String] = None,
       reconnects: Int = 0,
-      lobbyCode: Option[String] = None
+      lobbyCode: Option[String] = None,
+      aliasInput: Option[String] = None,
+      recoveryCodes: List[String] = Nil,
+      recoverId: String = "",
+      recoverCode: String = "",
+      note: Option[String] = None,
+      passkeys: Boolean = false
   ):
     /** The online duel is on (or its result is on screen), so the duel screen belongs to it. */
     def inDuel: Boolean = phase == Phase.Playing || phase == Phase.Over
@@ -119,6 +140,12 @@ object Online:
     def momentPick: Boolean = live && view.exists(_.phase == ViewPhase.Moment)
 
   val initial: State = State()
+
+  /** An alias as the server will take it: 3 to 20 characters after trimming (see `ronin.server.Alias`). */
+  def aliasValid(text: String): Boolean =
+    val t = text.trim
+    val n = t.codePointCount(0, t.length)
+    n >= 3 && n <= 20 && !t.exists(Character.isISOControl)
 
   /** How many times a lost connection is tried again (one a second) before the duel is given up on. The server forfeits a seat after its grace period. */
   val MaxReconnects: Int = 15

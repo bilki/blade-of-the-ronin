@@ -20,30 +20,71 @@ object OnlineView:
   private def errorLine(o: Online.State): List[Html[Msg]] =
     o.error.toList.map(e => p(`class` := "online-error", attribute("role", "alert"))(e))
 
+  /** The account block, the duel actions, and what to do when there is no account (an error, or a session that ended). */
+  private def menu(model: Model): List[Html[Msg]] =
+    val o = model.online
+    val codes =
+      if o.recoveryCodes.isEmpty then Nil
+      else
+        List(
+          div(`class` := "online-codes", attribute("role", "alert"))(
+            p(`class` := "online-note")("Write these recovery codes down. Each works once if you lose your passkey. They are shown only now."),
+            div(`class` := "online-code-list")(o.recoveryCodes.map(c => span(`class` := "online-recovery-code")(c))),
+            button(`class` := "secondary online-codes-saved", onClick(online(OnlineMsg.CodesSaved)))("I have written them down")
+          )
+        )
+    val recoverForm = List(
+      div(`class` := "online-row online-recover")(
+        input(`class` := "online-code-input", attribute("aria-label", "Your ID"), placeholder := "ID", value := o.recoverId, onInput(t => online(OnlineMsg.RecoverIdEdited(t)))),
+        input(`class` := "online-code-input online-recovery-input", attribute("aria-label", "Recovery code"), placeholder := "Recovery code", value := o.recoverCode, onInput(t => online(OnlineMsg.RecoverCodeEdited(t)))),
+        button(`class` := "secondary online-recover-go", onClick(online(OnlineMsg.Recover)))("Use code")
+      )
+    )
+    val passkeyLogin =
+      if o.passkeys then List(button(`class` := "secondary online-passkey-login", onClick(online(OnlineMsg.PasskeyLogin)))("Sign in with a passkey")) else Nil
+    o.account match
+      case None =>
+        errorLine(o) ++ o.note.toList.map(n => p(`class` := "online-note")(n)) ++
+          List(div(`class` := "online-row")(button(`class` := "begin online-retry", onClick(online(OnlineMsg.Open)))("Try again"))) ++
+          passkeyLogin ++ recoverForm ++
+          List(button(`class` := "secondary online-new-guest", onClick(online(OnlineMsg.NewGuest)))("Play as a new guest"))
+      case Some(account) =>
+        val me = account.me
+        val who = p(`class` := "online-who")(s"You are ${me.alias} · your ID ${Online.displayId(me.id)} · ${if me.kind == "passkey" then "passkey account" else "guest account"}")
+        val alias = div(`class` := "online-row online-alias")(
+          input(
+            `class` := "online-alias-input", attribute("aria-label", "Alias"), attribute("maxlength", "20"), value := o.aliasInput.getOrElse(me.alias),
+            onInput(t => online(OnlineMsg.AliasEdited(t)))
+          ),
+          button(`class` := "secondary online-alias-save", onClick(online(OnlineMsg.SaveAlias)), disabled(o.aliasInput.forall(t => !Online.aliasValid(t) || t.trim == me.alias)))("Save alias")
+        )
+        val passkey =
+          if me.kind == "passkey" then Nil
+          else if o.passkeys then
+            List(
+              p(`class` := "online-note")("You play as a guest on this device. A passkey keeps this account and its history on any device."),
+              button(`class` := "secondary online-passkey-add", onClick(online(OnlineMsg.AddPasskey)))("Add a passkey")
+            )
+          else List(p(`class` := "online-note online-no-passkeys")("This browser has no passkey support, so you play as a guest on this device."))
+        val actions = List(
+          div(`class` := "online-row")(button(`class` := "begin online-host", onClick(online(OnlineMsg.Host)))("Host a duel")),
+          div(`class` := "online-row")(
+            input(
+              `class` := "online-code-input", id := "online-code", attribute("aria-label", "Duel code"), placeholder := "Code", value := o.codeInput,
+              attribute("maxlength", "9"), attribute("autocomplete", "off"), attribute("autocapitalize", "characters"), onInput(t => online(OnlineMsg.CodeEdited(t)))
+            ),
+            button(`class` := "begin online-join", onClick(online(OnlineMsg.JoinByCode)), disabled(!Online.validCode(o.codeInput)))("Join")
+          )
+        )
+        codes ++ List(who, alias) ++ List(kit(model)) ++ errorLine(o) ++ actions ++ passkey ++ passkeyLogin
+
   private def body(model: Model): List[Html[Msg]] =
     val o = model.online
     o.phase match
       case Online.Phase.Unconfigured =>
         List(p(`class` := "online-note")("This build has no server to play on. Open the page with ?api=https://your-server to use one."))
       case Online.Phase.SigningIn => List(p(`class` := "online-note")("Signing in..."))
-      case Online.Phase.Menu =>
-        val who = o.account.map(a => p(`class` := "online-who")(s"You are ${a.me.alias} · your ID ${Online.displayId(a.me.id)}")).toList
-        val actions =
-          if o.account.isEmpty then List(button(`class` := "begin online-retry", onClick(online(OnlineMsg.Open)))("Try again"))
-          else
-            List(
-              div(`class` := "online-row")(
-                button(`class` := "begin online-host", onClick(online(OnlineMsg.Host)))("Host a duel")
-              ),
-              div(`class` := "online-row")(
-                input(
-                  `class` := "online-code-input", id := "online-code", attribute("aria-label", "Duel code"), placeholder := "Code", value := o.codeInput,
-                  attribute("maxlength", "9"), attribute("autocomplete", "off"), attribute("autocapitalize", "characters"), onInput(t => online(OnlineMsg.CodeEdited(t)))
-                ),
-                button(`class` := "begin online-join", onClick(online(OnlineMsg.JoinByCode)), disabled(!Online.validCode(o.codeInput)))("Join")
-              )
-            )
-        who ++ (if o.account.isDefined then List(kit(model)) else Nil) ++ errorLine(o) ++ actions
+      case Online.Phase.Menu => menu(model)
       case Online.Phase.Working => List(p(`class` := "online-note")("Contacting the server..."))
       case Online.Phase.Waiting =>
         val invite = o.invite

@@ -42,3 +42,20 @@ CREATE TABLE invites (
   expires_at timestamptz NOT NULL,
   duel_id    text NOT NULL REFERENCES duels (id)
 );
+
+--changeset ronin:3-passkeys
+CREATE TABLE credentials (
+  credential_id text PRIMARY KEY,
+  player_id     text NOT NULL REFERENCES players (id),
+  public_key    bytea NOT NULL,
+  sign_count    bigint NOT NULL,
+  created_at    timestamptz NOT NULL
+);
+CREATE INDEX credentials_player ON credentials (player_id);
+
+CREATE TABLE recovery_codes (
+  player_id text NOT NULL REFERENCES players (id),
+  code_hash text NOT NULL,
+  used_at   timestamptz,
+  PRIMARY KEY (player_id, code_hash)
+);

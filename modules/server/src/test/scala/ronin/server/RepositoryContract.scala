@@ -193,6 +193,53 @@ abstract class RepositoryContract extends CatsEffectSuite:
     }
   }
 
+  test("a passkey is stored for a player, found by its ID, and its counter moves; the player becomes a passkey account") {
+    withRepo { repo =>
+      for
+        p     <- newPlayer(repo)
+        other <- newPlayer(repo)
+        key    = Vector.tabulate(77)(i => (i * 3).toByte)
+        cred   = Credential("cred-" + p.id, p.id, key, 0L)
+        _     <- repo.addCredential(cred, now)
+        _     <- repo.setKind(p.id, "passkey")
+        found <- repo.credential(cred.id)
+        _     <- repo.updateSignCount(cred.id, 41L)
+        later <- repo.credential(cred.id)
+        mine  <- repo.credentialsOf(p.id)
+        none  <- repo.credentialsOf(other.id)
+        who   <- repo.player(p.id)
+        dup   <- repo.addCredential(cred, now).attempt
+      yield
+        assertEquals(found, Some(cred))
+        assertEquals(later.map(_.signCount), Some(41L))
+        assertEquals(mine.map(_.id), List(cred.id))
+        assertEquals(none, Nil)
+        assertEquals(who.map(_.kind), Some("passkey"))
+        assert(dup.isLeft, "a credential ID is unique")
+    }
+  }
+
+  test("recovery codes are one time: a hash works once, only for its player") {
+    withRepo { repo =>
+      for
+        p     <- newPlayer(repo)
+        other <- newPlayer(repo)
+        _     <- repo.addRecoveryCodes(p.id, List("h1-" + p.id, "h2-" + p.id, "h3-" + p.id))
+        left  <- repo.recoveryCodesLeft(p.id)
+        wrong <- repo.useRecoveryCode(other.id, "h1-" + p.id, now)
+        first <- repo.useRecoveryCode(p.id, "h1-" + p.id, now)
+        again <- repo.useRecoveryCode(p.id, "h1-" + p.id, now)
+        nope  <- repo.useRecoveryCode(p.id, "unknown", now)
+        race  <- List.fill(6)(()).parTraverse(_ => repo.useRecoveryCode(p.id, "h2-" + p.id, now))
+        after <- repo.recoveryCodesLeft(p.id)
+      yield
+        assertEquals(left, 3)
+        assertEquals((wrong, first, again, nope), (false, true, false, false))
+        assertEquals(race.count(identity), 1)
+        assertEquals(after, 1)
+    }
+  }
+
   test("an unknown duel is none") {
     withRepo(repo => repo.duel("nope").map(d => assertEquals(d, None)))
   }

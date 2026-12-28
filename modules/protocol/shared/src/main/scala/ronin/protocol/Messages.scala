@@ -36,6 +36,16 @@ final case class Invite(duelId: String, code: String, expiresInSeconds: Int)
 /** The caller has joined a duel as seat B. */
 final case class Joined(duelId: String, host: Peer)
 
+/** The first step of a passkey ceremony: `options` is the WebAuthn options JSON for the browser (`parseCreationOptionsFromJSON`
+  * or `parseRequestOptionsFromJSON`), `challengeId` goes back with the browser's answer.
+  */
+final case class PasskeyStart(challengeId: String, options: String)
+
+/** A passkey is registered: the account (now a passkey account) and, only the first time, one-time recovery codes. They are
+  * shown once and stored hashed.
+  */
+final case class PasskeyRegistered(me: Me, recoveryCodes: List[String])
+
 /** Messages from the client, over the WebSocket of a duel. */
 enum ClientMsg derives CanEqual:
   /** First message: the session token. Nothing else is accepted before it. */
