@@ -295,8 +295,11 @@ test('a timeout that falls while the tab is hidden does not fail a bundle that a
   // The bundle's timer starts when the game is asked for it, and its request leaves at once, so the first request marks the start.
   let requestedAt = 0;
   await page.route('**/fighter-akane-tanto-none.png', async route => { requestedAt ||= Date.now(); await gate; await route.continue(); });
-  // 6 s, not 3: once the tab is back, the sheet still has to be packed before the second timeout, which takes seconds on a loaded runner.
-  await page.goto('/?assettimeout=6');
+  // 20 s, not 6: once the tab is back, the second timeout must not fall before the bundle is in. After the sheet arrives
+  // Indigo repacks its atlases, restarts its renderer and compiles its shaders, which took 6.7 to 9 s with two software-WebGL
+  // browsers on 2 cores. With 6 s the second timeout fell 5.5 s after the tab was back and failed the bundle ("No answer
+  // after 6 seconds") on every such run. The assertions are the same; only the window is wider (the product default is 45 s).
+  await page.goto('/?assettimeout=20');
   await waitUntilReady(page);
   await dismissHint(page, testInfo);
   await press(button(page, 'Choose opponent'), testInfo);
@@ -309,7 +312,7 @@ test('a timeout that falls while the tab is hidden does not fail a bundle that a
   // a press while another bundle (the duel's sounds) is loading queues Akane's bundle behind it, a second or two later, and a
   // fixed wait from the press then brought the tab back before the first timeout fell, which failed the bundle.
   await expect.poll(() => requestedAt, { timeout: 30_000 }).toBeGreaterThan(0);
-  await page.waitForTimeout(requestedAt + 6_500 - Date.now());
+  await page.waitForTimeout(requestedAt + 20_500 - Date.now());
   await expect(duel).toHaveAttribute('data-load', 'pending');
   await page.evaluate(() => { (window as any).__tabHidden = false; });
   release();
