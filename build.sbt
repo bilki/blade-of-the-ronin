@@ -11,7 +11,7 @@ val postgresVersion  = "42.7.5"
 
 ThisBuild / scalaVersion := scala3Version
 ThisBuild / organization := "io.github.bilki"
-ThisBuild / version      := "0.2.0-alpha"
+ThisBuild / version      := "0.2.1-alpha"
 ThisBuild / scalacOptions ++= Seq("-deprecation", "-feature", "-unchecked", "-Wunused:imports")
 
 lazy val commonSettings = Seq(
