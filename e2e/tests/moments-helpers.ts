@@ -100,12 +100,18 @@ export class Finger {
       // swipe at that height passes (about 650 ms at sway 0, once every 1.9 s). The page renders in software here, so
       // a touch can reach the game a few hundred ms after it was sent. Instead of timing one swipe, swipe at that
       // height again and again: a bounce costs nothing, and the swipes that land in the stretch pass.
-      const first = (await target(this.page))!;
-      const y = Number(first.data['aim-y']);
-      for (let i = 0; i < 200 && (await momentRunning(this.page)); i++) {
-        await this.down(first, 210, y);
-        await this.move(first, 470, y);
-        await this.up(first);
+      // Two details make that work on a slow runner (2 cores, two software-WebGL browsers, frames of about 300 ms):
+      // - The height is read again for every swipe. The turns alternate between the top and the bottom of the sway, so a
+      //   height read once matches only every other stretch: at sway 0 the turns fall at about 230, 1180 and 2130 ms of a
+      //   3000 ms limit, and a first read after the first stretch left one stretch to hit.
+      // - The three touch events and the next read are sent together. CDP keeps their order and the game reads one
+      //   frame's samples in order, so a swipe still goes down, across and up. Awaited one by one they cost a frame
+      //   each: a swipe and a read took 1 to 1.5 s, about one swipe per 675 ms stretch, and most runs on 2 cores failed.
+      let t = await target(this.page);
+      for (let i = 0; i < 200 && t; i++) {
+        const at = t;
+        const y = Number(at.data['aim-y']);
+        [t] = await Promise.all([target(this.page), this.down(at, 210, y), this.move(at, 470, y), this.up(at)]);
       }
       return;
     }

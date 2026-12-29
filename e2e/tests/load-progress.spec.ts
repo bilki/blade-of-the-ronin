@@ -94,7 +94,11 @@ test('the startup bar fits the portrait warning and a phone in landscape', async
     expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(size.width);
     expect(box.y + box.height).toBeLessThanOrEqual(size.height);
-    await page.unroute('**/main.js');
+    // The next goto cancels this page's main.js while its handler still sleeps. When the handler wakes it calls
+    // route.continue() on a request that is gone, and Playwright fails the test with "Route is already handled!" if the
+    // test is still running then (it was on a slow runner, 1.7 s against the 1.5 s delay). That error says nothing about
+    // the bar, so the late handlers' errors are dropped. Every bound above is still checked for every size.
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
   }
 });
 

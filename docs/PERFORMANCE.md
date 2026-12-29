@@ -379,7 +379,7 @@ by a long first draw that uploads the new atlases (240 ms on the desktop in the 
 practice moment started inside that stall failed the touch e2e spec under parallel load (2 of 3 runs). With the two
 frames and the title prefetch below it passed 6 of 6 runs. The attack moment's touch spec stays flaky under the full
 suite's load on the previous commit too (1 of 6 failed there, same frame rate during the moment, about 20 fps in
-software WebGL), so a rare failure of it is not caused by the lazy loading. With moments on, the title screen also fetches the practice parts, because it offers
+software WebGL), so a rare failure of it is not caused by the lazy loading. (Fixed on the test side in 0.2.1-alpha's follow-up: the helper sent each touch and read each aim one at a time, a frame each, so a 2-core runner got about one swipe per stretch, and it kept the height of the first stretch, which matches only every other one. It now reads the aim for every swipe and sends a swipe's events together: 20 of 20 attack runs on 2 cores, against 2 of 10 before.) With moments on, the title screen also fetches the practice parts, because it offers
 Practice.
 
 ### Measured
