@@ -7,7 +7,8 @@ async function everything(page: Page): Promise<string> {
   return page.evaluate(() => {
     const parts: string[] = [document.body.textContent ?? ''];
     document.querySelectorAll('*').forEach(el => {
-      for (const a of Array.from(el.attributes)) parts.push(`${a.name}=${a.value}`);
+      // The load state of a card's button (idle or queued, a percent) follows the background prefetch, not the stance.
+      for (const a of Array.from(el.attributes)) if (a.name !== 'data-load' && a.name !== 'data-percent') parts.push(`${a.name}=${a.value}`);
     });
     return parts.join('\n');
   });
