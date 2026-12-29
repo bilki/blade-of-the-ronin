@@ -672,6 +672,14 @@ What stays on the main thread, because Indigo 0.22.0 does it there and offers no
 - **Boot.** Everything in the boot set is decoded and packed before the first frame (400 to 1,100 ms here).
 - **Nothing is released.** Loaded sheets and sounds stay for the session.
 
+**On a CI runner.** The e2e `prefetch on the way to the opponent screen` test fails a limit of 1.5 s per task on the
+release run of `v0.2.0-alpha` (galaxy-s24: 2.3 s, and 1.9 s on the retry). That is the same work as above, slower: a runner
+with two browsers at once has fewer and slower cores. Player against player is not the cause. The build of `b4e26fc` (the
+last commit before it) and the current one, each run with `taskset -c 0,1` and both projects in parallel, gave the same
+picture: single tasks of 1.6 to 5.1 s on the opponent screen for both builds, while on 8 cores each stays under 1.1 s. So the
+test uses 1.5 s locally and 4 s when `CI` is set. The limit guards against a stall of seconds; the per-bundle cost is measured
+with `scripts/measure-stalls.mjs`.
+
 ### Checks
 
 `LoadProgressSuite` (manifest parsing, file names, bars from sizes and finished files, never backwards, prepare step,

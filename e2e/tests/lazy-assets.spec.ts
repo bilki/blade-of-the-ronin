@@ -292,8 +292,11 @@ test('a timeout that falls while the tab is hidden does not fail a bundle that a
   });
   let release: () => void = () => undefined;
   const gate = new Promise<void>(resolve => { release = resolve; });
-  await page.route('**/fighter-akane-tanto-none.png', async route => { await gate; await route.continue(); });
-  await page.goto('/?assettimeout=3');
+  // The bundle's timer starts when the game is asked for it, and its request leaves at once, so the first request marks the start.
+  let requestedAt = 0;
+  await page.route('**/fighter-akane-tanto-none.png', async route => { requestedAt ||= Date.now(); await gate; await route.continue(); });
+  // 6 s, not 3: once the tab is back, the sheet still has to be packed before the second timeout, which takes seconds on a loaded runner.
+  await page.goto('/?assettimeout=6');
   await waitUntilReady(page);
   await dismissHint(page, testInfo);
   await press(button(page, 'Choose opponent'), testInfo);
@@ -302,8 +305,11 @@ test('a timeout that falls while the tab is hidden does not fail a bundle that a
   const duel = cardButton(page, 'Akane');
   await press(duel, testInfo);
   await expect(duel).toHaveAttribute('data-load', 'pending');
-  // Past the first timeout (3 s) but before the second (6 s): still loading, not failed.
-  await page.waitForTimeout(4000);
+  // Past the first timeout but well before the second: still loading, not failed. The wait counts from the request, not the press:
+  // a press while another bundle (the duel's sounds) is loading queues Akane's bundle behind it, a second or two later, and a
+  // fixed wait from the press then brought the tab back before the first timeout fell, which failed the bundle.
+  await expect.poll(() => requestedAt, { timeout: 30_000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(requestedAt + 6_500 - Date.now());
   await expect(duel).toHaveAttribute('data-load', 'pending');
   await page.evaluate(() => { (window as any).__tabHidden = false; });
   release();

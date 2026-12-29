@@ -279,8 +279,12 @@ test('prefetch on the way to the opponent screen causes no stall of over 1.5 s, 
   await expect.poll(() => requested, { timeout: 30_000 }).toContain(unseen);
   const long = await page.evaluate(() => (window as any).__long as { at: number; ms: number }[]);
   console.log(`[${testInfo.project.name}] long tasks: ${JSON.stringify(long)}`);
-  // Software WebGL makes frames slow here, so the limit is loose; docs/PERFORMANCE.md has the measured numbers.
-  expect(long.filter(t => t.ms > 1500)).toEqual([]);
+  // Each sheet or sound bundle is one atlas rebuild or decode on the main thread, about 0.6 s on a development machine and
+  // software WebGL (docs/PERFORMANCE.md, "Main-thread stalls"). A shared CI runner with two browsers at once is 3 to 8 times
+  // slower: the release run measured single tasks of 1.9 and 2.3 s, and the build before player against player does the same
+  // when limited to two cores. So the limit is 1.5 s locally and 4 s on CI; it still catches a bundle that stalls the page for seconds.
+  const limit = process.env.CI ? 4000 : 1500;
+  expect(long.filter(t => t.ms > limit)).toEqual([]);
 });
 
 test('an idle load button keeps its label vertically centered', async ({ page }) => {
