@@ -5,7 +5,7 @@ name: Server image
 #
 # Image: ghcr.io/<owner>/blade-of-the-ronin-server
 # Tags:
-#   <release tag>  always, for example v0.2.0-alpha. It must equal "v" plus the version in build.sbt (checked first).
+#   <release tag>  always, for example v0.2.1-alpha. It must equal "v" plus the version in build.sbt (checked first).
 #   snapshot       pre-releases only: the newest pre-release
 #   latest         full releases only: the newest full release
 # A pre-release never moves "latest" and a full release never moves "snapshot".

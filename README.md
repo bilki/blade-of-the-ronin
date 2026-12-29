@@ -3,7 +3,7 @@
 A turn-based, 2D pixel-art samurai duel game for the browser, inspired by the duels of *Ghost of Tsushima*.
 Built with **Scala 3**, **[Indigo](https://indigoengine.io)** (game rendering) and **[Tyrian](https://tyrian.indigoengine.io)** (app shell and UI). Deployed to GitHub Pages from this repository.
 
-> Status: **v0.2.0-alpha**. Hazama moments are on. The skill web and techniques are built but switched off for now, see [Hidden features](#hidden-features). Play it at https://bilki.github.io/blade-of-the-ronin/. See the [roadmap](docs/ROADMAP.md) and the [design decisions](docs/DESIGN.md).
+> Status: **v0.2.1-alpha**. Hazama moments are on. The skill web and techniques are built but switched off for now, see [Hidden features](#hidden-features). Play it at https://bilki.github.io/blade-of-the-ronin/. See the [roadmap](docs/ROADMAP.md) and the [design decisions](docs/DESIGN.md).
 
 ## The game in short
 
@@ -242,7 +242,7 @@ For quick iteration use `sbt ~app/fastLinkJS` and point a copy of `modules/app/s
 
 ## Versions
 
-Client and server share one version, `ThisBuild / version` in `build.sbt` (now `0.2.0-alpha`). The build writes it into `GameInfo.version`, which the title screen shows (and the page root carries as `data-version`) and the server reports at `GET /health`. The Docker image tag and the release tag are `v` plus that version. To release: change the version, merge, then publish a release with that tag (a pre-release while the version has a suffix such as `-alpha`).
+Client and server share one version, `ThisBuild / version` in `build.sbt` (now `0.2.1-alpha`). The build writes it into `GameInfo.version`, which the title screen shows (and the page root carries as `data-version`) and the server reports at `GET /health`. The Docker image tag and the release tag are `v` plus that version. To release: change the version, merge, then publish a release with that tag (a pre-release while the version has a suffix such as `-alpha`).
 
 ## Developer notes: server
 
@@ -259,7 +259,7 @@ sbt server/Docker/stage                # Docker context in modules/server/target
 
 The integration tests (`modules/server/src/it`) create their own throwaway databases on the Postgres named by `TEST_DB_HOST` (localhost), `TEST_DB_PORT` (5432), `TEST_DB_USER` (postgres) and `TEST_DB_PASSWORD`. The workflow `.github/workflows/server.yml` runs them against a Postgres service container and builds the package when `modules/server`, `modules/protocol`, `modules/rules` or the build change. The Pages workflow is unchanged and never deploys the server. The sbt projects of the cross modules are `rulesJS`, `rulesJVM`, `protocolJS` and `protocolJVM`.
 
-The workflow `.github/workflows/server-image.yml` builds the server image and pushes it to `ghcr.io/<owner>/blade-of-the-ronin-server` when a release or a pre-release is published, and only then. Each image carries the release tag (for example `v0.2.0-alpha`), which must equal `v` plus the version in `build.sbt` (the workflow fails otherwise); `latest` points at the newest full release and `snapshot` at the newest pre-release. Package visibility is set in the package settings on GitHub after the first publish. The image is configured only by environment variables at run time, and no secrets are baked into it.
+The workflow `.github/workflows/server-image.yml` builds the server image and pushes it to `ghcr.io/<owner>/blade-of-the-ronin-server` when a release or a pre-release is published, and only then. Each image carries the release tag (for example `v0.2.1-alpha`), which must equal `v` plus the version in `build.sbt` (the workflow fails otherwise); `latest` points at the newest full release and `snapshot` at the newest pre-release. Package visibility is set in the package settings on GitHub after the first publish. The image is configured only by environment variables at run time, and no secrets are baked into it.
 
 The HTTP API (JSON, bearer tokens, CORS) and the duel WebSocket (first message `auth`) are described in `docs/DESIGN.md`.
 
