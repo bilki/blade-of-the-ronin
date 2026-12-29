@@ -1,7 +1,9 @@
 name: Browser tests
 
-# The browser tests take about four minutes, so they run for releases rather than on every push. They test the
+# The browser tests take over 20 minutes in one job, so they run for releases rather than on every push. They test the
 # release's own tag. "Run workflow" in the Actions tab runs them on any branch, for example before publishing.
+# Each Playwright project runs in its own job, in parallel: one job ran 22 to 28 minutes on a 2 to 4 core runner and was
+# cancelled at its 30 minute limit. Split, each job runs about half the suite, and the limit keeps room for a slow runner.
 on:
   release:
     types: [published] # releases and pre-releases
@@ -16,8 +18,14 @@ concurrency:
 
 jobs:
   browser-tests:
+    name: Browser tests (${{ matrix.project }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
+    strategy:
+      # A failure in one project does not cancel the other, so every release gets both results.
+      fail-fast: false
+      matrix:
+        project: [desktop, galaxy-s24]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -40,12 +48,13 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Browser tests
         working-directory: e2e
-        run: npx playwright test
+        run: npx playwright test --project=${{ matrix.project }}
       - name: Upload browser test report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          # One artifact per job: two jobs uploading the same name would clash.
+          name: playwright-report-${{ matrix.project }}
           path: |
             e2e/playwright-report
             e2e/test-results
