@@ -177,17 +177,26 @@ test('the tutorial pressed before its bundle is in shows count and percent on it
 });
 
 test('Cancel on a waiting tutorial stops it: the lesson never starts, and the title stays usable', async ({ page }, testInfo) => {
+  // The bundle of the start is held at the server side of the page, so that it is on its way when Cancel is pressed.
+  // A throttled network is not enough here: a prefetch bundle that is still in flight when the button is pressed makes
+  // the shell wait before it asks for the tutorial's bundle (one bundle at a time), and a Cancel in that wait drops the
+  // start before anything was requested. That is the documented behaviour (nothing is asked for after Cancel), and it
+  // made this test depend on timing. Only a bundle that was already requested lands after Cancel.
+  let release: () => void = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/fighter-sensei-katana-none.png', async route => { await held; await route.continue(); });
   await page.goto('/');
   await waitForTitle(page);
-  await throttle(page, 20_000);
   const tutorial = page.locator('.title-screen button.title-tutorial');
+  const requested = page.waitForRequest('**/fighter-sensei-katana-none.png', { timeout: 60_000 });
   await press(tutorial, testInfo);
   await expect(tutorial).toHaveAttribute('data-load', 'pending');
+  await requested;
   await press(tutorial, testInfo);
   await expect(tutorial).not.toHaveAttribute('data-load', 'pending');
   await expect(tutorial).toHaveAttribute('aria-label', 'Tutorial');
   await expect(page.locator('.title-screen')).toBeVisible();
-  await unthrottle(page);
+  release();
   // The bundle lands, and still nothing starts by itself.
   await expect.poll(async () => (await page.evaluate(() => (window as any).roninAssets())).images, { timeout: 60_000 }).toContain('fighter-sensei-katana-none');
   await page.waitForTimeout(500);
