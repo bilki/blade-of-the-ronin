@@ -14,6 +14,10 @@ import indigo.shared.shader.UniformBlockName
   *
   *  - `burst`: one quad that draws sparks, a star and slash streaks, in place of dozens of `Shape.Line` and `Shape.Box`
   *    nodes. Everything is snapped to scene pixels with hard `step` edges, so it keeps the pixel look.
+  *  - `fighter`: a fighter's sprite with a hit flash and a wound tint. Same pixels as the plain bitmap, pushed toward a
+  *    colour by hard levels.
+  *  - `mist`: a few bands of haze over the lower stage, drifting.
+  *  - `cloud`: the stage clouds with a slow shimmer in hard steps.
   *  - `hazama`: the full-screen look of a Hazama moment. It is the blend shader of the moment layer: it ink-and-crimson
   *    grades what is below (the frozen duel), puts the layer on top, then bands a vignette over the result, takes some
   *    colour out of everything but the bright pixels, and runs a one-off ripple with a colour split.
@@ -25,12 +29,21 @@ object Shaders:
 
   val BurstId: ShaderId  = ShaderId("ronin-burst")
   val HazamaId: ShaderId = ShaderId("ronin-hazama")
+  val FighterId: ShaderId = ShaderId("ronin-fighter")
+  val MistId: ShaderId    = ShaderId("ronin-mist")
+  val CloudId: ShaderId   = ShaderId("ronin-cloud")
 
   /** Uniform block names and their members, in the order the blocks are filled. */
   val BurstBlock: String      = "RoninBurstData"
   val BurstUniforms: List[String]  = List("FX_A", "FX_B", "FX_P", "FX_C0", "FX_C1", "FX_C2", "FX_CS")
   val HazamaBlock: String     = "RoninHazamaData"
   val HazamaUniforms: List[String] = List("INK", "CRIM", "FLASH", "GRADE")
+  val FighterBlock: String         = "RoninFighterData"
+  val FighterUniforms: List[String] = List("HIT", "WOUND")
+  val MistBlock: String            = "RoninMistData"
+  val MistUniforms: List[String]   = List("MIST", "MIST_T")
+  val CloudBlock: String           = "RoninCloudData"
+  val CloudUniforms: List[String]  = List("SHIMMER")
 
   // --- burst: sparks, star, streaks (entity shader) ---------------------------------------------
   //
@@ -160,11 +173,83 @@ object Shaders:
 
   lazy val hazama: BlendShader.Source = BlendShader.Source(HazamaId).withFragmentProgram(hazamaSource)
 
+  // --- fighter: hit flash and wound tint ---------------------------------------------------------
+  //
+  // HIT = a colour over the sprite's pixels, by its alpha; WOUND = the same for a second, redder tint. Both are applied
+  // to the sprite's opaque pixels only and keep its alpha, so the silhouette is unchanged.
+
+  private val fighterSource: String =
+    """precision highp float;
+      |layout (std140) uniform RoninFighterData {
+      |  vec4 HIT;
+      |  vec4 WOUND;
+      |};
+      |
+      |vec4 fragment(vec4 color) {
+      |  vec4 c = CHANNEL_0;
+      |  vec3 rgb = mix(c.rgb, WOUND.rgb * c.a, WOUND.a);
+      |  rgb = mix(rgb, HIT.rgb * c.a, HIT.a);
+      |  return vec4(rgb, c.a);
+      |}""".stripMargin
+
+  lazy val fighter: EntityShader.Source = EntityShader.Source(FighterId).withFragmentProgram(fighterSource)
+
+  // --- mist: haze over the lower stage ----------------------------------------------------------
+  //
+  // MIST = the haze colour, its alpha the strength of the densest band. MIST_T = (seconds, scene x of the quad,
+  // unused, unused). Four hard bands from the top of the quad down, the middle ones densest, each broken into drifting
+  // wisps by a hard-edged wave that leans with the row.
+
+  private val mistSource: String =
+    """precision highp float;
+      |layout (std140) uniform RoninMistData {
+      |  vec4 MIST;
+      |  vec4 MIST_T;
+      |};
+      |
+      |vec4 fragment(vec4 color) {
+      |  vec2 px = floor(UV * SIZE);
+      |  float band = floor(UV.y * 4.0);
+      |  float strength = band < 0.5 ? 0.35 : (band < 1.5 ? 1.0 : (band < 2.5 ? 0.7 : 0.4));
+      |  float x = px.x + MIST_T.y + px.y * 1.5;
+      |  float wave = sin(x * 0.035 + MIST_T.x * 0.25 + band * 1.7) + sin(x * 0.011 - MIST_T.x * 0.1) + 0.5 * sin(px.y * 0.9 + x * 0.02);
+      |  float clump = step(0.2, wave);
+      |  float a = MIST.a * strength * (0.3 + 0.7 * clump);
+      |  return vec4(MIST.rgb * a, a);
+      |}""".stripMargin
+
+  lazy val mist: EntityShader.Source = EntityShader.Source(MistId).withFragmentProgram(mistSource)
+
+  // --- cloud: a slow shimmer over the clouds ----------------------------------------------------
+  //
+  // SHIMMER = (seconds, scene x of the sprite, strength 0..1, unused). Stripes of the clouds dim by a hard step and move
+  // slowly, so the sky seems to breathe; the sprite's pixels and alpha shape are otherwise untouched.
+
+  private val cloudSource: String =
+    """precision highp float;
+      |layout (std140) uniform RoninCloudData {
+      |  vec4 SHIMMER;
+      |};
+      |
+      |vec4 fragment(vec4 color) {
+      |  vec2 px = floor(UV * SIZE);
+      |  float wave = sin((px.x + SHIMMER.y) * 0.06 + px.y * 0.35 - SHIMMER.x * 0.5);
+      |  float dim = 1.0 - SHIMMER.z * step(0.6, wave);
+      |  return CHANNEL_0 * dim;
+      |}""".stripMargin
+
+  lazy val cloud: EntityShader.Source = EntityShader.Source(CloudId).withFragmentProgram(cloudSource)
+
   /** The GLSL of a shader's fragment snippet, for checking against the materials. */
-  def sourceOf(id: ShaderId): String = if id == BurstId then burstSource else hazamaSource
+  def sourceOf(id: ShaderId): String =
+    if id == BurstId then burstSource
+    else if id == FighterId then fighterSource
+    else if id == MistId then mistSource
+    else if id == CloudId then cloudSource
+    else hazamaSource
 
   /** Every shader the game registers at boot. */
-  def all: Set[ShaderProgram] = Set(burst, hazama)
+  def all: Set[ShaderProgram] = Set(burst, hazama, fighter, mist, cloud)
 
   // --- uniforms ---------------------------------------------------------------------------------
 
@@ -222,4 +307,43 @@ object Shaders:
             )
           )
         )
+      )
+
+  /** A fighter's sprite material (`Graphic`): the sheet `asset` (a Graphic needs its texture), with a `hit` colour and a
+    * `wound` tint laid over its pixels by their alphas.
+    */
+  final case class Fighter(asset: AssetName, hit: RGBA, wound: RGBA) extends Material:
+    def toShaderData: ShaderData =
+      ShaderData(
+        FighterId,
+        Batch(UniformBlock(UniformBlockName(FighterBlock), Batch(Uniform("HIT") -> colour(hit), Uniform("WOUND") -> colour(wound)))),
+        Some(asset),
+        None,
+        None,
+        None
+      )
+
+  /** The haze quad (`BlankEntity`): its tint (alpha is the densest band), the clock and the quad's scene x. */
+  final case class Mist(tint: RGBA, seconds: Double, x: Double):
+    def toShaderData: ShaderData =
+      ShaderData(
+        MistId,
+        Batch(
+          UniformBlock(
+            UniformBlockName(MistBlock),
+            Batch(Uniform("MIST") -> colour(tint), Uniform("MIST_T") -> v4(seconds, x, 0, 0))
+          )
+        )
+      )
+
+  /** The clouds' material (`Graphic`): the sheet `asset`, the clock, the sprite's scene x and the shimmer's strength. */
+  final case class Cloud(asset: AssetName, seconds: Double, x: Double, strength: Double) extends Material:
+    def toShaderData: ShaderData =
+      ShaderData(
+        CloudId,
+        Batch(UniformBlock(UniformBlockName(CloudBlock), Batch(Uniform("SHIMMER") -> v4(seconds, x, strength, 0)))),
+        Some(asset),
+        None,
+        None,
+        None
       )

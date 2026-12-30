@@ -60,13 +60,28 @@ object SakuraStage:
     // A petal is two pixels wide when it faces you and two tall when it turns.
     if edgeOn then box(x, y, p.size, p.size * 2, p.color) else box(x, y, p.size * 2, p.size, p.color)
 
-  /** The backdrop, the clouds and the far petals: everything behind the fighters. */
+  /** How hard the clouds shimmer (`Shaders.cloud`), and the haze's colour and density (`Shaders.mist`). */
+  private val Shimmer = 0.12
+  private val MistTint = RGBA.fromHexString("f7e6ee").withAlpha(0.16)
+
+  /** The haze lies over the lower stage, from this height to the bottom of the scene, in one shader quad. */
+  val MistTop: Int = Layout.GroundY - 56
+
+  /** The haze quad. */
+  def mist(seconds: Double): SceneNode =
+    BlankEntity(0, MistTop, W, H - MistTop, Shaders.Mist(MistTint, seconds, 0).toShaderData)
+
+  private def cloud(x: Int, seconds: Double): SceneNode =
+    Graphic(x, CloudY, W, 40, Shaders.Cloud(Clouds, seconds, x, Shimmer))
+
+  /** The backdrop, the clouds, the haze and the far petals: everything behind the fighters. */
   def back(seconds: Double): List[SceneNode] =
     val shift = ((seconds * CloudSpeed) % W).toInt
     List(
       Graphic(0, 0, W, H, Material.Bitmap(Backdrop)),
-      Graphic(-shift, CloudY, W, 40, Material.Bitmap(Clouds)),
-      Graphic(W - shift, CloudY, W, 40, Material.Bitmap(Clouds))
+      cloud(-shift, seconds),
+      cloud(W - shift, seconds),
+      mist(seconds)
     ) ++ far.map(draw(_, seconds))
 
   /** The near petals, drawn over the fighters. */

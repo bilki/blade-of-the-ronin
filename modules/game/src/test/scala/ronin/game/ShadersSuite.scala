@@ -34,8 +34,9 @@ class ShadersSuite extends munit.FunSuite:
       case s: BlendShader.Source  => s.id.toString
       case other                  => fail(s"unexpected shader $other")
     }
-    assertEquals(ids, Set(Shaders.BurstId.toString, Shaders.HazamaId.toString))
-    assertNotEquals(Shaders.BurstId, Shaders.HazamaId)
+    val all = List(Shaders.BurstId, Shaders.HazamaId, Shaders.FighterId, Shaders.MistId, Shaders.CloudId)
+    assertEquals(ids, all.map(_.toString).toSet)
+    assertEquals(all.toSet.size, all.size)
     assert(ids.forall(_.startsWith("ronin-")))
     assert(Shaders.burst.isInstanceOf[EntityShader.Source] && Shaders.hazama.isInstanceOf[BlendShader.Source])
   }
@@ -57,6 +58,9 @@ class ShadersSuite extends munit.FunSuite:
       Shaders.BurstUniforms
     )
     check(Shaders.HazamaId, Shaders.Hazama(RGBA.Black, RGBA.Black, RGBA.Zero, 0, 0, -1, 0).toShaderData, Shaders.HazamaBlock, Shaders.HazamaUniforms)
+    check(Shaders.FighterId, Shaders.Fighter(AssetName("a"), RGBA.White, RGBA.Red).toShaderData, Shaders.FighterBlock, Shaders.FighterUniforms)
+    check(Shaders.MistId, Shaders.Mist(RGBA.White, 0, 0).toShaderData, Shaders.MistBlock, Shaders.MistUniforms)
+    check(Shaders.CloudId, Shaders.Cloud(AssetName("a"), 0, 0, 0).toShaderData, Shaders.CloudBlock, Shaders.CloudUniforms)
   }
 
   // --- uniforms -----------------------------------------------------------------------------------
