@@ -90,6 +90,24 @@ object FighterSprite:
         else if f.guarding then Shown("guard", stance, durations("guard", stance).size - 1)
         else Shown("idle", stance, looping("idle", stance, seconds))
 
+  /** How a fighter is lit: how far its pixels go to white (a hit flash) and to wound red, each 0 to 1 in steps. */
+  final case class Look(flash: Double, wound: Double):
+    def plain: Boolean = flash == 0 && wound == 0
+
+  object Look:
+    val Plain: Look = Look(0, 0)
+
+  /** The look of a frame: a hit flashes white for its first frame and half as long on the second, then the sprite
+    * stays tinted wound red while the rest of the move plays. Other moves are plain. It reads presentation state only.
+    */
+  def look(shown: Shown): Look =
+    if shown.move != "hit" then Look.Plain
+    else
+      shown.frame match
+        case 0 => Look(1.0, 0)
+        case 1 => Look(0.5, 0.5)
+        case _ => Look(0, 0.35)
+
   /** The sprite, its hips over the centre of the fighter's cell and its feet on the path; the opponent faces left. */
   def node(duel: Duel, id: FighterId, shown: Shown): SceneNode =
     val size   = FighterData.FrameSize
@@ -97,6 +115,12 @@ object FighterSprite:
     val centre = Layout.bodyX(duel.fighter(id).position) + Layout.BodyW / 2
     val flip   = id == FighterId.Opponent
     val x      = if flip then centre - (size - 1 - FighterData.HipColumn) else centre - FighterData.HipColumn
-    Graphic(x, Layout.GroundY - FighterData.FeetRow, size, size, Material.Bitmap(AssetName(sheet(duel, id))))
+    val asset  = AssetName(sheet(duel, id))
+    val lit    = look(shown)
+    // A plain sprite uses the standard bitmap shader; a lit one the fighter shader, with the same pixels pushed toward a colour.
+    val material: Material =
+      if lit.plain then Material.Bitmap(asset)
+      else Shaders.Fighter(asset, RGBA.White.withAlpha(lit.flash), Palette.wound.withAlpha(lit.wound))
+    Graphic(x, Layout.GroundY - FighterData.FeetRow, size, size, material)
       .withCrop(shown.frame * size, row * size, size, size)
       .flipHorizontal(flip)

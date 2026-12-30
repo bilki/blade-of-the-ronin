@@ -37,15 +37,23 @@ object DuelScene:
     case HitLocation.Torso => BodyTop + 14
     case HitLocation.Legs  => BodyTop + 34
 
-  def render(model: Model, seconds: Double): Batch[SceneNode] =
+  def render(model: Model, seconds: Double): Batch[SceneNode] = world(model, seconds) ++ hud(model, seconds)
+
+  /** The stage, the fighters and what the last event did. Everything but the HUD. */
+  def world(model: Model, seconds: Double): Batch[SceneNode] =
     Batch.fromList(
       SakuraStage.back(seconds) ++
         fighter(model, FighterId.Player, seconds) ++
         fighter(model, FighterId.Opponent, seconds) ++
         SakuraStage.front(seconds) ++
         strikeLine(model, seconds) ++
-        effects(model) ++
-        Hud.render(model.shown, model.settled, seconds) ++
+        effects(model)
+    )
+
+  /** The HUD: bars, lead meter, intent box and the words. Never shaded. */
+  def hud(model: Model, seconds: Double): Batch[SceneNode] =
+    Batch.fromList(
+      Hud.render(model.shown, model.settled, seconds) ++
         Hud.words(model.shown, model.settled, model.reason, model.headline, model.subline)
     )
 
@@ -118,19 +126,43 @@ object DuelScene:
               // Size grows with damage, and a clean hit is brighter. The mark appears at the body part that was hit.
               val size = 8 + 5 * damage
               val hitY = locationY(location)
-              List(
-                slash,
-                box(impactX - size / 2, hitY - size / 2, size, size, if clean then Palette.wound else Palette.crimson)
+              val mark = if clean then Palette.wound else Palette.crimson
+              slash :: MomentArt.burst(
+                MomentLogic.P(impactX, hitY),
+                6 + 2 * damage,
+                size / 4.0,
+                size.toDouble,
+                effect.age / 3,
+                effect.age / 10.0 + 0.2,
+                size * 0.4 * (1 - effect.age / 18.0),
+                List(mark, mark, Palette.steel),
+                mark
               )
             case StrikeResult.Blocked if effect.age < 16 =>
-              List(slash, box(impactX + facing(attacker.other) * 8 - 5, y - 5, 10, 10, Spark))
+              slash :: MomentArt.burst(
+                MomentLogic.P(impactX + facing(attacker.other) * 8, y),
+                8,
+                2.0,
+                14.0,
+                effect.age / 3,
+                effect.age / 12.0 + 0.2,
+                5.0 * (1 - effect.age / 16.0),
+                List(Spark, Palette.steel, Spark),
+                Spark
+              )
             case StrikeResult.Parried if effect.age < 24 =>
               val pulse = if effect.age % 6 < 3 then Spark else Palette.steel
-              List(
-                slash,
-                box(impactX + facing(attacker.other) * 8 - 8, y - 8, 16, 16, pulse),
-                box(bodyX(me.position) + 3, BodyTop - 34, 10, 4, Spark)
-              )
+              List(slash) ++ MomentArt.burst(
+                MomentLogic.P(impactX + facing(attacker.other) * 8, y),
+                12,
+                3.0,
+                20.0,
+                effect.age / 3,
+                effect.age / 16.0 + 0.2,
+                8.0,
+                List(Spark, Palette.steel, Palette.steel),
+                pulse
+              ) ++ List(box(bodyX(me.position) + 3, BodyTop - 34, 10, 4, Spark))
             case _ => List(slash)
 
         // The reveal: both stances, under their fighters' feet (the floating labels use the space over their heads), the one with the edge in gold.

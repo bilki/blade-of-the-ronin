@@ -24,27 +24,71 @@ object MomentScene:
 
   private val Clash: P = P(240, 186)
 
-  def render(base: Batch[SceneNode], run: Run, info: Info, ms: Double): Batch[SceneNode] =
+  /** The moment's own nodes: close-ups, effects, bars, seals. They go on a layer of their own (`layers`) whose blend
+    * shader does the ink, crimson and flash grading of the duel below, so no full-screen boxes are drawn.
+    */
+  def render(run: Run, info: Info, ms: Double): Batch[SceneNode] =
     run.phase match
-      case Phase.HitStop | Phase.Trigger => base ++ Batch.fromList(trigger(run))
+      case Phase.HitStop | Phase.Trigger => Batch.fromList(trigger(run))
       case _ =>
-        val under = base ++ Batch.fromList(List(tint(Ink, 0.8), tint(Crimson, 0.14)) ++ speedLines(7 + (run.playTime / 120).toInt, 0.5, 130, CrimDD, CrimDD))
+        val under = speedLines(7 + (run.playTime / 120).toInt, 0.5, 130, CrimDD, CrimDD)
         val (nodes, shake) = run.kind match
           case MomentKind.Attack      => attack(run, info, ms)
           case MomentKind.GuardCatch  => catchBlade(run, info, ms)
           case MomentKind.GuardMirror => mirror(run, info, ms)
-        if shake != 0 then under ++ Batch(Group(Batch.fromList(nodes)).moveTo(shake, 0)) else under ++ Batch.fromList(nodes)
+        Batch.fromList(under) ++ (if shake != 0 then Batch(Group(Batch.fromList(nodes)).moveTo(shake, 0)) else Batch.fromList(nodes))
+
+  /** The layers of a frame during a moment, bottom to top: the frozen duel (stage, fighters, effects, HUD), and the moment
+    * on the Hazama blend shader. The HUD is drawn with the duel, so the shader dims it with everything else.
+    */
+  def layers(world: Batch[SceneNode], hud: Batch[SceneNode], run: Run, info: Info, ms: Double): Batch[Layer] =
+    val moment = Layer.Content(render(run, info, ms)).withBlendMaterial(look(run))
+    Batch[Layer](Layer.Content(world ++ hud), moment)
+
+  /** How the moment layer grades what is below it. Ink and crimson come in with the trigger, flashes mark the outcome. */
+  def look(run: Run): Shaders.Hazama =
+    val (ink, crimson, mood) = run.phase match
+      case Phase.HitStop => (0.0, 0.0, 0.0)
+      case Phase.Trigger =>
+        val k = triggerProgress(run.t)
+        (0.55 * k, 0.25 * k, k)
+      case _ => (0.8, 0.14, 1.0)
+    Shaders.Hazama(Ink.withAlpha(ink), Crimson.withAlpha(crimson), flash(run), DesaturateMax * mood, VignetteMax * mood, ripple(run), RippleSplit)
+
+  private val DesaturateMax: Double = 0.3
+  private val VignetteMax: Double   = 0.5
+  private val RippleMs: Double      = 420
+  private val RippleSplit: Double   = 2
+
+  /** The ripple's progress from 0 to 1, or -1 when there is none: at the trigger, and when a game is won. */
+  def ripple(run: Run): Double =
+    run.phase match
+      case Phase.Trigger => clamp01((run.t - HitStopMs) / TriggerMs)
+      case Phase.Outcome if run.result.contains(true) && run.outcomeT < RippleMs => run.outcomeT / RippleMs
+      case _ => -1.0
+
+  /** The colour flash over the whole picture in the first moments of an outcome, transparent otherwise. */
+  def flash(run: Run): RGBA =
+    val ot = run.outcomeT
+    val won = run.result.contains(true)
+    val (c, a) =
+      if run.result.isEmpty then (White, 0.0)
+      else
+        run.kind match
+          case MomentKind.Attack      => if won then (White, if ot < 80 then 0.75 - ot / 120 else 0.0) else (White, if ot < 140 then 0.2 else 0.0)
+          case MomentKind.GuardCatch  => if won then (White, if ot < 60 then 0.8 else 0.0) else (Wound, if ot < 90 then 0.5 - ot / 200 else 0.0)
+          case MomentKind.GuardMirror => if won then (White, if ot < 60 then 0.7 else 0.0) else (Wound, if ot < 90 then 0.5 - ot / 200 else 0.0)
+    c.withAlpha(math.max(0.0, a))
 
   // --- trigger ----------------------------------------------------------------------------------
   private def trigger(run: Run): List[SceneNode] =
     val t = run.t
     if t < HitStopMs then
       val k = clamp01((t - 40) / 60.0)
-      sparks(Clash, 14, 4, 26, 3, k) ++ star(Clash, 10)
+      burst(Clash, 14, 4, 26, 3, k, 10)
     else
       val k = triggerProgress(t)
-      val look = List(tint(Ink, 0.55 * k), tint(Crimson, 0.25 * k))
-      look ++ sparks(Clash, 14, 4, 26, 3, 1.0) ++ star(Clash, 16) ++
+      burst(Clash, 14, 4, 26, 3, 1.0, 16) ++
         (if k > 0.15 then speedLines((t / 40).toInt, k) else Nil) ++
         stamp(mode(run.kind), 392, 78, t - HitStopMs - 30) ++
         bars((BarHeight * k).round.toInt, if k > 0.8 then caption(run.kind) else "")
@@ -115,13 +159,13 @@ object MomentScene:
               P(lerp(b.x, RestTip.x, k), lerp(b.y, RestTip.y, k))
             }.getOrElse(RestTip)
           }
-        val burst = hot.toList.flatMap { b =>
+        val bursts = hot.toList.flatMap { b =>
           val age = tp - b.at
-          sparks(P(b.x, b.y), 16, 3, 30, 11 + (age / 20).toInt, clamp01(age / 120 + 0.2)) ++ (if age < 100 then star(P(b.x, b.y), 11) else Nil)
+          burst(P(b.x, b.y), 16, 3, 30, 11 + (age / 20).toInt, clamp01(age / 120 + 0.2), if age < 100 then 11 else 0)
         }
         val text = if hot.isDefined then "Blade bounced! Again" else caption(run.kind)
         (armour(0, 0, 0, 0) ++ List(weapon) ++ drawGap(0, gy, gh, hot.map(_.x + 30), hot.map(_.edge).getOrElse(0)) ++
-          List(katana(tip, 0)) ++ swipe.tip.toList.flatMap(t => finger(P(t.x + 4, t.y + 14), 1000)) ++ burst ++
+          List(katana(tip, 0)) ++ swipe.tip.toList.flatMap(t => finger(P(t.x + 4, t.y + 14), 1000)) ++ bursts ++
           header(run, text, ms, incenseLeft(tp, d)), shake)
 
       case _ =>
@@ -136,19 +180,18 @@ object MomentScene:
           val slash =
             if ot > 40 then
               val k = easeOutCubic((ot - 40) / 120)
-              List(line(P(0, gapEnd), P(Layout.Width, gapEnd), White, 3 + (k * 4).toInt), line(P(0, gapEnd), P(Layout.Width, gapEnd), if ot > 200 then Steel else White, 1 + (k * 2).toInt))
+              streak(P(0, gapEnd), P(Layout.Width, gapEnd), 3 + (k * 4).toInt, White, 1 + (k * 2).toInt, if ot > 200 then Steel else White)
             else Nil
           val seam = if off > 0 then List(box(ArmLeft, gapEnd - off - 1, ArmRight - ArmLeft, 2 * off + 3, Ink)) else Nil
           (seam ++ armour(0, cut, off, (split * 8).round.toInt) ++ List(weapon, katana(P(tipX, gapEnd), 0)) ++ slash ++
-            (if ot < 80 then List(tint(White, 0.75 - ot / 120)) else Nil) ++
             header(run, if ot > 200 then "Cut lands!" else "", ms, frac) ++ stamp('斬', 84, 124, ot - 160), 0)
         else
           val b    = swipe.last.getOrElse(Bounce(0, ArmLeft - 2, gapEnd, 1))
           val rec  = easeOutCubic(ot / 240)
           val tip  = P(lerp(b.x, 140, rec), lerp(b.y, 150, rec) + ot * 0.02)
           (armour(0, 0, 0, 0) ++ List(weapon) ++ drawGap(0, gapEnd, gapHeight(run.decidedAt, d), Some(ArmLeft + 30.0), 1) ++
-            List(katana(tip, math.toRadians(-4 * rec))) ++ sparks(P(b.x, b.y), 22, 3, 40, 29, clamp01(ot / 140 + 0.1)) ++
-            (if ot < 90 then star(P(b.x, b.y), 13) else Nil) ++ (if ot < 140 then List(tint(White, 0.2)) else Nil) ++
+            List(katana(tip, math.toRadians(-4 * rec))) ++
+            burst(P(b.x, b.y), 22, 3, 40, 29, clamp01(ot / 140 + 0.1), if ot < 90 then 13 else 0) ++
             header(run, if ot > 120 then "The gap closed" else "", ms, 0.0) ++ stamp('止', 84, 124, ot - 100), shakeOf(ot, 3, 180))
 
   // --- guard B: catch the blade -----------------------------------------------------------------
@@ -212,16 +255,14 @@ object MomentScene:
             List(ring(c, 8 + easeOutCubic(ot / 360) * 90, if ot < 200 then Steel else Mist, if ot < 200 then 3 else 2)) ++
               (if ot > 120 && ot < 400 then List(ring(c, 8 + easeOutCubic((ot - 120) / 360) * 70, Spark)) else Nil)
           (List(enemyBlade(info.weapon, tip, ang + math.toRadians(-easeOutCubic(ot / 300) * 18))) ++ player(grip) ++
-            (if ot < 60 then List(tint(White, 0.8)) else Nil) ++ sparks(c, 34, 4, 70, 21, clamp01(ot / 160 + 0.1)) ++
-            (if ot < 120 then star(c, 22 - ot / 8) else Nil) ++ rings ++
+            burst(c, 34, 4, 70, 21, clamp01(ot / 160 + 0.1), if ot < 120 then 22 - ot / 8 else 0) ++ rings ++
             header(run, if ot > 160 then "Parried! Enemy staggers" else "", ms, 0.07) ++ stamp('止', 84, 124, ot - 120), 0)
         else
           val k   = easeOutCubic(ot / 200)
           val tip = P(c.x + ux * 150 * k, c.y + uy * 150 * k)
           val fall = easeOutCubic(ot / 350)
-          (List(line(c, tip, Wound, 4), line(c, tip, White, 1), enemyBlade(info.weapon, tip, ang)) ++
+          (streak(c, tip, 4, Wound, 1, White) ++ List(enemyBlade(info.weapon, tip, ang)) ++
             player(grip, math.toRadians(55) * fall, P(-12 * fall, 44 * fall)) ++
-            (if ot < 90 then List(tint(Wound, 0.5 - ot / 200)) else Nil) ++
             header(run, if ot > 160 then "Too late..." else "", ms, incenseLeft(hit, d)) ++ stamp('斬', 84, 124, ot - 100, Wound, Ink), shakeOf(ot, 4, 210))
 
   // --- guard A: mirror --------------------------------------------------------------------------
@@ -267,11 +308,10 @@ object MomentScene:
         if run.result.contains(true) then
           val up = easeOutCubic(ot / 260) * 40
           (window ++ List(enemyBlade(info.weapon, P(wx, gaY - 4 - up), down - math.toRadians(easeOutCubic(ot / 300) * 14))) ++ player(fx, 0) ++
-            (if ot < 60 then List(tint(White, 0.7)) else Nil) ++ sparks(here, 30, 4, 60, 33, clamp01(ot / 160 + 0.1)) ++
-            (if ot < 120 then star(here, 20 - ot / 8) else Nil) ++ List(ring(here, 8 + easeOutCubic(ot / 360) * 90, Steel, if ot < 200 then 3 else 2)) ++
+            burst(here, 30, 4, 60, 33, clamp01(ot / 160 + 0.1), if ot < 120 then 20 - ot / 8 else 0) ++ List(ring(here, 8 + easeOutCubic(ot / 360) * 90, Steel, if ot < 200 then 3 else 2)) ++
             header(run, if ot > 160 then "Held! Enemy staggers" else "", ms, 0.07) ++ stamp('止', 84, 124, ot - 120), 0)
         else
           val k = easeOutCubic(ot / 220)
           (window ++ List(enemyBlade(info.weapon, P(wx, lerp(gaY - 4, gaY + 110, k)), down)) ++ player(fx, easeOutCubic(ot / 350)) ++
-            List(line(P(wx, gaY - 70), P(wx, gaY + 100), Wound, 3)) ++ (if ot < 90 then List(tint(Wound, 0.5 - ot / 200)) else Nil) ++
+            streak(P(wx, gaY - 70), P(wx, gaY + 100), 3, Wound, 0, Wound) ++
             header(run, if ot > 160 then "Out of the window..." else "", ms, 0.07) ++ stamp('斬', 84, 124, ot - 100, Wound, Ink), 0)

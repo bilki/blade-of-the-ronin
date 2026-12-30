@@ -63,6 +63,7 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
         // Only the boot set. The rest is loaded on request (`GameMsg.LoadAssets`), see `DuelAssets`.
         .withAssets(DuelAssets.assets(Set(DuelAssets.Boot)))
         .withFonts(Type.fonts)
+        .withShaders(Shaders.all)
     )
 
   def setup(bootData: Unit, assetCollection: AssetCollection, dice: Dice): Outcome[Startup[Unit]] =
@@ -184,9 +185,11 @@ final class DuelGame(bridge: Bridge) extends IndigoDemo[Unit, Unit, Model, Unit]
   def present(context: Context[Unit], model: Model, viewModel: Unit): Outcome[SceneUpdateFragment] =
     val seconds = context.frame.time.running.toDouble
     val scene   = model.moment match
-      case None         => DuelScene.render(model, seconds)
-      case Some(active) => MomentScene.render(DuelScene.render(model.copy(headline = "", subline = ""), seconds), active.run, active.info, seconds * 1000)
-    Outcome(SceneUpdateFragment(scene).withAudio(Music.audio(model.music)))
+      case None => SceneUpdateFragment(DuelScene.render(model, seconds))
+      case Some(active) =>
+        val shown = model.copy(headline = "", subline = "")
+        SceneUpdateFragment(MomentScene.layers(DuelScene.world(shown, seconds), DuelScene.hud(shown, seconds), active.run, active.info, seconds * 1000))
+    Outcome(scene.withAudio(Music.audio(model.music)))
 
 object DuelGame:
   /** Frames each event stays on screen (60 frames per second). */

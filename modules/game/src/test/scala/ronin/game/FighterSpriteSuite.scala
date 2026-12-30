@@ -113,3 +113,34 @@ class FighterSpriteSuite extends munit.FunSuite:
       }
     }
   }
+
+  test("a hit flashes white, then tints wound red; every other move is drawn plain") {
+    val hit = FighterSprite.Look
+    assertEquals(FighterSprite.look(FighterSprite.Shown("hit", 1, 0)), hit(1.0, 0))
+    assertEquals(FighterSprite.look(FighterSprite.Shown("hit", 1, 1)), hit(0.5, 0.5))
+    assertEquals(FighterSprite.look(FighterSprite.Shown("hit", 1, 3)), hit(0, 0.35))
+    FighterData.moves.filter(_ != "hit").foreach { m =>
+      assert(FighterSprite.look(FighterSprite.Shown(m, 1, 0)).plain, m)
+    }
+  }
+
+  test("a plain fighter uses the standard bitmap shader, a hit one the fighter shader with the same sheet") {
+    def material(shown: FighterSprite.Shown) =
+      FighterSprite.node(duel, Player, shown).asInstanceOf[indigo.Graphic[?]].material.toShaderData
+    val plain = material(FighterSprite.Shown("idle", 1, 0))
+    val lit   = material(FighterSprite.Shown("hit", 1, 0))
+    assertNotEquals(plain.shaderId, Shaders.FighterId)
+    assertEquals(lit.shaderId, Shaders.FighterId)
+    assertEquals(lit.channel0, plain.channel0)
+    assert(lit.channel0.isDefined)
+  }
+
+  test("the flash is presentation only: a hit effect's age picks the frame, the duel is untouched") {
+    val ev     = Struck(Opponent, StrikeResult.Hit(1, HitLocation.Torso, false))
+    val effect = Effect(ev, 0, duel)
+    val first  = FighterSprite.pick(modelOf(duel, Some(effect)), Player, 0.0, DuelGame.EffectFrames)
+    assertEquals(first.move, "hit")
+    assertEquals(FighterSprite.look(first), FighterSprite.Look(1.0, 0))
+    val late = FighterSprite.pick(modelOf(duel, Some(effect.copy(age = DuelGame.EffectFrames - 1))), Player, 0.0, DuelGame.EffectFrames)
+    assertEquals(FighterSprite.look(late).flash, 0.0)
+  }
