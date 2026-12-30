@@ -99,6 +99,12 @@ object Shaders:
       |  return max(max(horiz, vert), max(max(diagA, diagB), core));
       |}
       |
+      |float streakDistance(vec2 px, vec2 a, vec2 b) {
+      |  vec2 ab = b - a;
+      |  float t = clamp(dot(px - a, ab) / max(dot(ab, ab), 1.0), 0.0, 1.0);
+      |  return length(px - (a + ab * t));
+      |}
+      |
       |vec4 fragment(vec4 color) {
       |  vec2 px = floor(UV * SIZE) + vec2(0.5);
       |  vec2 p = px - SIZE * 0.5;
@@ -106,11 +112,12 @@ object Shaders:
       |  if (FX_B.z < 0.5) {
       |    c = mix(rays(p, FX_A.x, FX_A.y, FX_A.z, FX_A.w, FX_B.x), FX_CS, star(p, FX_B.y));
       |  } else {
-      |    vec2 a = FX_P.xy;
-      |    vec2 ab = FX_P.zw - a;
-      |    float t = clamp(dot(px - a, ab) / max(dot(ab, ab), 1.0), 0.0, 1.0);
-      |    float dd = length(px - (a + ab * t));
-      |    c = mix(mix(vec4(0.0), FX_C0, step(dd, FX_A.z * 0.5)), FX_C1, step(dd, FX_A.w * 0.5));
+      |    // an odd width is centred on a pixel row, an even one on the line between two rows
+      |    vec2 oa = vec2(0.5 * mod(FX_A.z, 2.0));
+      |    vec2 ob = vec2(0.5 * mod(FX_A.w, 2.0));
+      |    float d0 = streakDistance(px, FX_P.xy + oa, FX_P.zw + oa);
+      |    float d1 = streakDistance(px, FX_P.xy + ob, FX_P.zw + ob);
+      |    c = mix(mix(vec4(0.0), FX_C0, step(d0, FX_A.z * 0.5)), FX_C1, step(d1, FX_A.w * 0.5));
       |  }
       |  return vec4(c.rgb * c.a, c.a);
       |}""".stripMargin
@@ -222,7 +229,8 @@ object Shaders:
 
   // --- cloud: a slow shimmer over the clouds ----------------------------------------------------
   //
-  // SHIMMER = (seconds, scene x of the sprite, strength 0..1, unused). Stripes of the clouds dim by a hard step and move
+  // The stripe frequency is 2*pi*5/480, so the pattern repeats over the scene width: no seam between the two sprites
+  // and no pop at the scroll wrap. SHIMMER = (seconds, scene x of the sprite, strength 0..1, unused). Stripes of the clouds dim by a hard step and move
   // slowly, so the sky seems to breathe; the sprite's pixels and alpha shape are otherwise untouched.
 
   private val cloudSource: String =
@@ -233,7 +241,7 @@ object Shaders:
       |
       |vec4 fragment(vec4 color) {
       |  vec2 px = floor(UV * SIZE);
-      |  float wave = sin((px.x + SHIMMER.y) * 0.06 + px.y * 0.35 - SHIMMER.x * 0.5);
+      |  float wave = sin((px.x + SHIMMER.y) * 0.0654498 + px.y * 0.35 - SHIMMER.x * 0.5);
       |  float dim = 1.0 - SHIMMER.z * step(0.6, wave);
       |  return CHANNEL_0 * dim;
       |}""".stripMargin

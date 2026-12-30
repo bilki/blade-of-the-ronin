@@ -38,14 +38,12 @@ object MomentScene:
           case MomentKind.GuardMirror => mirror(run, info, ms)
         Batch.fromList(under) ++ (if shake != 0 then Batch(Group(Batch.fromList(nodes)).moveTo(shake, 0)) else Batch.fromList(nodes))
 
-  /** The layers of a frame during a moment, bottom to top: the frozen duel (stage, fighters, effects), the moment on
-    * the Hazama blend shader, and the HUD, which is never shaded. The HUD shows only in the hit stop, before the
-    * letterbox bars close in; after that the moment owns the screen.
+  /** The layers of a frame during a moment, bottom to top: the frozen duel (stage, fighters, effects, HUD), and the moment
+    * on the Hazama blend shader. The HUD is drawn with the duel, so the shader dims it with everything else.
     */
   def layers(world: Batch[SceneNode], hud: Batch[SceneNode], run: Run, info: Info, ms: Double): Batch[Layer] =
     val moment = Layer.Content(render(run, info, ms)).withBlendMaterial(look(run))
-    val base   = Layer.Content(world)
-    if run.phase == Phase.HitStop then Batch[Layer](base, moment, Layer.Content(hud)) else Batch[Layer](base, moment)
+    Batch[Layer](Layer.Content(world ++ hud), moment)
 
   /** How the moment layer grades what is below it. Ink and crimson come in with the trigger, flashes mark the outcome. */
   def look(run: Run): Shaders.Hazama =

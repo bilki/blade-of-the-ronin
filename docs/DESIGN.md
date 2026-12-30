@@ -200,7 +200,7 @@ Pixel art limits what is worth simulating, so the goal is consistent rules, not 
   - `ronin-burst`: sparks, the star, hit and block marks and slash streaks, one quad per effect instead of many boxes. `MomentArt.burst` and `streak` build it, and a test asserts a constant node count.
   - `ronin-fighter`: hit flash (white) and wound tint, only for hit frames, from the shown move and its frame. Other frames use the standard bitmap shader.
   - `ronin-cloud` and `ronin-mist`: shimmer on the cloud graphics and a haze behind the fighters.
-  - Not shaded: the HUD, lead meter, tell box and the DOM controls (the HUD is its own layer on top of the shaded world). Rules are untouched; shaders only read presentation state.
+  - Not shaded: the DOM controls. The HUD is drawn with the frozen duel below the moment layer, so it is dimmed with it. Rules are untouched; shaders only read presentation state.
   - Kept as they were: all 13 fighter sheets (recolour by palette swap would not give the lamellar and leather shapes, and the opponent colours are mixed per armour in the generator), and the petals as boxes, because `Petal.at` is the tested path.
   - Pitfalls: `patch` and other GLSL reserved words fail only in the browser (the engine halts), so always run an e2e spec after a shader edit. Uniform names are the field names of the data class, and its class name is the block name.
 - Palette inspired by Ghost of Tsushima: muted dusk skies, golden grass, ink and crimson accents.

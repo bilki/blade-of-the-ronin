@@ -226,28 +226,17 @@ class ShadersSuite extends munit.FunSuite:
     case c: Layer.Content => c.nodes
     case _                => Batch.empty
 
-  test("the HUD is never on the shaded layer; it shows only in the hit stop, above the moment") {
+  test("the HUD is drawn with the duel, below the shaded moment layer, in every phase") {
     val hud   = Batch[SceneNode](Shape.Box(Rectangle(0, 0, 3, 3), Fill.Color(RGBA.White)))
     val world = Batch[SceneNode](Shape.Box(Rectangle(0, 0, 4, 4), Fill.Color(RGBA.Black)))
     allRuns.foreach { run =>
       val layers = MomentScene.layers(world, hud, run, info, 0.0).toList
-      val shaded = layers.filter(l => blendOf(l).exists(_.blendMaterial.toShaderData.shaderId == Shaders.HazamaId))
-      assertEquals(shaded.size, 1, s"${run.phase}")
-      assert(shaded.forall(l => !nodesOf(l).contains(hud.head)), s"${run.phase}")
-      assert(!nodesOf(layers.head).contains(hud.head))
-      assertEquals(nodesOf(layers.head), world)
-      if run.phase == Phase.HitStop then
-        assertEquals(nodesOf(layers.last), hud)
-        assert(blendOf(layers.last).isEmpty, "the HUD layer has the plain blend")
-      else assert(layers.forall(l => !nodesOf(l).contains(hud.head)), s"${run.phase}")
+      assertEquals(layers.size, 2, s"${run.phase}")
+      assertEquals(nodesOf(layers.head), world ++ hud, s"${run.phase}")
+      assert(blendOf(layers.head).isEmpty)
+      assert(blendOf(layers(1)).exists(_.blendMaterial.toShaderData.shaderId == Shaders.HazamaId), s"${run.phase}")
+      assert(!nodesOf(layers(1)).contains(hud.head), s"${run.phase}")
     }
-  }
-
-  test("the shaded layer sits above the duel and below the HUD") {
-    val layers = MomentScene.layers(Batch.empty, Batch.empty, runOf(MomentKind.Attack).copy(t = 10), info, 0.0).toList
-    assertEquals(layers.size, 3)
-    assert(blendOf(layers(1)).isDefined)
-    assert(blendOf(layers.head).isEmpty && blendOf(layers(2)).isEmpty)
   }
 
   test("the duel's hit, block and parry marks are one shader quad each, plus a small constant number of boxes") {
