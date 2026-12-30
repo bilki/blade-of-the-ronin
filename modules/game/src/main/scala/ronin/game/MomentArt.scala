@@ -43,8 +43,6 @@ object MomentArt:
   def disc(c: P, r: Double, color: RGBA): SceneNode =
     Shape.Circle(Point(c.x.toInt, c.y.toInt), math.max(1, r.toInt), Fill.Color(color), Stroke.None)
 
-  def tint(c: RGBA, alpha: Double): SceneNode = box(0, 0, Layout.Width, Layout.Height, c.withAlpha(alpha))
-
   // --- sprites ----------------------------------------------------------------------------------
   def image(name: String, w: Int, h: Int, x: Int, y: Int): Graphic[Material.Bitmap] =
     Graphic(x, y, w, h, Material.Bitmap(AssetName(name)))
@@ -134,26 +132,44 @@ object MomentArt:
       line(P(240 + ux * r0, 135 + uy * r0), P(240 + ux * r1, 135 + uy * r1), col)
     }
 
-  /** Sparks bursting from `c`; `prog` 0 to 1 is how far they have flown. */
-  def sparks(c: P, n: Int, r0: Double, r1: Double, seed: Int, prog: Double, cols: List[RGBA] = List(Spark, Steel, White)): List[SceneNode] =
-    val rnd = new scala.util.Random(seed)
-    val k   = MomentLogic.easeOutCubic(prog)
-    (0 until n).toList.map { _ =>
-      val a  = rnd.nextDouble() * 2 * math.Pi
-      val s0 = r0 + rnd.nextDouble() * 0.3 * (r1 - r0) * k
-      val s1 = s0 + (0.3 + 0.7 * rnd.nextDouble()) * (r1 - r0) * k
-      line(P(c.x + math.cos(a) * s0, c.y + math.sin(a) * s0), P(c.x + math.cos(a) * s1, c.y + math.sin(a) * s1), cols(rnd.nextInt(cols.size)))
-    }
+  /** Quad nodes a burst needs. Sparks, star and streaks are each one shader quad (`Shaders.burst`), however many rays.
+    * The quad is a `BlankEntity`: a `Graphic` needs a texture (Indigo 0.22 looks up channel 0 for it), these draw none.
+    */
+  val BurstNodes: Int = 1
 
-  /** A burst of a star: a cross and a diagonal cross of lines. */
-  def star(c: P, r: Double, color: RGBA = White): List[SceneNode] =
-    val d = r * 0.7
-    List(
-      line(P(c.x - r, c.y), P(c.x + r, c.y), color, 2),
-      line(P(c.x, c.y - r), P(c.x, c.y + r), color, 2),
-      line(P(c.x - d, c.y - d), P(c.x + d, c.y + d), color),
-      line(P(c.x - d, c.y + d), P(c.x + d, c.y - d), color)
-    ) ++ List(disc(c, r * 0.35, color))
+  /** Sparks bursting from `c` with a star over them, as one quad. `prog` 0 to 1 is how far the `n` sparks have flown
+    * (`r0` to `r1` from `c`); `starR` is the star's radius, 0 for none. `seed` changes the picture. The sparks take their
+    * colours from `cols`, the star is `starColor`.
+    */
+  def burst(
+      c: P,
+      n: Int,
+      r0: Double,
+      r1: Double,
+      seed: Int,
+      prog: Double,
+      starR: Double = 0,
+      cols: List[RGBA] = List(Spark, Steel, White),
+      starColor: RGBA = White
+  ): List[SceneNode] =
+    val k      = MomentLogic.easeOutCubic(prog)
+    val reach  = if n > 0 then r0 + 1.3 * (r1 - r0) else 0.0
+    val radius = math.ceil(math.max(reach, starR)).toInt + 2
+    val col    = (i: Int) => cols(i % cols.size)
+    val m      = Shaders.Burst((k, n, r0, r1), (seed, if starR > 0 then starR else 0.0, 0, 0), (0, 0, 0, 0), col(0), col(1), col(2), starColor)
+    List(BlankEntity(c.x.toInt - radius, c.y.toInt - radius, 2 * radius, 2 * radius, m.toShaderData))
+
+  /** A straight streak from `a` to `b`, `outerWidth` pixels wide in `outer` with `innerWidth` wide in `inner` along its
+    * middle, as one quad.
+    */
+  def streak(a: P, b: P, outerWidth: Int, outer: RGBA, innerWidth: Int, inner: RGBA): List[SceneNode] =
+    val pad = outerWidth / 2 + 2
+    val x0  = math.min(a.x.toInt, b.x.toInt) - pad
+    val y0  = math.min(a.y.toInt, b.y.toInt) - pad
+    val w   = math.abs(a.x.toInt - b.x.toInt) + 2 * pad
+    val h   = math.abs(a.y.toInt - b.y.toInt) + 2 * pad
+    val m   = Shaders.Burst((0, 0, outerWidth, innerWidth), (0, 0, 1, 0), (a.x.toInt - x0, a.y.toInt - y0, b.x.toInt - x0, b.y.toInt - y0), outer, inner, inner, inner)
+    List(BlankEntity(x0, y0, w, h, m.toShaderData))
 
   /** Letterbox bars `h` px high, and the caption centred in the bottom bar once they are full. */
   def bars(h: Int, caption: String, captionColor: RGBA = Steel): List[SceneNode] =
